@@ -6,6 +6,7 @@ import { kindsOf } from './companies.pages.js';
 import { sitePage } from './router.js';
 import { indexNowBody, INDEXNOW_KEY } from './indexnow.service.js';
 import { existsSync, readFileSync } from 'node:fs';
+import { PLANS } from './pricing.js';
 
 describe('public site', () => {
   it('turns a census record into one company per MC, without contact details', () => {
@@ -128,5 +129,21 @@ describe('public site', () => {
     expect(otr).toContain('rel="sponsored nofollow noopener"');
     expect(otr).toContain('href="/trucking-services/best-factoring-companies"');
     expect(partnerSubPage('/trucking-services/nobody')).toBeNull();
+  });
+
+  it('keeps /pricing hidden until PRICING_PAGE=1, with a noindex preview for the team', async () => {
+    delete process.env.PRICING_PAGE;
+    expect(await sitePage('/pricing', {})).toBeNull();
+    const preview = (await sitePage('/pricing', { preview: '1' }))!;
+    expect(preview.body).toContain('<meta name="robots" content="noindex">');
+    expect(preview.body).not.toContain('href="/pricing">Pricing</a>');
+    for (const p of PLANS) expect(preview.body).toContain(`data-m="${p.monthly}"`);
+    process.env.PRICING_PAGE = '1';
+    try {
+      const live = (await sitePage('/pricing', {}))!;
+      expect(live.body).toContain('<link rel="canonical" href="https://haulpanel.com/pricing">');
+      expect(live.body).toContain('href="/pricing">Pricing</a>');
+      expect(live.body).toContain('"@type":"SoftwareApplication"');
+    } finally { delete process.env.PRICING_PAGE; }
   });
 });
