@@ -181,7 +181,7 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
       if (!live || !google.current) return
       g.initialize({
         client_id: config.googleClientId,
-        callback: ({ credential }) => crm.google(credential).then((r) => onSignedIn(r.user), (e: Error) => setError(e.message)),
+        callback: ({ credential }) => crm.google(credential).then((r) => { if (r.created) track('crm_google_signup', { email_domain: r.user.email.split('@')[1] ?? '' }); onSignedIn(r.user) }, (e: Error) => setError(e.message)),
       })
       g.renderButton(google.current, {
         theme: 'outline', size: 'large', shape: 'rectangular', text: screen === 'signup' ? 'signup_with' : 'continue_with', width: 400, locale: 'en',

@@ -104,7 +104,9 @@ export class CrmController {
     const store = this.need();
     const profile = await verifyGoogleIdToken(String(body?.credential ?? ''), config.googleClientId);
     if (!profile) throw new UnauthorizedException('Google sign-in failed, please try again');
-    return this.startSession(res, await store.signIn(profile));
+    const user = await store.signIn(profile);
+    // `created`: a new account, so the site can count it as a sign-up (Google skips the emailed code).
+    return { ...(await this.startSession(res, user)), created: user.created };
   }
 
   /**

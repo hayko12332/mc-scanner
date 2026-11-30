@@ -355,7 +355,7 @@ async function upload(loadId: number, file: Blob, name: string, kind: FileKind):
 
 export const crm = {
   config: () => call<CrmConfig>('GET', '/config'),
-  google: (credential: string) => call<{ user: CrmUser }>('POST', '/auth/google', { credential }),
+  google: (credential: string) => call<{ user: CrmUser; created?: boolean }>('POST', '/auth/google', { credential }),
   devLogin: (name: string) => call<{ user: CrmUser }>('POST', '/auth/dev', { name }),
   logout: () => call<{ ok: true }>('POST', '/auth/logout'),
   me: () => call<{ user: CrmUser | null }>('GET', '/me'),

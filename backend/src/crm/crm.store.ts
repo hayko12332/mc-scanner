@@ -352,11 +352,13 @@ export class CrmStore {
    * so the two are linked), else a new account. Linking to an account whose email was never verified drops its
    * password, so someone who signed up with another person's email cannot keep access.
    */
-  async signIn(p: { sub: string; email: string; name: string; picture: string }): Promise<CrmUser> {
+  /** Google sign-in; `created` is true when this made a new account (a sign-up, not a log-in). */
+  async signIn(p: { sub: string; email: string; name: string; picture: string }): Promise<CrmUser & { created: boolean }> {
     await this.ready;
     const bySub = await this.pool.query(
       'UPDATE crm_users SET name = $2, picture = $3, email_verified = true WHERE google_sub = $1 RETURNING id, email, name, picture', [p.sub, p.name, p.picture]);
     let row = bySub.rows[0];
+    let isNew = false;
     if (!row) {
       const existing = p.email ? await this.findByEmail(p.email.toLowerCase()) : null;
       if (existing && !existing.googleSub) {
@@ -370,11 +372,12 @@ export class CrmStore {
           `INSERT INTO crm_users (google_sub, email, name, picture, email_verified) VALUES ($1,$2,$3,$4,true) RETURNING id, email, name, picture`,
           [p.sub, p.email, p.name, p.picture]);
         row = created.rows[0];
+        isNew = true;
       }
     }
     const user = this.toUser(row);
     await this.ensureWorkspace(user.id);
-    return user;
+    return { ...user, created: isNew };
   }
 
   /**

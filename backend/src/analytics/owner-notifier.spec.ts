@@ -36,6 +36,12 @@ describe('OwnerNotifier', () => {
     expect(text).toContain('IP 203.0.113.7 · #f9b7b89f');
   });
 
+  it('reports a sign-up with Google (no emailed code, so no crm_signup event)', () => {
+    const { n } = notifier();
+    const [text] = n.siteAlerts([ev('crm_google_signup', { email_domain: 'gmail.com' })], false);
+    expect(text).toContain('Регистрация в Dispatch через Google (@gmail.com)');
+  });
+
   it('does not report a returning visitor page view', () => {
     const { n } = notifier();
     expect(n.siteAlerts([ev('page_view', { page: 'lookup' })], false)).toEqual([]);
