@@ -3582,3 +3582,16 @@ button.hp3-shot { margin: 0 auto; max-width: 1120px; }
 .lookup-hero .hp3-chip { margin-bottom: 18px; }
 .lookup-band:not(.in-board) .lookup-hero h1 .hl { -webkit-text-fill-color: currentColor; background: none; color: #2563eb; }
 .w-tool .lookup-hero .hp3-chip { display: none; }
+
+/* Board: asking real users for a G2 review */
+.w-review {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 8px 16px; font-size: 13px;
+  color: var(--text); background: color-mix(in srgb, var(--accent) 7%, var(--surface)); border-bottom: 1px solid var(--border);
+}
+.w-review > span:nth-child(2) { flex: 1 1 320px; color: var(--muted); }
+.w-review > span:nth-child(2) b { color: var(--text); margin-right: 4px; }
+.w-review-stars { color: #f59e0b; letter-spacing: 1px; font-size: 13px; }
+.w-review .btn.primary { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; text-decoration: none; }
+.w-review-x { padding: 2px 8px !important; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
+.w-review-x:hover { color: var(--text); }
+.app .w-review { padding: 9px 28px; }

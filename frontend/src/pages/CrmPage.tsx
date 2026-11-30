@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CarriersView, DispatchersView, TrucksView } from '../components/crm/PeopleViews'
 import { StatementsView } from '../components/crm/StatementsView'
 import { AFTER_SIGN_IN_KEY } from '../components/SignUpGate'
+import { ReviewAsk } from '../components/crm/ReviewAsk'
 import { LoadDrawer, NewLoadDrawer } from '../components/crm/LoadDrawer'
 import { LoadsTable } from '../components/crm/LoadsTable'
 import { FleetView } from '../components/crm/FleetView'
@@ -326,7 +327,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       <button className="w-link" onClick={() => { crmDemo.reset(); void reload() }}>Reset demo</button>
       <button className="primary" onClick={() => setDemo(false)}>Sign in to use it for real</button>
     </div>
-  ) : null
+  ) : state ? <ReviewAsk loads={state.loads.length} /> : null
   const shell = (children: ReactNode, bare = false) => <Shell theme={theme} banner={banner} bare={bare}>{children}</Shell>
 
   if (error && !state) return shell(<p className="w-msg error">{error}</p>)
