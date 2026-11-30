@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon'
 import { ScanPanel } from '../components/ScanPanel'
 import { StatsBar } from '../components/StatsBar'
 import { LeadsPanel } from '../components/LeadsPanel'
-import { SignUpGate } from '../components/SignUpGate'
+import { SignUpDialog } from '../components/SignUpGate'
 import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
@@ -51,6 +51,9 @@ interface Props {
 /** The two tools (New MC leads and the MC range scanner) with their results; both keep running in the background. */
 export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedded }: Props) {
   const me = useMe()
+  /** The free-account dialog, shown when a visitor who is not signed in starts a tool. */
+  const [gate, setGate] = useState(false)
+  const closeGate = useCallback(() => setGate(false), [])
   const saved = useMemo(() => loadState<SavedState>(), [])
   const [settings, setSettings] = useState<ScanSettings>({ ...DEFAULT_SETTINGS, ...saved.settings })
   const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS, ...saved.filters })
@@ -89,6 +92,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   const runningNow = isLeads ? leads.running : scanner.running
 
   const startLeads = (days = period) => {
+    if (!me) return setGate(true)
     track('leads_start', { days, kind: leadKind })
     void leads.start(days)
   }
@@ -109,6 +113,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   }, [scanner.running, scanner.status.text, checked, visible.length])
 
   const start = () => {
+    if (!me) return setGate(true)
     track('scan_start', {
       from: settings.startMc, to: settings.endMc || null, batch: settings.batchSize, safer: settings.useSafer, kind: scanKind,
     })
@@ -124,7 +129,8 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scanKind])
 
-  const started = isLeads ? leads.running || leads.rows.length > 0 : scanner.running || checked > 0 || rows.length > 0
+  // Results (and any list kept in this browser) are shown to signed-in users only.
+  const started = !!me && (isLeads ? leads.running || leads.rows.length > 0 : scanner.running || checked > 0 || rows.length > 0)
 
   // When a run finds its first carrier, bring the results into view (they are below the fold on phones).
   const resultsRef = useRef<HTMLElement>(null)
@@ -148,23 +154,16 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     const go = parseInt(new URLSearchParams(hash.split('?')[1] ?? '').get('go') ?? '', 10)
     if (mode !== 'leads' || !Number.isFinite(go)) return
     history.replaceState(null, '', '#/leads')
-    if (!me || leads.running || backendOk === false) return
+    if (!me) return setGate(true)
+    if (leads.running || backendOk === false) return
     setPeriod(go)
     startLeads(go)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navKey])
 
-  // Both tools need an account: signed-out visitors see what they get and the sign-up buttons.
-  if (!me) {
-    return (
-      <section id="scanner" className="section-anchor tools">
-        <SignUpGate mode={mode} />
-      </section>
-    )
-  }
-
   return (
     <>
+      {!embedded && <ToolHero mode={mode} />}
       <section id="scanner" className="section-anchor tools">
         {!embedded && <div className="mode-tabs" role="tablist" aria-label="Mode">
           <a href="#/leads" role="tab" aria-selected={isLeads} className={isLeads ? 'on' : ''}>
@@ -259,7 +258,90 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
           onDownload={(f) => { track('csv_export', { rows: shown.length, mode, format: f, from: 'sheets' }); (f === 'xlsx' ? downloadXlsx : downloadCsv)(shown); setSheets(null) }}
         />
       )}
+      {!me && !embedded && <ResultsPreview kind={kindNow} onUnlock={() => setGate(true)} />}
+      {gate && <SignUpDialog mode={mode} onClose={closeGate} />}
 
     </>
+  )
+}
+
+const HERO = {
+  leads: {
+    chip: 'Updated daily from FMCSA',
+    title: <>New MC leads <span>with phone and email</span></>,
+    lead: 'Carriers and freight brokers that just got their operating authority — most of them don’t have a dispatcher yet. Pick a period, get the list, then call or export it.',
+    facts: ['150+ new carriers a day', 'Phone and email for each', 'Excel, Sheets and CSV export'],
+  },
+  range: {
+    chip: 'Verified live on SAFER',
+    title: <>MC scanner <span>for any MC range</span></>,
+    lead: 'Walk MC numbers one by one and keep only authorized carriers or freight brokers with a phone and email — each one re-checked on SAFER.',
+    facts: ['Carriers or brokers', 'Live SAFER check', 'Excel, Sheets and CSV export'],
+  },
+}
+
+/** The page header on the site (inside the board the tool shows only its panel). */
+function ToolHero({ mode }: { mode: 'leads' | 'range' }) {
+  const h = HERO[mode]
+  return (
+    <header className="tool-hero">
+      <span className="hp3-chip"><i />{h.chip}</span>
+      <h1>{h.title}</h1>
+      <p>{h.lead}</p>
+      <ul>{h.facts.map((f) => <li key={f}><Icon name="check" size={15} />{f}</li>)}</ul>
+    </header>
+  )
+}
+
+/** Made-up rows that show what the list looks like before signing in; contacts stay hidden. */
+const SAMPLE = [
+  ['Ridge Line Transport LLC', 'Dallas, TX', '3 trucks'],
+  ['Blue Mesa Freight Inc', 'Phoenix, AZ', '1 truck'],
+  ['Great Lakes Haulers LLC', 'Toledo, OH', '2 trucks'],
+  ['Peach State Logistics LLC', 'Atlanta, GA', '1 truck'],
+  ['Silver Creek Carriers LLC', 'Reno, NV', '4 trucks'],
+]
+const SAMPLE_BROKERS = [
+  ['Northline Freight Brokerage LLC', 'Chicago, IL', 'Broker'],
+  ['Coastal Lane Logistics Inc', 'Savannah, GA', 'Broker'],
+  ['Prairie Route Shipping LLC', 'Omaha, NE', 'Broker'],
+  ['Summit Cargo Partners LLC', 'Denver, CO', 'Broker'],
+  ['Harbor Point Logistics LLC', 'Tacoma, WA', 'Broker'],
+]
+
+function ResultsPreview({ kind, onUnlock }: { kind: LeadKind; onUnlock: () => void }) {
+  const rows = kind === 'broker' ? SAMPLE_BROKERS : SAMPLE
+  return (
+    <section className="preview" aria-label="Example of the results">
+      <div className="preview-head">
+        <h3>What you get</h3>
+        <span>Example rows · the real list loads after you sign in</span>
+      </div>
+      <div className="preview-body">
+        <table className="results preview-table">
+          <thead><tr><th>Company</th><th>MC</th><th>Location</th><th>Fleet</th><th>Phone</th><th>Email</th><th>Authority</th></tr></thead>
+          <tbody>
+            {rows.map(([name, place, fleet], i) => (
+              <tr key={name}>
+                <td><b>{name}</b></td>
+                <td className="num">MC-17{String(48 + i * 7).padStart(2, '0')}xxx</td>
+                <td>{place}</td>
+                <td>{fleet}</td>
+                <td><span className="hidden-val">(000) 000-0000</span></td>
+                <td><span className="hidden-val">name@company.com</span></td>
+                <td><span className="preview-ok"><Icon name="check" size={13} />Active</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="preview-lock">
+          <div>
+            <b>Phone and email for every {kind === 'broker' ? 'broker' : 'carrier'}</b>
+            <span>Free account · No credit card</span>
+            <button className="primary" onClick={onUnlock}><Icon name="zap" size={15} />Show the real list</button>
+          </div>
+        </div>
+      </div>
+    </section>
   )
 }

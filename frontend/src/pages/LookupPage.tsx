@@ -167,7 +167,7 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
     <>
       <section className={`hero-band lookup-band ${embedded ? 'in-board' : ''}`}>
         <div className="wrap lookup-hero">
-          <span className="eyebrow dark">Company lookup</span>
+          <span className="hp3-chip"><i />FMCSA records + live SAFER check</span>
           <h1>Check any carrier <span className="hl">in one search</span></h1>
           <p className="hero-sub">
             Search by MC, USDOT, email or phone: FMCSA record, live SAFER check, insurance, state registration, UCC

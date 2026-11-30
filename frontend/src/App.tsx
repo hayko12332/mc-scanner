@@ -67,6 +67,11 @@ export default function App() {
     scrollTo(0, 0)
   }, [page])
 
+  // The public site is light like the landing page; the board has its own light/dark theme.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle('site-light', page !== 'crm' && page !== 'track')
+  }, [page])
+
   // Signed in or not, for the header on every page; checked again on each page change (after signing in or out on the board).
   // The last answer is remembered so the header shows the right buttons at once, before the server answers.
   const [me, setMe] = useState<CrmUser | null>(() => {
@@ -130,7 +135,7 @@ export default function App() {
     <MeContext.Provider value={me}>
       {page === 'track' && <TrackPage token={decodeURIComponent(hash.slice('#/track/'.length).split('?')[0])} />}
       {page !== 'crm' && page !== 'track' && (
-      <header className={`nav ${page === 'home' ? 'nav-light' : ''}`}>
+      <header className="nav nav-light">
         <div className="wrap nav-inner">
           <a href="#/" className="brand" aria-label="HaulPanel home">
             <img src="/logo.svg" alt="" width="32" height="32" />
