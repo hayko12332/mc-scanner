@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, HttpCode, HttpException, NotFoundException, Param, ParseIntPipe, Patch,
+  BadRequestException, Body, ConflictException, Controller, DefaultValuePipe, Delete, ForbiddenException, Get, HttpCode, HttpException, NotFoundException, Param, ParseEnumPipe, ParseIntPipe, Patch,
   Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -21,6 +21,9 @@ import { matchDoc } from './doc-match.js';
 import { buildCarrierRcPdf, carrierRcParts, sendCarrierRc } from './carrier-ratecon.js';
 import { actionView, boardContext, chat, decide, newThread, undo, type AgentCtx, type Emit, type Thread } from './ai-agent.js';
 import { LookupService } from '../fmcsa/lookup.service.js';
+import { CarriersService } from '../fmcsa/carriers.service.js';
+import type { AuthorityMode } from '../fmcsa/authority.mapper.js';
+import type { LeadKind, LeadsDay, ScanResult } from '../fmcsa/fmcsa.types.js';
 import { parseLookupQuery } from '../fmcsa/lookup.query.js';
 import { TelegramService } from '../telegram/telegram.service.js';
 import { FILE_KINDS, type FileKind } from './crm.store.js';
@@ -53,6 +56,10 @@ function companyInput(b: Record<string, unknown>): CompanyInput {
   };
 }
 const COOKIE_MAX_AGE_MS = 60 * 24 * 3600_000;
+/** MC numbers per scanner request. */
+const MAX_SCAN_RANGE = 200;
+const SCAN_MODES = { strict: 'strict', lenient: 'lenient' } as const;
+const LEAD_KINDS = { carrier: 'carrier', broker: 'broker' } as const;
 
 function readCookie(req: Request, name: string): string {
   for (const part of (req.headers.cookie ?? '').split(';')) {
@@ -81,7 +88,7 @@ export class CrmController {
   /** AI import previews waiting for "Import" (an hour at most). */
   private readonly importPlans = new Map<string, { at: number; plan: ImportPlan }>();
 
-  constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService) {
+  constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService, private readonly carriers: CarriersService) {
     const pool = db();
     this.store = pool ? new CrmStore(pool) : null;
   }
@@ -235,6 +242,41 @@ export class CrmController {
     const token = readCookie(req, COOKIE);
     const s = token && this.store ? await this.store.session(token).catch(() => null) : null;
     return { user: s ? { id: s.user.id, email: s.user.email, name: s.user.name, picture: s.user.picture } : null };
+  }
+
+  /** GET /api/crm/leads/new?date=2026-11-09&kind=broker — New MC leads: companies granted authority that day. Signed-in users only. */
+  @Get('leads/new')
+  async newLeads(
+    @Req() req: Request,
+    @Query('date') date: string,
+    @Query('kind', new DefaultValuePipe('carrier'), new ParseEnumPipe(LEAD_KINDS)) kind: LeadKind,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LeadsDay> {
+    await this.auth(req);
+    const t = Date.parse(date);
+    const age = (Date.now() - t) / 86_400_000;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') || !Number.isFinite(t) || age < -1 || age > 366) {
+      throw new BadRequestException('Need date=YYYY-MM-DD within the last year');
+    }
+    // Older days hardly change: this browser may reuse them for a few minutes (never a shared cache — it needs sign-in).
+    res.setHeader('Cache-Control', age > 3 ? 'private, max-age=600' : 'no-cache');
+    return this.carriers.newOn(date, kind);
+  }
+
+  /** GET /api/crm/leads/scan?from=1000000&to=1000099&mode=lenient&kind=broker — the MC range scanner. Signed-in users only. */
+  @Get('leads/scan')
+  async scanLeads(
+    @Req() req: Request,
+    @Query('from', ParseIntPipe) from: number,
+    @Query('to', ParseIntPipe) to: number,
+    @Query('mode', new DefaultValuePipe('strict'), new ParseEnumPipe(SCAN_MODES)) mode: AuthorityMode,
+    @Query('kind', new DefaultValuePipe('carrier'), new ParseEnumPipe(LEAD_KINDS)) kind: LeadKind,
+  ): Promise<ScanResult> {
+    await this.auth(req);
+    if (from < 1 || to < from || to - from >= MAX_SCAN_RANGE) {
+      throw new BadRequestException(`Need 1 <= from <= to and at most ${MAX_SCAN_RANGE} MC numbers per request`);
+    }
+    return this.carriers.scan(from, to, mode, kind);
   }
 
   @Get('state')

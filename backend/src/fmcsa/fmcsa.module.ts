@@ -12,7 +12,7 @@ import { IndexNowService } from '../site/indexnow.service.js';
 @Module({
   controllers: [CarriersController, LookupController],
   providers: [SocrataClient, CarriersService, InsuranceService, LookupService, SourceProbeService, CompaniesSyncService, IndexNowService],
-  // The dispatch board checks brokers and carriers with the same lookup.
-  exports: [LookupService],
+  // The dispatch board checks brokers and carriers with the same lookup, and serves New MC leads and the scanner to signed-in users.
+  exports: [LookupService, CarriersService],
 })
 export class FmcsaModule {}

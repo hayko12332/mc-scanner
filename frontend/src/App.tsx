@@ -72,16 +72,16 @@ export default function App() {
   const [me, setMe] = useState<CrmUser | null>(() => {
     try { return JSON.parse(localStorage.getItem(ME_KEY) || 'null') as CrmUser | null } catch { return null }
   })
+  const rememberMe = useCallback((u: CrmUser | null) => {
+    setMe(u)
+    try { if (u) localStorage.setItem(ME_KEY, JSON.stringify(u)); else localStorage.removeItem(ME_KEY) } catch { /* private mode */ }
+  }, [])
   useEffect(() => {
     if (page === 'crm') return
     let stale = false
-    crm.me().then((r) => {
-      if (stale) return
-      setMe(r.user)
-      try { if (r.user) localStorage.setItem(ME_KEY, JSON.stringify(r.user)); else localStorage.removeItem(ME_KEY) } catch { /* private mode */ }
-    }, () => {})
+    crm.me().then((r) => { if (!stale) rememberMe(r.user) }, () => {})
     return () => { stale = true }
-  }, [page])
+  }, [page, rememberMe])
 
   // Lookup and New MC leads opened inside the dispatch board (its sidebar "Tools").
   const [boardTool, setBoardTool] = useState<BoardTool | null>(() => {
@@ -161,7 +161,7 @@ export default function App() {
       </header>
       )}
 
-      {page === 'crm' && <CrmPage toast={toast.show} tool={boardTool} setTool={openBoardTool} toolSlot={setBoardSlot} />}
+      {page === 'crm' && <CrmPage toast={toast.show} tool={boardTool} setTool={openBoardTool} toolSlot={setBoardSlot} onMe={rememberMe} />}
       <main className="wrap" hidden={page === 'crm' || page === 'track'}>
         {page === 'home' && <HomePage backendOk={backendOk} />}
         {/* Lookup and the lead tools live here, or inside the dispatch board when opened from its sidebar (see below). */}

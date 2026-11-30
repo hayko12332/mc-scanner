@@ -5,6 +5,8 @@ import { Icon } from '../components/Icon'
 import { ScanPanel } from '../components/ScanPanel'
 import { StatsBar } from '../components/StatsBar'
 import { LeadsPanel } from '../components/LeadsPanel'
+import { SignUpGate } from '../components/SignUpGate'
+import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
 import { track } from '../lib/analytics'
@@ -48,6 +50,7 @@ interface Props {
 
 /** The two tools (New MC leads and the MC range scanner) with their results; both keep running in the background. */
 export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedded }: Props) {
+  const me = useMe()
   const saved = useMemo(() => loadState<SavedState>(), [])
   const [settings, setSettings] = useState<ScanSettings>({ ...DEFAULT_SETTINGS, ...saved.settings })
   const [filters, setFilters] = useState<Filters>({ ...DEFAULT_FILTERS, ...saved.filters })
@@ -145,11 +148,20 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     const go = parseInt(new URLSearchParams(hash.split('?')[1] ?? '').get('go') ?? '', 10)
     if (mode !== 'leads' || !Number.isFinite(go)) return
     history.replaceState(null, '', '#/leads')
-    if (leads.running || backendOk === false) return
+    if (!me || leads.running || backendOk === false) return
     setPeriod(go)
     startLeads(go)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navKey])
+
+  // Both tools need an account: signed-out visitors see what they get and the sign-up buttons.
+  if (!me) {
+    return (
+      <section id="scanner" className="section-anchor tools">
+        <SignUpGate mode={mode} />
+      </section>
+    )
+  }
 
   return (
     <>

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { isNewSince, loadSeen, rememberSeen } from '../lib/seenLeads'
 import { KIND_NOUN, type LeadKind, type ScannedCarrier } from '../types'
 import type { Status } from './useScanner'
@@ -98,6 +98,7 @@ export function useLeads(kind: LeadKind = 'carrier') {
     setStatus({ text: `Loading ${many} that got their authority ${n === 1 ? '' : 'in '}${dayWord(n)}…`, tone: 'info' })
     let failed = 0
     let partial = 0
+    let signedOut = false
     let next = 0
     const worker = async () => {
       while (next < dates.length && !ctrl.signal.aborted) {
@@ -106,8 +107,9 @@ export function useLeads(kind: LeadKind = 'carrier') {
           const day = await api.newLeads(date, kind, ctrl.signal)
           if (day.partial) partial++
           add(day.carriers)
-        } catch {
+        } catch (e) {
           if (ctrl.signal.aborted) return
+          if (e instanceof ApiError && e.status === 401) { signedOut = true; ctrl.abort(); return }
           failed++
         }
         setDone((d) => d + 1)
@@ -129,6 +131,7 @@ export function useLeads(kind: LeadKind = 'carrier') {
     flush()
     abort.current = null
     setRunning(false)
+    if (signedOut) setStatus({ text: 'Your session has ended. Log in again to load leads.', tone: 'error' })
     if (ctrl.signal.aborted) return
     const list = sortLeads(found.values(), freshNow)
     const at = new Date().toISOString()

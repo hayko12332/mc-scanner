@@ -10,7 +10,7 @@ export function HowItWorks() {
       <div className="section-head reveal">
         <span className="eyebrow">How it works</span>
         <h2>From an MC number to a call list in under a minute</h2>
-        <p>No accounts, no spreadsheets to merge — the scanner does the checking for you.</p>
+        <p>No spreadsheets to merge — the scanner does the checking for you.</p>
       </div>
       <div className="steps">
         <div className="step reveal">
@@ -45,7 +45,7 @@ export function HowItWorks() {
           <p>Click any phone or email to copy it, copy them all at once, or export to Excel or your dialer.</p>
         </div>
       </div>
-      <SectionCta note="Takes about 20 seconds · no sign-up" />
+      <SectionCta note="Free account · takes about a minute" />
     </section>
   )
 }
@@ -65,7 +65,7 @@ export function FinalCta() {
   return (
     <section className="final-cta reveal">
       <div className="final-glow" aria-hidden="true" />
-      <span className="eyebrow dark">Free · no sign-up</span>
+      <span className="eyebrow dark">Free account</span>
       <h2>Start calling new carriers <span className="hl">today</span></h2>
       <p>150+ carriers get their operating authority every day. Most of them don’t have a dispatcher yet.</p>
       <div className="final-actions">

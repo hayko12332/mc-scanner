@@ -84,7 +84,7 @@ const WELCOME = [
   '🔎 Check any MC or USDOT in one tap',
   '📥 Export to Excel, Google Sheets, CSV or contacts',
   '',
-  '<i>Free · no sign-up · official FMCSA data</i>',
+  '<i>Free account · official FMCSA data</i>',
 ].join('\n');
 
 @Injectable()

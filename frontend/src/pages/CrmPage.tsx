@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CarriersView, DispatchersView, TrucksView } from '../components/crm/PeopleViews'
 import { StatementsView } from '../components/crm/StatementsView'
+import { AFTER_SIGN_IN_KEY } from '../components/SignUpGate'
 import { LoadDrawer, NewLoadDrawer } from '../components/crm/LoadDrawer'
 import { LoadsTable } from '../components/crm/LoadsTable'
 import { FleetView } from '../components/crm/FleetView'
@@ -133,8 +134,10 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
 }
 
 /** Dispatch board (TMS): sign in with Google, then the load journal, carriers and dispatchers. */
-export function CrmPage({ toast, tool, setTool, toolSlot }: {
+export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   toast: (m: string) => void
+  /** Tells the rest of the site who just signed in (the site header and the lead tools). */
+  onMe?: (u: CrmUser | null) => void
   /** Lookup or New MC leads opened from the sidebar; they are placed into `toolSlot`. */
   tool: BoardTool | null
   setTool: (t: BoardTool | null) => void
@@ -225,7 +228,13 @@ export function CrmPage({ toast, tool, setTool, toolSlot }: {
     track('crm_sign_in', { email_domain: u.email.split('@')[1] ?? '' })
     toast(`Welcome, ${u.name.split(' ')[0] || u.email} — you’re signed in`)
     void reload()
-  }, [reload, toast])
+    onMe?.(u)
+    // Signed in from the New MC leads or scanner sign-up screen: back to that tool.
+    let after = ''
+    try { after = sessionStorage.getItem(AFTER_SIGN_IN_KEY) ?? ''; sessionStorage.removeItem(AFTER_SIGN_IN_KEY) } catch { /* stays on the board */ }
+    if (after === 'leads') setTool('leads')
+    else if (after === 'scan') location.hash = '#/scan'
+  }, [reload, toast, setTool, onMe])
 
   /** Runs a change, shows errors as a toast, then refreshes from the server so totals always match it. */
   const act = useCallback(async (fn: () => Promise<unknown>, done?: string) => {
@@ -366,7 +375,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot }: {
     ...(state.me?.role === 'dispatcher' ? [] : [['dispatchers', w.dispatchers, 'users', state.dispatchers.length] as NavItem]),
     ...(demo ? [] : [['integrations', 'Integrations', 'plug', 0] as NavItem]),
   ]
-  const leave = () => (demo ? setDemo(false) : void crm.logout().then(() => { setState(null); setSignedOut(true) }))
+  const leave = () => (demo ? setDemo(false) : void crm.logout().then(() => { setState(null); setSignedOut(true); onMe?.(null) }))
 
   return (
     <AppShell theme={theme} setTheme={setTheme} items={items} tab={tab} setTab={setTab} tool={tool} setTool={setTool} user={state.user} company={state.company}

@@ -205,7 +205,7 @@ export function HomePage({ backendOk }: { backendOk: boolean | null }) {
             <StartButton>Start your free TMS</StartButton>
             <a className="hp-btn" href="#/leads?go=1" data-track="get_leads"><span className="hp-play hp-zap"><Icon name="zap" size={12} /></span>Get today’s MC leads</a>
           </div>
-          <p className="hp-fine"><Icon name="check" size={14} />Free during beta<Icon name="check" size={14} />No credit card<Icon name="check" size={14} />MC leads without sign-up</p>
+          <p className="hp-fine"><Icon name="check" size={14} />Free during beta<Icon name="check" size={14} />No credit card<Icon name="check" size={14} />New MC leads included</p>
         </div>
         {/* The whole picture opens the tour; the play button sits where the eye lands first. */}
         <button type="button" className="hp3-shot" onClick={play} data-track="hero_tour" aria-label="Watch the 90-second tour of HaulPanel">
