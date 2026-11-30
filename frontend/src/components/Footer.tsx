@@ -5,6 +5,8 @@ interface Links { bot: string; group: string; support: string }
 interface Item { label: string; href: string; icon?: IconName; tag?: string; external?: boolean }
 
 const CHANNEL = 'https://t.me/MCScannerFMCSA'
+/** Our listing on G2 (software reviews). */
+const G2 = 'https://www.g2.com/products/haulpanel/reviews'
 
 /** Dark site footer: brand and status, link columns, legal line. */
 export function Footer({ telegram, backendOk }: { telegram: Links; lastLookup?: string; backendOk: boolean | null }) {
@@ -32,6 +34,7 @@ export function Footer({ telegram, backendOk }: { telegram: Links; lastLookup?: 
         ...(telegram.bot ? [{ label: 'Telegram bot', href: telegram.bot, external: true }] : []),
         ...(telegram.group ? [{ label: 'Dispatchers group', href: telegram.group, external: true }] : []),
         { label: 'Updates channel', href: CHANNEL, external: true },
+        { label: 'HaulPanel on G2', href: G2, external: true },
         { label: 'Suggest a feature', href: '#/feedback' },
       ],
     },
