@@ -183,6 +183,8 @@ export interface CrmState {
   eld?: EldView[];
   /** Broker and lane warnings, and broker credit answers, shared by the whole board. */
   flags?: Flag[];
+  /** Carriers connected to their factoring company for automatic broker credit checks (no secrets). */
+  factorLinks?: { carrierId: number; provider: string; status: string; error: string; checkedAt: string | null }[];
 }
 
 /** A row pasted from a spreadsheet; dispatcher and carrier are names that are matched or created. */

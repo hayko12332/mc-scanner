@@ -474,7 +474,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           demo={demo}
           tracking={demo ? undefined : crm.trackingLink}
           onAskAi={aiOn ? () => askAi('', false, openLoad.id) : undefined}
-          flags={demo ? undefined : { add: crm.addFlag, remove: crm.removeFlag }}
+          flags={demo ? undefined : { add: crm.addFlag, remove: crm.removeFlag, creditCheck: crm.creditCheck }}
           saveCarrier={(c) => { optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c), `${c.name}’s fee saved`).catch(() => undefined) }}
         />
       )}
@@ -508,6 +508,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           docs={demo ? undefined : {
             upload: crm.uploadCarrierFile, remove: crm.removeFile, fileUrl: crm.fileUrl, packetUrl: crm.carrierPacketUrl,
             sendPacket: (id, to, note) => crm.sendCarrierPacket(id, to, note),
+            setCreditLink: crm.setCreditLink, removeCreditLink: crm.removeCreditLink,
           }}
         />
       )}

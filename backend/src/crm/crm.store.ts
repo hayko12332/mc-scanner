@@ -243,6 +243,19 @@ const SCHEMA = `
   ALTER TABLE crm_trucks ADD COLUMN IF NOT EXISTS pay_rate NUMERIC(12,2) NOT NULL DEFAULT 0;
   ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS driver_pay NUMERIC(12,2) NOT NULL DEFAULT 0;
   ALTER TABLE crm_carriers ADD COLUMN IF NOT EXISTS factoring_auto BOOLEAN NOT NULL DEFAULT false;
+  -- A carrier's own connection to its factoring company (Denim / HaulPay key, OTR login), sealed with INTEGRATIONS_KEY,
+  -- for automatic broker credit checks
+  CREATE TABLE IF NOT EXISTS crm_factor_links (
+    workspace_id  BIGINT NOT NULL REFERENCES crm_workspaces(id) ON DELETE CASCADE,
+    carrier_id    BIGINT NOT NULL REFERENCES crm_carriers(id) ON DELETE CASCADE,
+    provider      TEXT NOT NULL,
+    secret        TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'ok',
+    error         TEXT NOT NULL DEFAULT '',
+    connected_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    checked_at    TIMESTAMPTZ,
+    PRIMARY KEY (workspace_id, carrier_id)
+  );
   -- Broker / lane warnings and broker credit answers, seen by every dispatcher of the board
   CREATE TABLE IF NOT EXISTS crm_flags (
     id            BIGSERIAL PRIMARY KEY,
@@ -597,7 +610,7 @@ export class CrmStore {
 
   async state(ws: number, user: CrmUser): Promise<CrmState> {
     await this.ready;
-    const [d, c, t, l, k, f, inv, be, drv, pos, fl] = await Promise.all([
+    const [d, c, t, l, k, f, inv, be, drv, pos, fl, fx] = await Promise.all([
       this.pool.query('SELECT id, name, percent FROM crm_dispatchers WHERE workspace_id = $1 AND NOT archived ORDER BY name', [ws]),
       this.pool.query(`SELECT ${CARRIER_COLS} FROM crm_carriers WHERE workspace_id = $1 AND NOT archived ORDER BY name`, [ws]),
       this.pool.query(`SELECT ${TRUCK_COLS} FROM crm_trucks WHERE workspace_id = $1 AND NOT archived ORDER BY unit, driver`, [ws]),
@@ -609,6 +622,7 @@ export class CrmStore {
       this.pool.query('SELECT truck_id, name FROM crm_drivers WHERE workspace_id = $1', [ws]),
       this.pool.query('SELECT truck_id, lat, lon, at, live_until, speed_mph, heading, source FROM crm_positions WHERE workspace_id = $1', [ws]),
       this.pool.query(`SELECT ${FLAG_COLS} FROM crm_flags WHERE workspace_id = $1 ORDER BY id DESC LIMIT 2000`, [ws]),
+      this.pool.query('SELECT carrier_id, provider, status, error, checked_at FROM crm_factor_links WHERE workspace_id = $1', [ws]),
     ]);
     return {
       user, company: await this.company(ws),
@@ -623,7 +637,37 @@ export class CrmStore {
       drivers: drv.rows.map((r) => ({ truckId: Number(r.truck_id), name: String(r.name) })),
       positions: pos.rows.map(toPosition),
       flags: fl.rows.map(toFlag),
+      factorLinks: fx.rows.map((r) => ({
+        carrierId: Number(r.carrier_id), provider: String(r.provider), status: String(r.status), error: String(r.error),
+        checkedAt: r.checked_at ? new Date(r.checked_at).toISOString() : null,
+      })),
     };
+  }
+
+  // Carriers' factoring connections (credit checks). The secret is sealed by the caller and never returned to the browser.
+
+  async setFactorLink(ws: number, carrierId: number, provider: string, sealed: string): Promise<boolean> {
+    const own = await this.pool.query('SELECT 1 FROM crm_carriers WHERE workspace_id = $1 AND id = $2', [ws, carrierId]);
+    if (!own.rows[0]) return false;
+    await this.pool.query(
+      `INSERT INTO crm_factor_links (workspace_id, carrier_id, provider, secret) VALUES ($1,$2,$3,$4)
+       ON CONFLICT (workspace_id, carrier_id) DO UPDATE SET provider = EXCLUDED.provider, secret = EXCLUDED.secret, status = 'ok', error = '', connected_at = now()`,
+      [ws, carrierId, provider, sealed]);
+    return true;
+  }
+
+  async factorLink(ws: number, carrierId: number): Promise<{ provider: string; secret: string } | null> {
+    const { rows } = await this.pool.query('SELECT provider, secret FROM crm_factor_links WHERE workspace_id = $1 AND carrier_id = $2', [ws, carrierId]);
+    return rows[0] ? { provider: String(rows[0].provider), secret: String(rows[0].secret) } : null;
+  }
+
+  async factorLinkChecked(ws: number, carrierId: number, error: string) {
+    await this.pool.query(`UPDATE crm_factor_links SET status = $3, error = $4, checked_at = now() WHERE workspace_id = $1 AND carrier_id = $2`,
+      [ws, carrierId, error ? 'error' : 'ok', error.slice(0, 300)]);
+  }
+
+  async deleteFactorLink(ws: number, carrierId: number) {
+    await this.pool.query('DELETE FROM crm_factor_links WHERE workspace_id = $1 AND carrier_id = $2', [ws, carrierId]);
   }
 
   // Broker / lane warnings and credit answers

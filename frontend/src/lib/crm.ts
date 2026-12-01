@@ -129,6 +129,20 @@ export interface CrmState {
   eld?: EldUnit[]
   /** Broker and lane warnings and broker credit answers, shared by the board. */
   flags?: Flag[]
+  /** Carriers connected to their factoring company for automatic broker credit checks. */
+  factorLinks?: FactorLink[]
+}
+export type CreditProvider = 'denim' | 'haulpay' | 'otr'
+export interface FactorLink { carrierId: number; provider: CreditProvider; status: string; error: string; checkedAt: string | null }
+export const CREDIT_PROVIDERS: [CreditProvider, string, string][] = [
+  ['otr', 'OTR Solutions', 'The carrier’s OTR portal username and password'],
+  ['denim', 'Denim', 'API key from Denim → Settings → API Access → Generate API Key'],
+  ['haulpay', 'HaulPay', 'API token from app.haulpay.io (HaulPay turns on API access on request)'],
+]
+/** "OTR Solutions" → otr: factors with an automatic credit check. */
+export const creditProviderFor = (factoring: string): CreditProvider | null => {
+  const f = factoring.toLowerCase()
+  return /denim/.test(f) ? 'denim' : /haul\s*pay/.test(f) ? 'haulpay' : /\botr\b|otr solutions/.test(f) ? 'otr' : null
 }
 export type EldProvider = 'samsara' | 'motive'
 export interface EldHos { status: string; driveLeftMin: number | null; shiftLeftMin: number | null; cycleLeftMin: number | null; breakLeftMin: number | null }
@@ -491,6 +505,10 @@ export const crm = {
   removeFile: (id: number) => call('DELETE', `/files/${id}`),
   invoicePdfUrl: (loadId: number, attach: number[], part: 'all' | 'extras' = 'all') => `/api/crm/loads/${loadId}/invoice.pdf?${new URLSearchParams({ attach: attach.join(','), ...(part === 'extras' ? { part } : {}) })}`,
   addFlag: (f: FlagInput) => call<Flag>('POST', '/flags', f),
+  setCreditLink: (carrierId: number, v: { provider: CreditProvider; apiKey?: string; username?: string; password?: string }) =>
+    call<{ ok: true; provider: CreditProvider; ready: boolean }>('PUT', `/carriers/${carrierId}/credit-link`, v),
+  removeCreditLink: (carrierId: number) => call('DELETE', `/carriers/${carrierId}/credit-link`),
+  creditCheck: (loadId: number) => call<{ ok: true; flag: Flag }>('POST', `/loads/${loadId}/credit-check`),
   removeFlag: (id: number) => call('DELETE', `/flags/${id}`),
   /** Uploads a carrier document (W-9, COI…); a COI's expiry date is typed or read by AI. */
   uploadCarrierFile: (carrierId: number, file: Blob, name: string, kind: FileKind, expires = '') =>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   billed, CHARGE_NAMES, codPart, daysBetween, driverPayLabel, driverPayOf, gross, tripDriverPay, PAY_LABEL, PAY_METHODS, payOf, shortDate, today, usd,
   type Auction, type Charge, type CrmCarrier, type CrmState, type Flag, type FlagInput, type FlagLevel, type Load, type LoadInput, type PayMethod, type Vehicle,
@@ -13,7 +13,7 @@ import { place } from './LoadsTable'
 const money = (s: string) => Math.max(0, Number(s.replace(/[$,\s]/g, '')) || 0)
 const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-export interface FlagsApi { add: (f: FlagInput) => Promise<unknown>; remove: (id: number) => Promise<unknown> }
+export interface FlagsApi { add: (f: FlagInput) => Promise<unknown>; remove: (id: number) => Promise<unknown>; creditCheck?: (loadId: number) => Promise<unknown> }
 
 /** Text input that saves when you leave it. */
 function Cell({ value, onSave, placeholder, className, inputMode, label }: {
@@ -50,6 +50,22 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
   const [busy, setBusy] = useState(false)
   useEffect(() => { setForm(null); setNote('') }, [load.id])
   const hasBroker = !!(load.broker.trim() || load.brokerMc)
+  // A carrier connected to its factor (Carriers → Papers): the broker's credit is asked by itself, again after 24 hours.
+  const link = state.factorLinks?.find((l) => l.carrierId === carrier?.id && l.status !== 'error')
+  const [checking, setChecking] = useState(false)
+  const asked = useRef('')
+  const runCheck = async () => {
+    if (!api?.creditCheck) return
+    setChecking(true)
+    try { await api.creditCheck(load.id); changed() } catch (e) { toast((e as Error).message) } finally { setChecking(false) }
+  }
+  useEffect(() => {
+    const key = `${load.id}:${load.brokerMc}:${carrier?.id}`
+    if (!link || !load.brokerMc || !api?.creditCheck || asked.current === key) return
+    const fresh = credit && Date.now() - new Date(credit.at).getTime() < 24 * 3600_000
+    asked.current = key
+    if (!fresh) void runCheck()
+  }, [link, load.id, load.brokerMc, carrier?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (f: FlagInput, done: string) => {
     if (!api) return toast('Sign in to keep notes for your team')
@@ -82,12 +98,16 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
       ))}
       {factor && hasBroker && (
         <div className={`fl-credit ${credit?.level ?? ''}`}>
-          {credit ? (
-            <span><b>{factor}</b> {credit.level === 'ok' ? `approved ${load.broker || 'this broker'}${credit.amount ? ` up to ${usd(credit.amount)}` : ''}` : `declined ${load.broker || 'this broker'}`} · {shortDate(credit.at.slice(0, 10))}</span>
+          {checking ? <span>Asking <b>{factor}</b> about {load.broker || 'this broker'}…</span> : credit ? (
+            <span><b>{factor}</b> {credit.level === 'ok' ? `approved ${load.broker || 'this broker'}${credit.amount ? ` up to ${usd(credit.amount)}` : ''}` : credit.level === 'block' ? `declined ${load.broker || 'this broker'}` : `says: call the office about ${load.broker || 'this broker'}`}
+              {credit.note ? <small> ({credit.note})</small> : null} · {shortDate(credit.at.slice(0, 10))}</span>
+          ) : link && !load.brokerMc ? (
+            <span>Add the broker’s MC — <b>{factor}</b> is then asked about its credit by itself.</span>
           ) : (
             <span>Check <b>{load.broker || 'this broker'}</b>’s credit with <b>{factor}</b> (the carrier’s factoring) before you book, then save the answer:</span>
           )}
           <span className="fl-credit-act">
+            {link && load.brokerMc && <button disabled={checking} onClick={() => void runCheck()}>{credit ? 'Check again' : 'Check now'}</button>}
             <input aria-label="Credit limit" placeholder="Limit $" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} />
             <button disabled={busy} onClick={() => answer('ok')}>Approved</button>
             <button disabled={busy} onClick={() => answer('block')}>Declined</button>

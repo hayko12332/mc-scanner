@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { CARRIER_FILE_KINDS, daysBetween, shortDate, today, type CrmCarrier, type CrmFile, type CrmState, type FileKind } from '../../lib/crm'
+import { CARRIER_FILE_KINDS, CREDIT_PROVIDERS, creditProviderFor, daysBetween, shortDate, today, type CreditProvider, type CrmCarrier, type CrmFile, type CrmState, type FileKind } from '../../lib/crm'
 import { prepare } from './LoadDocs'
 
 // A carrier's paperwork in one place: W-9, certificate of insurance (COI) with its expiry date, MC authority letter,
@@ -12,6 +12,9 @@ export interface CarrierDocsApi {
   fileUrl: (fileId: number) => string
   packetUrl: (carrierId: number) => string
   sendPacket: (carrierId: number, to: string, note?: string) => Promise<unknown>
+  /** Automatic broker credit checks through the carrier's factor. */
+  setCreditLink?: (carrierId: number, v: { provider: CreditProvider; apiKey?: string; username?: string; password?: string }) => Promise<{ ready: boolean }>
+  removeCreditLink?: (carrierId: number) => Promise<unknown>
 }
 
 const kindName = (k: string) => CARRIER_FILE_KINDS.find(([id]) => id === k)?.[1] ?? 'Other'
@@ -124,6 +127,7 @@ export function CarrierDocs({ carrier, state, api, save, toast, changed, broker 
           <a className={`btn ${files.length && api ? '' : 'disabled'}`} href={files.length && api ? api.packetUrl(carrier.id) : undefined} target="_blank" rel="noopener">Download PDF</a>
           <button disabled={!files.length || !api} onClick={() => setSendOpen((x) => !x)}>Email to a broker</button>
         </div>
+        {!broker && <CreditLinkBox carrier={carrier} state={state} api={api} toast={toast} changed={changed} />}
         {sendOpen && (
           <div className="cd-up">
             <input type="email" aria-label="Broker email" placeholder="carriers@broker.com" value={to} onChange={(e) => setTo(e.target.value)} autoFocus
@@ -132,6 +136,56 @@ export function CarrierDocs({ carrier, state, api, save, toast, changed, broker 
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The carrier's connection to its factoring company, so a broker's credit is checked by itself on each load. */
+function CreditLinkBox({ carrier, state, api, toast, changed }: { carrier: CrmCarrier; state: CrmState; api?: CarrierDocsApi; toast: (m: string) => void; changed: () => void }) {
+  const link = state.factorLinks?.find((l) => l.carrierId === carrier.id)
+  const [provider, setProvider] = useState<CreditProvider>(() => link?.provider ?? creditProviderFor(carrier.factoring) ?? 'otr')
+  const [open, setOpen] = useState(false)
+  const [key, setKey] = useState('')
+  const [user, setUser] = useState('')
+  const [pass, setPass] = useState('')
+  const [busy, setBusy] = useState(false)
+  const name = CREDIT_PROVIDERS.find(([p]) => p === provider)![1]
+  const connect = async () => {
+    if (!api?.setCreditLink) return toast('Sign in to connect factoring')
+    setBusy(true)
+    try {
+      const r = await api.setCreditLink(carrier.id, provider === 'otr' ? { provider, username: user.trim(), password: pass } : { provider, apiKey: key.trim() })
+      toast(r.ready ? `${name} connected — broker credit is checked on each load` : `${name} saved — checks start once ${name} turns on HaulPanel’s access`)
+      setOpen(false); setKey(''); setPass(''); changed()
+    } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
+  }
+  return (
+    <div className="cd-credit">
+      <h4>Broker credit checks</h4>
+      {link ? (
+        <p className={link.status === 'error' ? 'bad' : ''}>
+          {link.status === 'error' ? `⚠ ${link.error}` : `✓ Connected to ${CREDIT_PROVIDERS.find(([p]) => p === link.provider)?.[1]} — each load’s broker is checked by itself`}
+          {link.checkedAt ? ` · last check ${shortDate(link.checkedAt.slice(0, 10))}` : ''}{' '}
+          <button className="w-link" onClick={() => setOpen((x) => !x)}>Change</button>{' '}
+          <button className="w-link" onClick={() => api?.removeCreditLink && confirm('Disconnect?') && void api.removeCreditLink(carrier.id).then(changed)}>Disconnect</button>
+        </p>
+      ) : (
+        <p className="pv-muted">OTR Solutions, Denim and HaulPay answer automatically. Other factors (RTS, Triumph, Apex…): check in their portal and save the answer on the load.{' '}
+          {!open && <button className="w-link" onClick={() => setOpen(true)}>Connect</button>}</p>
+      )}
+      {open && (
+        <div className="cd-up cd-credit-form">
+          <select aria-label="Factoring company" value={provider} onChange={(e) => setProvider(e.target.value as CreditProvider)}>
+            {CREDIT_PROVIDERS.map(([p, n]) => <option key={p} value={p}>{n}</option>)}
+          </select>
+          {provider === 'otr' ? <>
+            <input aria-label="OTR username" placeholder="OTR username" autoComplete="off" value={user} onChange={(e) => setUser(e.target.value)} />
+            <input aria-label="OTR password" type="password" placeholder="OTR password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} />
+          </> : <input aria-label="API key" placeholder="API key" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />}
+          <button className="primary" disabled={busy} onClick={() => void connect()}>{busy ? 'Checking…' : 'Connect'}</button>
+          <small className="pv-muted">{CREDIT_PROVIDERS.find(([p]) => p === provider)![2]}. Stored encrypted; used only to ask about brokers.</small>
+        </div>
+      )}
     </div>
   )
 }

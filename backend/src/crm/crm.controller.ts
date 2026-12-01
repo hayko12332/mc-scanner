@@ -1,7 +1,7 @@
 import {
   Logger,
   BadRequestException, Body, ConflictException, Controller, DefaultValuePipe, Delete, ForbiddenException, Get, HttpCode, HttpException, NotFoundException, Param, ParseEnumPipe, ParseIntPipe, Patch,
-  Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseInterceptors,
+  Post, Put, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RateLimiter } from '../analytics/rate-limiter.js';
@@ -34,7 +34,8 @@ import { EldSyncService } from './integrations/eld-sync.service.js';
 import { QboService } from './integrations/qbo.service.js';
 import { InboxService } from './inbox/inbox.service.js';
 import { EldError, ELD_PROVIDERS, type EldProvider, type EldRegion } from './integrations/eld.js';
-import { vaultReady } from './integrations/vault.js';
+import { open, seal, vaultReady } from './integrations/vault.js';
+import { checkCredit, CREDIT_PROVIDERS, CreditError, PROVIDER_NAME, providerReady, type CreditProvider, type CreditSecret } from './credit.js';
 import type { Load } from './crm.types.js';
 import { emailOk as validEmail } from './password.js';
 import { PlacesService } from './places.js';
@@ -1148,6 +1149,69 @@ export class CrmController {
     if (!files.length) throw new BadRequestException('Add the carrier’s W-9, COI or authority letter first');
     const names: Record<string, string> = { w9: 'W-9', coi: 'certificate of insurance', authority: 'MC authority letter', agreement: 'dispatch agreement' };
     return { carrier, pdf: await buildDocsPdf(files), docs: files.map((f) => names[f.kind] ?? f.name) };
+  }
+
+  // Automatic broker credit checks through the carrier's own factoring company (Denim, HaulPay, OTR)
+
+  /** Connects a carrier to its factor: { provider, apiKey } or { provider: 'otr', username, password }. Checked once before saving. */
+  @Put('carriers/:id/credit-link')
+  async creditLink(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
+    const { ws } = await this.auth(req);
+    if (!vaultReady()) throw new ServiceUnavailableException('Connections are not switched on on this server');
+    const provider = (CREDIT_PROVIDERS as readonly unknown[]).includes(b.provider) ? (b.provider as CreditProvider) : null;
+    if (!provider) throw new BadRequestException(`Provider must be one of: ${CREDIT_PROVIDERS.join(', ')}`);
+    const secret: CreditSecret = provider === 'otr'
+      ? { username: text(b.username, 120), password: String(b.password ?? '').slice(0, 200) }
+      : { apiKey: text(b.apiKey, 500) };
+    if ('apiKey' in secret ? !secret.apiKey : !secret.username || !secret.password) throw new BadRequestException(provider === 'otr' ? 'Enter the carrier’s OTR username and password' : 'Paste the API key');
+    // A real question to the factor (a big broker everyone knows) tells a wrong key from a right one before it's saved.
+    if (providerReady(provider)) {
+      try { await checkCredit(provider, secret, '411443'); } catch (e) {
+        if (e instanceof CreditError && e.auth) throw new BadRequestException(e.message);
+      }
+    }
+    if (!(await this.store!.setFactorLink(ws, id, provider, seal(JSON.stringify(secret))))) throw new NotFoundException();
+    return { ok: true, provider, ready: providerReady(provider) };
+  }
+
+  @Delete('carriers/:id/credit-link')
+  async deleteCreditLink(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
+    const { ws } = await this.auth(req);
+    await this.store!.deleteFactorLink(ws, id);
+    return { ok: true };
+  }
+
+  /** Asks the load carrier's factor about the load's broker and saves the answer as the board's credit note. */
+  @Post('loads/:id/credit-check')
+  @HttpCode(200)
+  async creditCheck(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
+    const scope = await this.auth(req);
+    await this.loadAccess(scope, id);
+    const load = found(await this.store!.loadById(scope.ws, id));
+    if (load.carrierId == null) throw new BadRequestException('Choose the carrier of this load first');
+    if (!load.brokerMc) throw new BadRequestException('Add the broker’s MC to check its credit');
+    const link = await this.store!.factorLink(scope.ws, load.carrierId);
+    if (!link) throw new BadRequestException('Connect this carrier’s factoring company first (Carriers → Papers)');
+    if (!this.aiLimiter.take(`credit:${scope.ws}`)) throw new HttpException('Too many credit checks this hour, try again later', 429);
+    const provider = link.provider as CreditProvider;
+    let answer;
+    try {
+      answer = await checkCredit(provider, JSON.parse(open(link.secret)) as CreditSecret, load.brokerMc);
+      await this.store!.factorLinkChecked(scope.ws, load.carrierId, '');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (e instanceof CreditError && e.auth) await this.store!.factorLinkChecked(scope.ws, load.carrierId, msg);
+      throw new ServiceUnavailableException(msg);
+    }
+    const carrier = (await this.store!.state(scope.ws, scope.user)).carriers.find((c) => c.id === load.carrierId);
+    const factor = carrier?.factoring || PROVIDER_NAME[provider];
+    const flag = await this.store!.addFlag(scope.ws, {
+      kind: 'credit', level: answer ? (answer.level === 'unknown' ? 'warn' : answer.level) : 'warn',
+      broker: load.broker, brokerMc: load.brokerMc, origin: '', destination: '', factor, amount: answer?.limit ?? 0,
+      note: answer ? `${answer.status || 'no status'} · checked automatically` : `${PROVIDER_NAME[provider]} doesn’t know this broker yet · checked automatically`,
+      by: PROVIDER_NAME[provider],
+    });
+    return { ok: true, flag, answer };
   }
 
   // Broker and lane warnings, broker credit answers (the whole board sees them)

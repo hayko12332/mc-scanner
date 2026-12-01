@@ -3692,3 +3692,9 @@ button.hp3-shot { margin: 0 auto; max-width: 1120px; }
 .ld-math .ld-driver { align-items: center; }
 .ld-driver-in { width: 130px; height: 30px; }
 .ld-driver-in input { text-align: right; }
+.cd { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.cd-credit { display: grid; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.cd-credit p { margin: 0; font-size: 12.5px; }
+.cd-credit p.bad { color: var(--bad); }
+.cd-credit-form small { flex-basis: 100%; font-size: 11.5px; }
+.fl-credit small { color: var(--muted); }
