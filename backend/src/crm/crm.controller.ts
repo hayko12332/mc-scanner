@@ -23,6 +23,7 @@ import { buildCarrierRcPdf, carrierRcParts, sendCarrierRc } from './carrier-rate
 import { actionView, boardContext, chat, decide, newThread, undo, type AgentCtx, type Emit, type Thread } from './ai-agent.js';
 import { LookupService } from '../fmcsa/lookup.service.js';
 import { CarriersService } from '../fmcsa/carriers.service.js';
+import { TrailerService, type TrailerKind } from '../fmcsa/trailers.js';
 import type { AuthorityMode } from '../fmcsa/authority.mapper.js';
 import type { LeadKind, LeadsDay, ScanResult } from '../fmcsa/fmcsa.types.js';
 import { parseLookupQuery } from '../fmcsa/lookup.query.js';
@@ -92,7 +93,7 @@ export class CrmController {
   /** AI import previews waiting for "Import" (an hour at most). */
   private readonly importPlans = new Map<string, { at: number; plan: ImportPlan }>();
 
-  constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService, private readonly carriers: CarriersService) {
+  constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService, private readonly carriers: CarriersService, private readonly trailers: TrailerService) {
     const pool = db();
     this.store = pool ? new CrmStore(pool) : null;
     // A signed POD on a load of a carrier that asked for it sends the factoring packet by itself (after the upload answers).
@@ -278,6 +279,28 @@ export class CrmController {
     // Older days hardly change: this browser may reuse them for a few minutes (never a shared cache — it needs sign-in).
     res.setHeader('Cache-Control', age > 3 ? 'private, max-age=600' : 'no-cache');
     return this.carriers.newOn(date, kind);
+  }
+
+  /** POST /api/crm/leads/trailers {carriers:[{dot,mc,legalName,dbaName,email}]} — open or enclosed car haulers (up to 300). */
+  @Post('leads/trailers')
+  @HttpCode(200)
+  async leadTrailers(@Req() req: Request, @Body() b: { carriers?: unknown }) {
+    const { ws } = await this.auth(req);
+    const list = (Array.isArray(b?.carriers) ? b.carriers : []).slice(0, 300).map((x) => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      return { dot: text(r.dot, 12).replace(/\D/g, ''), mc: text(r.mc, 12).replace(/\D/g, ''), legalName: text(r.legalName, 200), dbaName: text(r.dbaName, 200), email: text(r.email, 200) };
+    }).filter((c) => c.dot);
+    return this.trailers.lookup(ws, list);
+  }
+
+  /** The dispatcher's own open / enclosed tag for a carrier ('' removes it). */
+  @Put('leads/trailers/:dot')
+  async tagTrailer(@Req() req: Request, @Param('dot') dot: string, @Body() b: { kind?: string }) {
+    const { ws } = await this.auth(req);
+    const kind = (['open', 'enclosed', 'both', ''] as const).find((k) => k === (b?.kind ?? '')) as TrailerKind | undefined;
+    if (kind === undefined || !/^\d{1,10}$/.test(dot)) throw new BadRequestException('Kind must be open, enclosed, both or empty');
+    await this.trailers.tag(ws, String(Number(dot)), kind);
+    return { ok: true };
   }
 
   /** GET /api/crm/leads/scan?from=1000000&to=1000099&mode=lenient&kind=broker — the MC range scanner. Signed-in users only. */

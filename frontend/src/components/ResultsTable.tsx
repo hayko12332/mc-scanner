@@ -1,6 +1,6 @@
 import { Fragment, memo, useEffect, useMemo, useState } from 'react'
 import { track } from '../lib/analytics'
-import { authorityLabel, carrierKey } from '../lib/carrier'
+import { authorityLabel, carrierKey, type TrailerInfo } from '../lib/carrier'
 import { formatDate, formatNumber, formatPhone } from '../lib/format'
 import type { ScannedCarrier } from '../types'
 import { CarrierDetails } from './CarrierDetails'
@@ -69,7 +69,31 @@ function AuthorityCell({ c }: { c: ScannedCarrier }) {
   )
 }
 
-const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy }: { carrier: ScannedCarrier; index: number; isNew?: boolean; onCopy: (text: string) => void }) {
+const TRAILER_LABEL = { open: 'Open', enclosed: 'Enclosed', both: 'Open + enclosed', '': '' } as const
+
+/** Open / enclosed chip of a car hauler, with where it comes from; the dispatcher can set it. */
+function TrailerChip({ info, dot, onTag }: { info?: TrailerInfo; dot: string; onTag?: (dot: string, kind: TrailerInfo['kind']) => void }) {
+  const k = info?.kind ?? ''
+  const label = k ? `${TRAILER_LABEL[k]}${info?.sure ? '' : '?'}` : info ? 'Trailer?' : '…'
+  return (
+    <label className={`id-chip trailer-chip ${k} ${info?.sure ? 'sure' : ''}`} title={k ? `${TRAILER_LABEL[k]} — from ${info?.source}${info?.sure ? '' : ' (a hint, not confirmed)'}. Change it if you know better.` : 'Not known yet: no inspections yet. Set it once you know.'}>
+      {label}
+      {onTag && (
+        <select aria-label="Set trailer type" value={info?.source === 'your tag' ? k : ''} onChange={(e) => onTag(String(Number(dot)), e.target.value as TrailerInfo['kind'])}>
+          <option value="">{info?.source === 'your tag' ? 'Clear my tag' : 'Set…'}</option>
+          <option value="open">Open</option>
+          <option value="enclosed">Enclosed</option>
+          <option value="both">Both</option>
+        </select>
+      )}
+    </label>
+  )
+}
+
+const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, trailer, showTrailer, onTagTrailer }: {
+  carrier: ScannedCarrier; index: number; isNew?: boolean; onCopy: (text: string) => void
+  trailer?: TrailerInfo; showTrailer?: boolean; onTagTrailer?: (dot: string, kind: TrailerInfo['kind']) => void
+}) {
   const [open, setOpen] = useState(false)
   const year = c.addedOn ? new Date(c.addedOn).getFullYear() : null
   const trucks = c.powerUnits ?? 0
@@ -83,6 +107,7 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy }
             <div className="id-chips">
               <span className="id-chip">MC-{c.mc}</span>
               <span className="id-chip">USDOT {c.dot}</span>
+              {showTrailer && c.cargo?.includes('Motor Vehicles') && <TrailerChip info={trailer} dot={c.dot} onTag={onTagTrailer} />}
             </div>
           </div>
         </div>
@@ -157,6 +182,9 @@ interface Props {
   /** New MC leads: carriers that are new since this browser's previous load, shown first. */
   fresh?: Set<number>
   onCopy: (text: string) => void
+  /** Car haulers: open / enclosed per USDOT (shown when the car-hauler filter is on), and the dispatcher's tag. */
+  trailers?: Map<string, TrailerInfo>
+  onTagTrailer?: (dot: string, kind: TrailerInfo['kind']) => void
   /** Copies the emails or phones of a group of carriers. */
   onCopyList?: (kind: 'emails' | 'phones', carriers: ScannedCarrier[]) => void
   onExport: (format: ExportFormat) => void
@@ -168,7 +196,7 @@ interface Props {
 /** Rows drawn at first; the rest come with "Show more", so a month of leads opens instantly. */
 const PAGE = 300
 
-export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['carrier', 'carriers'], fresh, onCopy, onCopyList, ...actions }: Props) {
+export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['carrier', 'carriers'], fresh, onCopy, onCopyList, trailers, onTagTrailer, ...actions }: Props) {
   const n = carriers.length
   const [limit, setLimit] = useState(PAGE)
   useEffect(() => { if (!n) setLimit(PAGE) }, [n])
@@ -212,7 +240,7 @@ export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['ca
             {!isFresh && c.grantedOn && (!prev || prevFresh || c.grantedOn !== prev.grantedOn) && (
               <DayHead iso={c.grantedOn} count={perDay.get(c.grantedOn) ?? 0} nouns={nouns} />
             )}
-            <CarrierRow carrier={c} index={i} isNew={isFresh} onCopy={onCopy} />
+            <CarrierRow carrier={c} index={i} isNew={isFresh} onCopy={onCopy} showTrailer={!!trailers} trailer={trailers?.get(String(Number(c.dot)))} onTagTrailer={onTagTrailer} />
           </Fragment>
           )
         })}

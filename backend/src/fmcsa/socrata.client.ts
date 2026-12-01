@@ -13,6 +13,7 @@ export const DATASETS = {
   motusInsurance: 'c5y8-a4uz', // Motus Insur - current active/pending policies
   motusInsuranceHistory: '3uet-3z4i', // Motus InsHist - cancelled/replaced policies
   motusAuthHistory: 'yu5v-wbh6', // Motus AuthHist - authority status changes with dates (grants of new carriers)
+  smsInspection: 'rbkj-cgst', // SMS Input - Inspection (24 months): units seen at roadside inspections, with the trailer's VIN
 } as const;
 
 /** Readable name of an FMCSA dataset id for alerts. */

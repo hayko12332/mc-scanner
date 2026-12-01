@@ -505,6 +505,10 @@ export const crm = {
   removeFile: (id: number) => call('DELETE', `/files/${id}`),
   invoicePdfUrl: (loadId: number, attach: number[], part: 'all' | 'extras' = 'all') => `/api/crm/loads/${loadId}/invoice.pdf?${new URLSearchParams({ attach: attach.join(','), ...(part === 'extras' ? { part } : {}) })}`,
   addFlag: (f: FlagInput) => call<Flag>('POST', '/flags', f),
+  /** Open / enclosed for car haulers (inspections, names, websites, the board's tags); up to 300 at a time. */
+  leadTrailers: (carriers: { dot: string; mc: number; legalName: string; dbaName: string; email: string }[]) =>
+    call<{ dot: string; kind: '' | 'open' | 'enclosed' | 'both'; source: string; sure: boolean }[]>('POST', '/leads/trailers', { carriers }),
+  tagTrailer: (dot: string, kind: '' | 'open' | 'enclosed' | 'both') => call('PUT', `/leads/trailers/${encodeURIComponent(dot)}`, { kind }),
   setCreditLink: (carrierId: number, v: { provider: CreditProvider; apiKey?: string; username?: string; password?: string }) =>
     call<{ ok: true; provider: CreditProvider; ready: boolean }>('PUT', `/carriers/${carrierId}/credit-link`, v),
   removeCreditLink: (carrierId: number) => call('DELETE', `/carriers/${carrierId}/credit-link`),

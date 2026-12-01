@@ -3698,3 +3698,12 @@ button.hp3-shot { margin: 0 auto; max-width: 1120px; }
 .cd-credit p.bad { color: var(--bad); }
 .cd-credit-form small { flex-basis: 100%; font-size: 11.5px; }
 .fl-credit small { color: var(--muted); }
+
+/* Open / enclosed car haulers in New MC leads */
+.cargo-pick select + select { margin-left: 4px; }
+.trailer-chip { position: relative; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.trailer-chip select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.trailer-chip.open { background: var(--accent-soft); color: var(--accent); }
+.trailer-chip.enclosed, .trailer-chip.both { background: #f3e8ff; color: #7e22ce; }
+.trailer-chip:not(.sure) { border-style: dashed; }
+:root[data-theme="dark"] .trailer-chip.enclosed, :root[data-theme="dark"] .trailer-chip.both { background: #2e1a47; color: #d8b4fe; }

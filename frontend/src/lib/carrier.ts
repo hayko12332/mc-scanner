@@ -6,8 +6,19 @@ export interface Filters {
   onlyWithPhone: boolean
   /** FMCSA cargo class the company hauls ('' = any), e.g. 'Motor Vehicles' for car haulers. */
   cargo?: string
+  /** Car haulers only: open / enclosed trailers ('unknown' = not known yet). */
+  trailer?: '' | 'open' | 'enclosed' | 'unknown'
 }
-export type ToggleFilter = Exclude<keyof Filters, 'cargo'>
+export type ToggleFilter = Exclude<keyof Filters, 'cargo' | 'trailer'>
+export const CAR_HAULERS = 'Motor Vehicles'
+/** What we know about a car hauler's trailers (inspections, name, website, the dispatcher's tag). */
+export interface TrailerInfo { dot: string; kind: '' | 'open' | 'enclosed' | 'both'; source: string; sure: boolean }
+/** Whether a carrier passes the open / enclosed filter ("both" passes either). */
+export function trailerPasses(f: Filters, info?: TrailerInfo): boolean {
+  if (!f.trailer || f.cargo !== CAR_HAULERS) return true
+  const k = info?.kind ?? ''
+  return f.trailer === 'unknown' ? !k : k === f.trailer || k === 'both'
+}
 
 /** Cargo classes worth filtering new carriers by (FMCSA census names), with what dispatchers call them. */
 export const CARGO_CHOICES: [string, string][] = [

@@ -10,7 +10,8 @@ import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
 import { track } from '../lib/analytics'
-import { passesFilters, type Filters } from '../lib/carrier'
+import { CAR_HAULERS, passesFilters, trailerPasses, type Filters, type TrailerInfo } from '../lib/carrier'
+import { crm } from '../lib/crm'
 import { copyForSheets, downloadCsv, downloadVcf, downloadXlsx, onExportNotice, printCallSheet } from '../lib/export'
 import { formatPhone } from '../lib/format'
 import { loadState, saveState } from '../lib/storage'
@@ -84,8 +85,34 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   const scanKind: LeadKind = settings.kind ?? 'carrier'
   const scanFilters = useMemo(() => (scanKind === 'broker' ? { ...filters, skipCarrierBroker: false, cargo: '' } : filters), [filters, scanKind])
   const leadFilters = useMemo(() => (leadKind === 'broker' ? { ...filters, skipCarrierBroker: false, cargo: '' } : filters), [filters, leadKind])
-  const visible = useMemo(() => rows.filter((c) => passesFilters(c, scanFilters)), [rows, scanFilters])
-  const leadsVisible = useMemo(() => leads.rows.filter((c) => passesFilters(c, leadFilters)), [leads.rows, leadFilters])
+  // Car haulers: open or enclosed, asked from the server for the car haulers on screen (signed-in users only).
+  const [trailers, setTrailers] = useState<Map<string, TrailerInfo>>(() => new Map())
+  const asked = useRef(new Set<string>())
+  const visibleRaw = useMemo(() => rows.filter((c) => passesFilters(c, scanFilters)), [rows, scanFilters])
+  const leadsRaw = useMemo(() => leads.rows.filter((c) => passesFilters(c, leadFilters)), [leads.rows, leadFilters])
+  useEffect(() => {
+    if (!me || filters.cargo !== CAR_HAULERS) return
+    const want = [...leadsRaw, ...visibleRaw].filter((c) => c.dot && c.cargo?.includes(CAR_HAULERS) && !asked.current.has(c.dot))
+    if (!want.length) return
+    want.forEach((c) => asked.current.add(c.dot))
+    let stop = false
+    void (async () => {
+      for (let i = 0; i < want.length && !stop; i += 300) {
+        try {
+          const got = await crm.leadTrailers(want.slice(i, i + 300).map((c) => ({ dot: c.dot, mc: c.mc, legalName: c.legalName, dbaName: c.dbaName, email: c.email })))
+          setTrailers((m) => { const n = new Map(m); for (const t of got) n.set(t.dot, t); return n })
+        } catch { want.slice(i, i + 300).forEach((c) => asked.current.delete(c.dot)) }
+      }
+    })()
+    return () => { stop = true }
+  }, [me, filters.cargo, leadsRaw, visibleRaw])
+  const tagTrailer = useCallback((dot: string, kind: TrailerInfo['kind']) => {
+    setTrailers((m) => new Map(m).set(dot, kind ? { dot, kind, source: 'your tag', sure: true } : { dot, kind: '', source: '', sure: false }))
+    track('trailer_tag', { kind })
+    void crm.tagTrailer(dot, kind).catch(() => toast('Could not save the tag, try again'))
+  }, [toast])
+  const visible = useMemo(() => visibleRaw.filter((c) => trailerPasses(scanFilters, trailers.get(String(Number(c.dot))))), [visibleRaw, scanFilters, trailers])
+  const leadsVisible = useMemo(() => leadsRaw.filter((c) => trailerPasses(leadFilters, trailers.get(String(Number(c.dot))))), [leadsRaw, leadFilters, trailers])
   const isLeads = mode === 'leads'
   const kindNow = isLeads ? leadKind : scanKind
   const shown = isLeads ? leadsVisible : visible
@@ -233,6 +260,8 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
               )
             }}
             fresh={isLeads ? leads.fresh : undefined}
+            trailers={filters.cargo === CAR_HAULERS && me ? trailers : undefined}
+            onTagTrailer={tagTrailer}
             onCopyList={(kind, list) => kind === 'emails'
               ? copyAll(list.map((c) => c.email), 'new emails')
               : copyAll(list.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'new phones')}

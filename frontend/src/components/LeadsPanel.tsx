@@ -1,5 +1,5 @@
 import type { Status } from '../hooks/useScanner'
-import { CARGO_CHOICES, type Filters } from '../lib/carrier'
+import { CAR_HAULERS, CARGO_CHOICES, type Filters } from '../lib/carrier'
 import type { LeadKind } from '../types'
 import { Icon } from './Icon'
 
@@ -128,6 +128,15 @@ export function CargoSelect({ filters, onFilters }: { filters: Filters; onFilter
         <option value="">Any cargo</option>
         {CARGO_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </select>
+      {filters.cargo === CAR_HAULERS && (
+        <select aria-label="Trailer" value={filters.trailer ?? ''} onChange={(e) => onFilters({ ...filters, trailer: e.target.value as Filters['trailer'] })}
+          title="From trailers seen at roadside inspections, the company’s name, email and website, and your own tags">
+          <option value="">Open or enclosed</option>
+          <option value="open">Open only</option>
+          <option value="enclosed">Enclosed only</option>
+          <option value="unknown">Not known yet</option>
+        </select>
+      )}
     </label>
   )
 }
