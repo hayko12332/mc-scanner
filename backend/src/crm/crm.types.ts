@@ -37,7 +37,14 @@ export interface CrmCarrier {
   factoring: string;
   /** Where that factoring company takes invoice packets (empty = not set). */
   factoringEmail?: string;
+  /** What a percent fee is taken from: the whole gross (default) or the linehaul rate only (no TONU, detention, winch…). */
+  feeBase?: FeeBase;
+  /** YYYY-MM-DD the carrier's insurance (COI) expires; the owner is emailed 30, 7 and 1 day before. */
+  insuranceExpires?: string | null;
 }
+
+export const FEE_BASES = ['gross', 'linehaul'] as const;
+export type FeeBase = (typeof FEE_BASES)[number];
 
 /** A truck (and its driver) of a carrier. */
 export interface Truck {
@@ -88,6 +95,50 @@ export interface Load {
   carrierPay?: number;
   /** Brokerage boards: YYYY-MM-DD the carrier was paid. */
   carrierPaidOn?: string | null;
+  /** Loads hauled together on one truck run (e.g. 3–4 cars from different brokers): same trip name = one trip sheet. */
+  trip?: string;
+  /** How the broker pays: '' = the carrier's usual way (factoring if it has a factor, else direct). */
+  payMethod?: PayMethod;
+  /** Part of the gross the driver collects at pickup or delivery (cash / check); all of it when payMethod is 'cod'. */
+  cod?: number;
+  /** More accessorials, each with its own name (winch, storage, dry run, gate fee…); part of gross. */
+  charges?: Charge[];
+  /** Cars on this load (auto transport). */
+  vehicles?: Vehicle[];
+  /** Auction pickup (Copart, IAAI, Manheim…): lot, gate pass and the last day of free storage. */
+  auction?: Auction | null;
+  /** YYYY-MM-DD the accessorials were billed on their own invoice ("-A"); the main invoice then bills the rest. */
+  extrasInvoicedOn?: string | null;
+}
+
+export const PAY_METHODS = ['', 'factoring', 'quickpay', 'direct', 'cod'] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export interface Charge { label: string; amount: number }
+export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean }
+export interface Auction { name: string; lot: string; gatePass: string; freeUntil: string | null }
+
+/** Sum of the named accessorials. */
+export const chargesTotal = (l: Pick<Load, 'charges'>) => (l.charges ?? []).reduce((s, c) => s + c.amount, 0);
+/** Gross of a load: rate + every accessorial except lumper (a reimbursement). */
+export const loadGross = (l: Load) => l.rate + l.detention + l.layover + l.tonu + l.other + chargesTotal(l);
+/** What the driver collects at pickup / delivery (COD), at most the gross. */
+export const codPart = (l: Load) => (l.payMethod === 'cod' ? loadGross(l) + l.lumper : Math.min(Math.max(0, l.cod ?? 0), loadGross(l) + l.lumper));
+
+/**
+ * A warning every dispatcher of the board sees: about a broker (by MC or name) or a lane (origin / destination as
+ * "ST" or "City, ST"). 'block' = don't book; 'warn' = be careful. Credit = what the carrier's factoring company said
+ * about this broker (approved / declined, with a limit).
+ */
+export const FLAG_KINDS = ['broker', 'lane', 'credit'] as const;
+export type FlagKind = (typeof FLAG_KINDS)[number];
+export const FLAG_LEVELS = ['ok', 'warn', 'block'] as const;
+export type FlagLevel = (typeof FLAG_LEVELS)[number];
+export interface Flag {
+  id: number; kind: FlagKind; level: FlagLevel
+  broker: string; brokerMc: string; origin: string; destination: string
+  /** Credit flags: the factoring company asked, and the limit it gave (0 = none given). */
+  factor: string; amount: number
+  note: string; by: string; at: string
 }
 
 /**
@@ -120,6 +171,8 @@ export interface CrmState {
   positions: Position[];
   /** Vehicles from a connected ELD (Samsara / Motive): location and the driver's hours left. */
   eld?: EldView[];
+  /** Broker and lane warnings, and broker credit answers, shared by the whole board. */
+  flags?: Flag[];
 }
 
 /** A row pasted from a spreadsheet; dispatcher and carrier are names that are matched or created. */

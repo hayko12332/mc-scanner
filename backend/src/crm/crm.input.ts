@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { CarrierInput, LoadInput, TruckInput } from './crm.store.js';
-import { FEE_TYPES, LOAD_STATUSES, type FeeType, type ImportRow, type LoadStatus } from './crm.types.js';
+import type { FlagInput } from './crm.store.js';
+import { FEE_TYPES, FLAG_KINDS, FLAG_LEVELS, LOAD_STATUSES, PAY_METHODS, type Auction, type Charge, type FeeType, type FlagKind, type FlagLevel, type ImportRow, type LoadStatus, type PayMethod, type Vehicle } from './crm.types.js';
 
 const text = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const money = (v: unknown) => {
@@ -52,7 +53,65 @@ export function loadInput(b: Record<string, unknown> = {}): LoadInput {
     brokerMc: text(b.brokerMc, 20).replace(/\D/g, '').slice(0, 8),
     carrierPay: amount(b.carrierPay),
     carrierPaidOn: isoDate(b.carrierPaidOn),
+    trip: text(b.trip, 40),
+    payMethod: (PAY_METHODS as readonly unknown[]).includes(b.payMethod) ? (b.payMethod as PayMethod) : '',
+    cod: amount(b.cod),
+    charges: charges(b.charges),
+    vehicles: vehicles(b.vehicles),
+    auction: auction(b.auction),
+    extrasInvoicedOn: isoDate(b.extrasInvoicedOn),
   };
+}
+
+/** Named accessorials (winch, storage, dry run…): at most 12, empty ones dropped. */
+export function charges(v: unknown): Charge[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 12).flatMap((c) => {
+    const r = (c ?? {}) as Record<string, unknown>;
+    const label = text(r.label, 60);
+    const amt = amount(r.amount);
+    return label || amt ? [{ label: label || 'Other', amount: amt }] : [];
+  });
+}
+
+/** VINs are 17 characters without I, O or Q; older or odd ones are kept as written (upper-case). */
+const vin = (v: unknown) => text(v, 24).toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+/** Cars on a load: at most 12 (a full car hauler is 9–10). */
+export function vehicles(v: unknown): Vehicle[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 12).flatMap((x) => {
+    const r = (x ?? {}) as Record<string, unknown>;
+    const out: Vehicle = {
+      year: text(r.year, 4).replace(/\D/g, ''), make: text(r.make, 40), model: text(r.model, 60), vin: vin(r.vin), color: text(r.color, 30),
+      inop: r.inop === true,
+    };
+    return out.year || out.make || out.model || out.vin ? [out] : [];
+  });
+}
+
+export function auction(v: unknown): Auction | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Record<string, unknown>;
+  const a: Auction = { name: text(r.name, 60), lot: text(r.lot, 40), gatePass: text(r.gatePass, 60), freeUntil: isoDate(r.freeUntil) };
+  return a.name || a.lot || a.gatePass || a.freeUntil ? a : null;
+}
+
+/** A broker / lane warning or a credit answer from a factoring company. */
+export function flagInput(b: Record<string, unknown> = {}, by: string): FlagInput {
+  const kind = (FLAG_KINDS as readonly unknown[]).includes(b.kind) ? (b.kind as FlagKind) : null;
+  if (!kind) throw new BadRequestException(`Kind must be one of: ${FLAG_KINDS.join(', ')}`);
+  const level = (FLAG_LEVELS as readonly unknown[]).includes(b.level) ? (b.level as FlagLevel) : 'warn';
+  const f: FlagInput = {
+    kind, level, broker: text(b.broker), brokerMc: text(b.brokerMc, 20).replace(/\D/g, '').slice(0, 8),
+    origin: text(b.origin, 80), destination: text(b.destination, 80), factor: text(b.factor, 120), amount: amount(b.amount),
+    note: text(b.note, 500), by: by.slice(0, 80),
+  };
+  if (kind !== 'lane' && !f.broker && !f.brokerMc) throw new BadRequestException('Enter the broker’s name or MC');
+  if (kind === 'lane' && !f.origin && !f.destination) throw new BadRequestException('Enter where the lane starts or ends');
+  if (kind === 'credit' && !f.factor) throw new BadRequestException('Which factoring company gave this answer?');
+  if (kind !== 'credit' && !f.note) throw new BadRequestException('Write a short note so the other dispatchers know why');
+  return f;
 }
 
 function feeType(v: unknown): FeeType {
@@ -76,6 +135,8 @@ export function carrierInput(b: Record<string, unknown> = {}): CarrierInput {
     feeType: type, fee, factoring: text(b.factoring, 120),
     // Left out = unchanged (older screens don't send it).
     ...(b.factoringEmail === undefined ? {} : { factoringEmail: factoringEmail(b.factoringEmail) }),
+    ...(b.feeBase === undefined ? {} : { feeBase: b.feeBase === 'linehaul' ? 'linehaul' as const : 'gross' as const }),
+    ...(b.insuranceExpires === undefined ? {} : { insuranceExpires: isoDate(b.insuranceExpires) }),
   };
 }
 

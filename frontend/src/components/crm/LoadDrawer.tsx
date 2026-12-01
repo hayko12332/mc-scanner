@@ -10,6 +10,9 @@ import { CheckBadge, companyName, savedCheck, useCheck } from './CheckBadge'
 import type { CheckRole, CompanyCheck } from '../../lib/crm'
 import { place } from './LoadsTable'
 import { PlaceInput } from './PlaceInput'
+import { ChargesBox, FlagsBox, PaymentBox, TripBox, VehiclesBox, type FlagsApi } from './LoadExtras'
+import { flagsFor } from '../../lib/flags'
+import type { Auction, PayMethod, Vehicle } from '../../lib/crm'
 
 const money = (s: string) => Math.max(0, Number(s.replace(/[$,\s]/g, '')) || 0)
 const whole = (s: string) => Math.max(0, Math.round(Number(s.replace(/[,\s]/g, '')) || 0))
@@ -64,7 +67,7 @@ function Pick({ label, value, options, onSave }: { label: string; value: string;
  * Everything about one load in a side panel: the trip (truck, lane, loaded and empty miles), the pay
  * (rate, accessorials, gross, RPM, dispatch fee) and billing (invoice and payment dates against 30-day terms).
  */
-export function LoadDrawer({ load, state, save, remove, close, miles, lane, check, theme, saveCarrier, docs, toast, changed, demo, tracking, onAskAi }: {
+export function LoadDrawer({ load, state, save, remove, close, miles, lane, check, theme, saveCarrier, docs, toast, changed, demo, tracking, onAskAi, flags }: {
   load: Load
   state: CrmState
   save: (l: LoadInput) => void
@@ -85,6 +88,8 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
   tracking?: (loadId: number) => Promise<{ url: string }>
   /** Opens the AI Assistant about this load (when AI is on). */
   onAskAi?: () => void
+  /** Broker / lane notes for the team (not in the demo). */
+  flags?: FlagsApi
 }) {
   const [busy, setBusy] = useState<'' | 'loaded' | 'empty'>('')
   const broker = isBroker(state)
@@ -154,6 +159,7 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
         </header>
 
         <div className="ld-body">
+          {!broker && <FlagsBox load={load} state={state} carrier={carrier} api={flags} toast={toast} changed={changed} />}
           {broker ? (
             <section className="ld-sum">
               <div><span>Customer pays</span><b>{usd(g)}</b></div>
@@ -202,6 +208,7 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
                 action={previous ? <button type="button" className="ld-calc" disabled={busy !== ''} onClick={() => void calc('empty')}>{busy === 'empty' ? '…' : 'Calculate'}</button> : undefined} />
             </div>
             {note && <p className="ld-note">{note}</p>}
+            {!broker && <TripBox load={load} state={state} set={set} toast={toast} />}
             <RouteMap from={load.origin} to={load.destination} theme={theme} lane={lane} />
             {tracking && <TrackingLink loadId={load.id} make={tracking} toast={toast} hasDriver={load.truckId != null && !!(state.drivers?.some((d) => d.truckId === load.truckId) || state.eld?.some((u) => u.truckId === load.truckId) || state.positions?.some((p) => p.truckId === load.truckId))} who={w.customerLower} />}
           </section>
@@ -216,6 +223,8 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
               <Field label="Other" type="number" prefix="$" value={load.other ? String(load.other) : ''} placeholder="0" onSave={(v) => set({ other: money(v) })} />
               <Field label="Lumper (reimbursed)" type="number" prefix="$" value={load.lumper ? String(load.lumper) : ''} placeholder="0" onSave={(v) => set({ lumper: money(v) })} />
             </div>
+            {!broker && <ChargesBox load={load} set={set} />}
+            {!broker && <PaymentBox load={load} carrier={carrier} set={set} />}
             {broker && (
               <div className="ld-grid">
                 <Field label="Carrier pay" type="number" prefix="$" value={load.carrierPay ? String(load.carrierPay) : ''} placeholder="What the carrier gets"
@@ -242,6 +251,8 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
               {!dispatcher && <p className="ld-hint">{state.dispatchers.length ? `Pick the ${w.dispatcher.toLowerCase()} above to count their pay.` : `Add your ${w.dispatchers.toLowerCase()} and their percent in the ${w.dispatchers} tab.`}</p>}
             </dl>
           </section>
+
+          {!broker && <VehiclesBox load={load} set={set} />}
 
           <section>
             <h3>Billing</h3>
@@ -366,6 +377,8 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
     carrierId: defaults.carrierId || only(state.carriers), truckId: '', dispatcherId: defaults.dispatcherId || only(state.dispatchers), ...keep,
   })
   const [v, setV] = useState<Draft>(() => blank())
+  /** Read from the rate con by AI and saved with the load: cars, auction, COD, how it's paid. */
+  const [auto, setAuto] = useState<{ vehicles: Vehicle[]; auction: Auction | null; cod: number; payMethod: PayMethod }>({ vehicles: [], auction: null, cod: 0, payMethod: '' })
   const [touched, setTouched] = useState({ loaded: false, empty: false })
   const [added, setAdded] = useState('')
   const [err, setErr] = useState('')
@@ -434,6 +447,7 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
       loadedMiles: loaded, emptyMiles: emptyMi, rate, notes: v.notes.trim(), status: 'booked',
       carrierId: v.carrierId ? Number(v.carrierId) : null, truckId, dispatcherId: v.dispatcherId ? Number(v.dispatcherId) : null,
       carrierPay: broker ? cpay : 0,
+      ...(broker ? {} : auto),
     }
     const typed = v
     const file = rc && !rc.busy ? rc : null
@@ -445,6 +459,7 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
     if (!again) return close()
     setAdded(`Added ${load.broker || 'load'}${rate ? ` · ${usd(rate)}` : ''}${newMargin != null ? ` · margin ${usd(Math.round(newMargin))}` : ''}`)
     setTouched({ loaded: false, empty: false })
+    setAuto({ vehicles: [], auction: null, cod: 0, payMethod: '' })
     setV(blank({ date: v.date, carrierId: v.carrierId, dispatcherId: v.dispatcherId }))
     first.current?.focus()
   }
@@ -465,8 +480,12 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
         notes: [x.notes, r.notes, r.deliveryDate ? `Delivery ${r.deliveryDate}` : '', r.brokerEmail ? `Billing: ${r.brokerEmail}` : ''].filter(Boolean).join(' · ').slice(0, 1000),
       }))
       if (r.miles) setTouched((t) => ({ ...t, loaded: true }))
+      const cars = (r.vehicles ?? []).filter((c) => c.make || c.model || c.vin)
+      const a = r.auction && (r.auction.name || r.auction.lot || r.auction.gatePass) ? { ...r.auction, freeUntil: /^\d{4}-\d{2}-\d{2}$/.test(r.auction.freeUntil ?? '') ? r.auction.freeUntil : null } : null
+      setAuto({ vehicles: cars, auction: a, cod: Math.max(0, r.cod ?? 0), payMethod: r.payMethod ?? '' })
+      const got = [cars.length && `${cars.length} ${cars.length === 1 ? 'vehicle' : 'vehicles'}${cars.some((c) => c.inop) ? ' (inop!)' : ''}`, a && (a.name || 'auction'), r.cod && `COD ${usd(r.cod)}`].filter(Boolean).join(', ')
       setRc({ ...prepared, busy: false, note: r.isRateConfirmation && !r.advice
-        ? `✓ Filled from ${prepared.name} — check the fields; the file is kept with the load`
+        ? `✓ Filled from ${prepared.name}${got ? ` — also ${got}` : ''} — check the fields; the file is kept with the load`
         : `⚠ ${r.advice || `${prepared.name} doesn’t look like a rate confirmation.`} Check every field.` })
       setErr('')
     } catch (e) {
@@ -609,6 +628,9 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
               {input('notes', 'Notes', { placeholder: 'Appointment, reference, contact…' })}
             </div>
           </section>
+          {!broker && flagsFor(state.flags, { broker: v.broker, brokerMc: v.brokerMc.replace(/\D/g, ''), origin: v.origin, destination: v.destination }).filter((f) => f.kind !== 'credit').map((f) => (
+            <p key={f.id} className={`ld-note ${f.level === 'block' ? 'bad' : 'warn'}`}>⚑ {f.level === 'block' ? 'Do not book' : 'Careful'}: {f.note} <small>— {f.by}</small></p>
+          ))}
           {err && <p className="ld-note bad">{err}</p>}
         </div>
 

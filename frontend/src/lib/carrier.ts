@@ -4,7 +4,30 @@ export interface Filters {
   skipCarrierBroker: boolean
   onlyActive: boolean
   onlyWithPhone: boolean
+  /** FMCSA cargo class the company hauls ('' = any), e.g. 'Motor Vehicles' for car haulers. */
+  cargo?: string
 }
+export type ToggleFilter = Exclude<keyof Filters, 'cargo'>
+
+/** Cargo classes worth filtering new carriers by (FMCSA census names), with what dispatchers call them. */
+export const CARGO_CHOICES: [string, string][] = [
+  ['Motor Vehicles', 'Car haulers (auto transport)'],
+  ['Drive/Tow away', 'Drive / tow away'],
+  ['Refrigerated Food', 'Reefer (refrigerated food)'],
+  ['Fresh Produce', 'Fresh produce'],
+  ['General Freight', 'General freight'],
+  ['Building Materials', 'Building materials'],
+  ['Machinery, Large Objects', 'Machinery, large objects'],
+  ['Metal: sheets, coils, rolls', 'Metal: sheets, coils'],
+  ['Logs, Poles, Beams, Lumber', 'Lumber, logs'],
+  ['Intermodal Cont.', 'Intermodal containers'],
+  ['Household Goods', 'Household goods (movers)'],
+  ['Livestock', 'Livestock'],
+  ['Grain, Feed, Hay', 'Grain, feed, hay'],
+  ['Commodities Dry Bulk', 'Dry bulk'],
+  ['Liquids/Gases', 'Liquids / gases (tanker)'],
+  ['Oilfield Equipment', 'Oilfield equipment'],
+]
 
 export const carrierKey = (c: { mc: number; dot: string }) => `${c.mc}|${c.dot}`
 
@@ -26,6 +49,7 @@ export function passesFilters(c: ScannedCarrier, f: Filters): boolean {
   if (f.skipCarrierBroker && isBroker(c)) return false
   if (f.onlyActive && !isActive(c)) return false
   if (f.onlyWithPhone && !c.phone && !c.cellPhone) return false
+  if (f.cargo && !c.cargo?.includes(f.cargo)) return false
   return true
 }
 

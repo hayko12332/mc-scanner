@@ -3,7 +3,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type pg from 'pg';
 import type { CompanyCheck } from './company-check.js';
 import type { Thread } from './ai-agent.js';
-import type { CompanyInput, CrmCarrier, CrmState, CrmUser, Dispatcher, FeeType, ImportRow, Load, LoadStatus, Truck } from './crm.types.js';
+import type { Auction, Charge, CompanyInput, CrmCarrier, CrmState, CrmUser, Dispatcher, FeeType, Flag, FlagKind, FlagLevel, ImportRow, Load, LoadStatus, PayMethod, Truck, Vehicle } from './crm.types.js';
 
 const SESSION_DAYS = 60;
 export type CodePurpose = 'verify' | 'reset';
@@ -224,32 +224,70 @@ const SCHEMA = `
     attempts    INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (email, purpose)
   );
+  -- Auto transport and payment details of a load (12-01)
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS trip TEXT NOT NULL DEFAULT '';
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS pay_method TEXT NOT NULL DEFAULT '';
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS cod NUMERIC(12,2) NOT NULL DEFAULT 0;
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS charges JSONB NOT NULL DEFAULT '[]';
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS vehicles JSONB NOT NULL DEFAULT '[]';
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS auction JSONB;
+  ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS extras_invoiced_on DATE;
+  ALTER TABLE crm_carriers ADD COLUMN IF NOT EXISTS fee_base TEXT NOT NULL DEFAULT 'gross';
+  ALTER TABLE crm_carriers ADD COLUMN IF NOT EXISTS insurance_expires DATE;
+  -- Which insurance reminder went out last ("2027-03-01:7" = 7 days before that date)
+  ALTER TABLE crm_carriers ADD COLUMN IF NOT EXISTS insurance_alerted TEXT NOT NULL DEFAULT '';
+  -- Carrier documents (W-9, COI, authority, agreement) hang on the carrier instead of a load
+  ALTER TABLE crm_files ADD COLUMN IF NOT EXISTS carrier_id BIGINT REFERENCES crm_carriers(id) ON DELETE CASCADE;
+  -- Broker / lane warnings and broker credit answers, seen by every dispatcher of the board
+  CREATE TABLE IF NOT EXISTS crm_flags (
+    id            BIGSERIAL PRIMARY KEY,
+    workspace_id  BIGINT NOT NULL REFERENCES crm_workspaces(id) ON DELETE CASCADE,
+    kind          TEXT NOT NULL,
+    level         TEXT NOT NULL DEFAULT 'warn',
+    broker        TEXT NOT NULL DEFAULT '',
+    broker_mc     TEXT NOT NULL DEFAULT '',
+    origin        TEXT NOT NULL DEFAULT '',
+    destination   TEXT NOT NULL DEFAULT '',
+    factor        TEXT NOT NULL DEFAULT '',
+    amount        NUMERIC(12,2) NOT NULL DEFAULT 0,
+    note          TEXT NOT NULL DEFAULT '',
+    created_by    TEXT NOT NULL DEFAULT '',
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+  );
+  CREATE INDEX IF NOT EXISTS crm_flags_ws ON crm_flags (workspace_id);
 `;
 
-const CARRIER_COLS = 'id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email';
+const CARRIER_COLS = `id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email, fee_base,
+  to_char(insurance_expires, 'YYYY-MM-DD') AS insurance_expires`;
 const TRUCK_COLS = 'id, carrier_id, unit, driver, phone';
 const LOAD_COLS = `id, to_char(load_date, 'YYYY-MM-DD') AS load_date, carrier_id, dispatcher_id, broker, pro, origin, destination, rate, notes,
   status, truck_id, loaded_miles, empty_miles, detention, layover, tonu, other, lumper,
   to_char(invoiced_on, 'YYYY-MM-DD') AS invoiced_on, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, broker_mc,
-  carrier_pay, to_char(carrier_paid_on, 'YYYY-MM-DD') AS carrier_paid_on`;
+  carrier_pay, to_char(carrier_paid_on, 'YYYY-MM-DD') AS carrier_paid_on, trip, pay_method, cod, charges, vehicles, auction,
+  to_char(extras_invoiced_on, 'YYYY-MM-DD') AS extras_invoiced_on`;
 /** Load columns written by insert/update, in the order of loadValues(). */
 const LOAD_WRITE = ['load_date', 'carrier_id', 'dispatcher_id', 'broker', 'pro', 'origin', 'destination', 'rate', 'notes', 'status',
   'truck_id', 'loaded_miles', 'empty_miles', 'detention', 'layover', 'tonu', 'other', 'lumper', 'invoiced_on', 'paid_on', 'broker_mc',
-  'carrier_pay', 'carrier_paid_on'];
+  'carrier_pay', 'carrier_paid_on', 'trip', 'pay_method', 'cod', 'charges', 'vehicles', 'auction', 'extras_invoiced_on'];
 const loadValues = (l: LoadInput) => [l.date, l.carrierId, l.dispatcherId, l.broker, l.pro, l.origin, l.destination, l.rate, l.notes, l.status,
   l.truckId, l.loadedMiles, l.emptyMiles, l.detention, l.layover, l.tonu, l.other, l.lumper, l.invoicedOn, l.paidOn, l.brokerMc,
-  l.carrierPay ?? 0, l.carrierPaidOn ?? null];
+  l.carrierPay ?? 0, l.carrierPaidOn ?? null, l.trip ?? '', l.payMethod ?? '', l.cod ?? 0, JSON.stringify(l.charges ?? []),
+  JSON.stringify(l.vehicles ?? []), l.auction ? JSON.stringify(l.auction) : null, l.extrasInvoicedOn ?? null];
 
 /** carrier_rc: the rate con a brokerage sends its carrier (it shows the carrier's pay, so it never goes to the customer). */
-export const FILE_KINDS = ['ratecon', 'bol', 'pod', 'invoice', 'carrier_rc', 'other'] as const;
+export const FILE_KINDS = ['ratecon', 'bol', 'pod', 'invoice', 'carrier_rc', 'other', 'w9', 'coi', 'authority', 'agreement'] as const;
+/** Documents kept on a carrier (not on a load): what a broker asks for to set the carrier up. */
+export const CARRIER_FILE_KINDS = ['w9', 'coi', 'authority', 'agreement', 'other'] as const;
+export type CarrierFileKind = (typeof CARRIER_FILE_KINDS)[number];
 export type FileKind = (typeof FILE_KINDS)[number];
 /** Documents that go with an invoice (not the invoice itself, nor the carrier's rate con with its pay). */
-export const forInvoice = (kind: FileKind) => kind !== 'invoice' && kind !== 'carrier_rc';
-export interface CrmFile { id: number; loadId: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
-const FILE_COLS = 'id, load_id, kind, name, mime, size, created_at';
+export const forInvoice = (kind: FileKind) => ['ratecon', 'bol', 'pod', 'other'].includes(kind);
+export interface CrmFile { id: number; loadId: number | null; carrierId?: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
+const FILE_COLS = 'id, load_id, carrier_id, kind, name, mime, size, created_at';
 const MAX_BOARD_BYTES = 300 * 1024 * 1024;
 const toFile = (r: Record<string, unknown>): CrmFile => ({
-  id: Number(r.id), loadId: r.load_id == null ? null : Number(r.load_id), kind: String(r.kind) as FileKind, name: String(r.name),
+  id: Number(r.id), loadId: r.load_id == null ? null : Number(r.load_id), carrierId: r.carrier_id == null ? null : Number(r.carrier_id),
+  kind: String(r.kind) as FileKind, name: String(r.name),
   mime: String(r.mime), size: Number(r.size), createdAt: new Date(r.created_at as string).toISOString(),
 });
 
@@ -299,7 +337,8 @@ const toDispatcher = (r: Record<string, unknown>): Dispatcher => ({ id: Number(r
 const toCarrier = (r: Record<string, unknown>): CrmCarrier => ({
   id: Number(r.id), name: String(r.name), mc: String(r.mc), dot: String(r.dot), phone: String(r.phone), email: String(r.email), notes: String(r.notes),
   feeType: (r.fee_type === 'flat' ? 'flat' : 'percent') as FeeType, fee: Number(r.fee ?? 0), factoring: String(r.factoring ?? ''),
-  factoringEmail: String(r.factoring_email ?? ''),
+  factoringEmail: String(r.factoring_email ?? ''), feeBase: r.fee_base === 'linehaul' ? 'linehaul' : 'gross',
+  insuranceExpires: r.insurance_expires ? String(r.insurance_expires).slice(0, 10) : null,
 });
 const toTruck = (r: Record<string, unknown>): Truck => ({
   id: Number(r.id), carrierId: r.carrier_id == null ? null : Number(r.carrier_id), unit: String(r.unit), driver: String(r.driver), phone: String(r.phone),
@@ -317,7 +356,17 @@ const toLoad = (r: Record<string, unknown>): Load => ({
   detention: Number(r.detention ?? 0), layover: Number(r.layover ?? 0), tonu: Number(r.tonu ?? 0), other: Number(r.other ?? 0), lumper: Number(r.lumper ?? 0),
   invoicedOn: day(r.invoiced_on), paidOn: day(r.paid_on), brokerMc: String(r.broker_mc ?? ''),
   carrierPay: Number(r.carrier_pay ?? 0), carrierPaidOn: day(r.carrier_paid_on),
+  trip: String(r.trip ?? ''), payMethod: String(r.pay_method ?? '') as PayMethod, cod: Number(r.cod ?? 0),
+  charges: Array.isArray(r.charges) ? (r.charges as Charge[]) : [], vehicles: Array.isArray(r.vehicles) ? (r.vehicles as Vehicle[]) : [],
+  auction: r.auction && typeof r.auction === 'object' ? (r.auction as Auction) : null, extrasInvoicedOn: day(r.extras_invoiced_on),
 });
+const FLAG_COLS = 'id, kind, level, broker, broker_mc, origin, destination, factor, amount, note, created_by, created_at';
+const toFlag = (r: Record<string, unknown>): Flag => ({
+  id: Number(r.id), kind: String(r.kind) as FlagKind, level: String(r.level) as FlagLevel, broker: String(r.broker), brokerMc: String(r.broker_mc),
+  origin: String(r.origin), destination: String(r.destination), factor: String(r.factor), amount: Number(r.amount ?? 0), note: String(r.note),
+  by: String(r.created_by), at: new Date(r.created_at as string).toISOString(),
+});
+export type FlagInput = Omit<Flag, 'id' | 'at'>;
 
 export type LoadInput = Omit<Load, 'id'>;
 export type CarrierInput = Omit<CrmCarrier, 'id'>;
@@ -541,7 +590,7 @@ export class CrmStore {
 
   async state(ws: number, user: CrmUser): Promise<CrmState> {
     await this.ready;
-    const [d, c, t, l, k, f, inv, be, drv, pos] = await Promise.all([
+    const [d, c, t, l, k, f, inv, be, drv, pos, fl] = await Promise.all([
       this.pool.query('SELECT id, name, percent FROM crm_dispatchers WHERE workspace_id = $1 AND NOT archived ORDER BY name', [ws]),
       this.pool.query(`SELECT ${CARRIER_COLS} FROM crm_carriers WHERE workspace_id = $1 AND NOT archived ORDER BY name`, [ws]),
       this.pool.query(`SELECT ${TRUCK_COLS} FROM crm_trucks WHERE workspace_id = $1 AND NOT archived ORDER BY unit, driver`, [ws]),
@@ -552,6 +601,7 @@ export class CrmStore {
       this.pool.query('SELECT broker, email FROM crm_broker_emails WHERE workspace_id = $1', [ws]),
       this.pool.query('SELECT truck_id, name FROM crm_drivers WHERE workspace_id = $1', [ws]),
       this.pool.query('SELECT truck_id, lat, lon, at, live_until, speed_mph, heading, source FROM crm_positions WHERE workspace_id = $1', [ws]),
+      this.pool.query(`SELECT ${FLAG_COLS} FROM crm_flags WHERE workspace_id = $1 ORDER BY id DESC LIMIT 2000`, [ws]),
     ]);
     return {
       user, company: await this.company(ws),
@@ -565,7 +615,82 @@ export class CrmStore {
       brokerEmails: Object.fromEntries(be.rows.map((r) => [String(r.broker), String(r.email)])),
       drivers: drv.rows.map((r) => ({ truckId: Number(r.truck_id), name: String(r.name) })),
       positions: pos.rows.map(toPosition),
+      flags: fl.rows.map(toFlag),
     };
+  }
+
+  // Broker / lane warnings and credit answers
+
+  async addFlag(ws: number, f: FlagInput): Promise<Flag> {
+    await this.ready;
+    // One credit answer per broker and factoring company: a new answer replaces the old one.
+    if (f.kind === 'credit') {
+      await this.pool.query(
+        `DELETE FROM crm_flags WHERE workspace_id = $1 AND kind = 'credit' AND lower(factor) = lower($2)
+           AND ((broker_mc <> '' AND broker_mc = $3) OR (broker_mc = '' AND lower(broker) = lower($4)))`, [ws, f.factor, f.brokerMc, f.broker]);
+    }
+    const { rows } = await this.pool.query(
+      `INSERT INTO crm_flags (workspace_id, kind, level, broker, broker_mc, origin, destination, factor, amount, note, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING ${FLAG_COLS}`,
+      [ws, f.kind, f.level, f.broker, f.brokerMc, f.origin, f.destination, f.factor, f.amount, f.note, f.by]);
+    return toFlag(rows[0]);
+  }
+
+  async deleteFlag(ws: number, id: number) {
+    await this.pool.query('DELETE FROM crm_flags WHERE workspace_id = $1 AND id = $2', [ws, id]);
+  }
+
+  // Carrier documents
+
+  /** Adds a W-9, COI, authority letter or agreement to a carrier of this board; null when the carrier isn't theirs. */
+  async addCarrierFile(ws: number, carrierId: number, f: { kind: FileKind; name: string; mime: string; data: Buffer }): Promise<CrmFile | null> {
+    const own = await this.pool.query('SELECT 1 FROM crm_carriers WHERE workspace_id = $1 AND id = $2', [ws, carrierId]);
+    if (!own.rows[0]) return null;
+    const used = await this.pool.query('SELECT coalesce(sum(size), 0)::bigint AS n FROM crm_files WHERE workspace_id = $1', [ws]);
+    if (Number(used.rows[0].n) + f.data.length > MAX_BOARD_BYTES) throw new Error('Your board has no room for more files (300 MB). Delete old documents first.');
+    const { rows } = await this.pool.query(
+      `INSERT INTO crm_files (workspace_id, carrier_id, kind, name, mime, size, data) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${FILE_COLS}`,
+      [ws, carrierId, f.kind, f.name, f.mime, f.data.length, f.data]);
+    return toFile(rows[0]);
+  }
+
+  /** A carrier's documents with their contents, W-9 first, then authority, COI, agreement, the rest. */
+  async carrierFiles(ws: number, carrierId: number, ids?: number[]): Promise<(CrmFile & { data: Buffer })[]> {
+    const { rows } = await this.pool.query(
+      `SELECT ${FILE_COLS}, data FROM crm_files WHERE workspace_id = $1 AND carrier_id = $2 AND ($3::bigint[] IS NULL OR id = ANY($3::bigint[]))
+        ORDER BY array_position(ARRAY['w9','authority','coi','agreement'], kind) NULLS LAST, id`, [ws, carrierId, ids ?? null]);
+    return rows.map((r) => ({ ...toFile(r), data: r.data as Buffer }));
+  }
+
+  async setInsuranceExpires(ws: number, carrierId: number, date: string | null) {
+    await this.pool.query('UPDATE crm_carriers SET insurance_expires = $3 WHERE workspace_id = $1 AND id = $2', [ws, carrierId, date]);
+  }
+
+  /** Carriers whose insurance runs out within 30 days and whose reminder for that stage hasn't gone out yet. */
+  async insuranceDue(): Promise<{ id: number; ws: number; carrier: string; mc: string; expires: string; days: number; stage: string; email: string; owner: string }[]> {
+    await this.ready;
+    const { rows } = await this.pool.query(
+      `SELECT c.id, c.workspace_id, c.name, c.mc, to_char(c.insurance_expires, 'YYYY-MM-DD') AS expires,
+              (c.insurance_expires - current_date) AS days, c.insurance_alerted, u.email, u.name AS owner
+         FROM crm_carriers c JOIN crm_workspaces w ON w.id = c.workspace_id JOIN crm_users u ON u.id = w.owner_id
+        WHERE NOT c.archived AND c.insurance_expires IS NOT NULL AND c.insurance_expires - current_date BETWEEN -1 AND 30
+        LIMIT 500`);
+    return rows.flatMap((r) => {
+      const days = Number(r.days);
+      const stage = `${r.expires}:${days <= 1 ? 1 : days <= 7 ? 7 : 30}`;
+      return r.insurance_alerted === stage ? [] : [{
+        id: Number(r.id), ws: Number(r.workspace_id), carrier: String(r.name), mc: String(r.mc), expires: String(r.expires), days, stage,
+        email: String(r.email), owner: String(r.owner),
+      }];
+    });
+  }
+
+  async insuranceAlerted(carrierId: number, stage: string) {
+    await this.pool.query('UPDATE crm_carriers SET insurance_alerted = $2 WHERE id = $1', [carrierId, stage]);
+  }
+
+  async setExtrasInvoiced(ws: number, loadId: number, date: string) {
+    await this.pool.query('UPDATE crm_loads SET extras_invoiced_on = $3 WHERE workspace_id = $1 AND id = $2', [ws, loadId, date]);
   }
 
   // Files (documents of a load)
@@ -865,9 +990,9 @@ export class CrmStore {
 
   async addCarrier(ws: number, c: CarrierInput): Promise<CrmCarrier> {
     const { rows } = await this.pool.query(
-      `INSERT INTO crm_carriers (workspace_id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
-       RETURNING ${CARRIER_COLS}`,
-      [ws, c.name, c.mc, c.dot, c.phone, c.email, c.notes, c.feeType, c.fee, c.factoring, c.factoringEmail ?? ''],
+      `INSERT INTO crm_carriers (workspace_id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email, fee_base, insurance_expires)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING ${CARRIER_COLS}`,
+      [ws, c.name, c.mc, c.dot, c.phone, c.email, c.notes, c.feeType, c.fee, c.factoring, c.factoringEmail ?? '', c.feeBase ?? 'gross', c.insuranceExpires ?? null],
     );
     return toCarrier(rows[0]);
   }
@@ -875,9 +1000,11 @@ export class CrmStore {
   async updateCarrier(ws: number, id: number, c: CarrierInput): Promise<CrmCarrier | null> {
     const { rows } = await this.pool.query(
       `UPDATE crm_carriers SET name = $3, mc = $4, dot = $5, phone = $6, email = $7, notes = $8, fee_type = $9, fee = $10, factoring = $11,
-        factoring_email = COALESCE($12, factoring_email)
+        factoring_email = COALESCE($12, factoring_email), fee_base = COALESCE($13, fee_base),
+        insurance_expires = CASE WHEN $14::boolean THEN $15::date ELSE insurance_expires END
         WHERE workspace_id = $1 AND id = $2 RETURNING ${CARRIER_COLS}`,
-      [ws, id, c.name, c.mc, c.dot, c.phone, c.email, c.notes, c.feeType, c.fee, c.factoring, c.factoringEmail ?? null],
+      [ws, id, c.name, c.mc, c.dot, c.phone, c.email, c.notes, c.feeType, c.fee, c.factoring, c.factoringEmail ?? null, c.feeBase ?? null,
+        c.insuranceExpires !== undefined, c.insuranceExpires ?? null],
     );
     return rows[0] ? toCarrier(rows[0]) : null;
   }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import {
   addDays, dutyLabel, feeLabel, fmtMiles, fmtRpm, gross, hoursLeft, isBroker, payBase, rpm, today, usd, weekStart, words,
@@ -8,6 +8,7 @@ import { formatPhone } from '../../lib/format'
 import { Icon } from '../Icon'
 import { EditSelect, EditText } from './LoadsTable'
 import { CheckBadge, savedCheck, useCheck } from './CheckBadge'
+import { CarrierDocs, coiStatus, type CarrierDocsApi } from './CarrierDocs'
 import type { CheckRole, CompanyCheck } from '../../lib/crm'
 
 /** A carrier's FMCSA check under its name (re-checked daily on the server; the owner is emailed when it gets worse). */
@@ -53,14 +54,19 @@ const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }
 )
 
 /** Carriers the dispatcher works for: add by MC (filled from FMCSA) or by hand; every cell edits in place. */
-export function CarriersView({ state, add, update, remove, check }: {
+export function CarriersView({ state, add, update, remove, check, docs, toast, changed }: {
   state: CrmState
   check: (mc: string, role: CheckRole) => Promise<CompanyCheck>
   add: (c: CarrierInput) => Promise<unknown>
   update: (c: CrmCarrier) => Promise<unknown>
   remove: (id: number) => Promise<unknown>
+  /** W-9, COI, authority and the setup packet (not in the demo). */
+  docs?: CarrierDocsApi
+  toast: (m: string) => void
+  changed: () => void
 }) {
   const [v, setV] = useState<CarrierInput>(blankCarrier)
+  const [open, setOpen] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const set = (k: keyof CarrierInput, value: string) => setV((x) => ({ ...x, [k]: value }))
@@ -115,20 +121,21 @@ export function CarriersView({ state, add, update, remove, check }: {
       <div className="lt-scroll">
         <table className="lt-table pv-table">
           <colgroup>
-            <col /><col style={{ width: '9%' }} /><col style={{ width: '11%' }} /><col style={{ width: '17%' }} /><col style={{ width: '9%' }} />
-            <col style={{ width: '11%' }} /><col style={{ width: '6%' }} /><col style={{ width: '9%' }} /><col style={{ width: '9%' }} /><col style={{ width: '48px' }} />
+            <col /><col style={{ width: '8%' }} /><col style={{ width: '10%' }} /><col style={{ width: '13%' }} />{!broker && <col style={{ width: '7%' }} />}
+            <col style={{ width: '10%' }} /><col style={{ width: '13%' }} /><col style={{ width: '5%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: '48px' }} />
           </colgroup>
           <thead>
             <tr>
               <th>Carrier</th><th>MC</th><th>Phone</th><th>Email</th>
-              {!broker && <th className="num" title="Dispatch fee: a percent of gross (8%) or a flat amount per week ($300/wk)">Fee</th>}<th>Factoring</th>
+              {!broker && <th className="num" title="Dispatch fee: a percent of gross (8%) or a flat amount per week ($300/wk)">Fee</th>}<th>Factoring</th><th>Papers</th>
               <th className="num">Trucks</th><th className="num">{broker ? 'Paid this week' : 'This week'}</th><th className="num">{broker ? 'Paid this month' : 'This month'}</th><th />
             </tr>
           </thead>
           <tbody>
-            {!rows.length && <tr className="lt-empty"><td colSpan={10}>No carriers yet. Add one by MC above — each carrier works like a tab of your spreadsheet.</td></tr>}
+            {!rows.length && <tr className="lt-empty"><td colSpan={11}>No carriers yet. Add one by MC above — each carrier works like a tab of your spreadsheet.</td></tr>}
             {rows.map(({ c, t }) => (
-              <tr key={c.id} className="lt-row">
+              <Fragment key={c.id}>
+              <tr className="lt-row">
                 <td className="pv-name"><EditText value={c.name} onSave={(x) => x && save(c, { name: x })} /><CarrierCheck state={state} mc={c.mc} run={check} /></td>
                 <td className="pv-muted"><EditText value={c.mc} display={c.mc.replace(/\D/g, '') || undefined} onSave={(x) => save(c, { mc: x })} /></td>
                 <td><EditText value={c.phone} onSave={(x) => save(c, { phone: x })} /></td>
@@ -137,17 +144,29 @@ export function CarriersView({ state, add, update, remove, check }: {
                   <EditText align="right" value={feeShort(c)} placeholder="set" onSave={(x) => save(c, parseFee(x))} />
                 </td>}
                 <td className="pv-muted"><EditText value={c.factoring} placeholder="none" onSave={(x) => save(c, { factoring: x })} /></td>
+                <td>
+                  <button type="button" className={`cd-chip ${coiStatus(c).tone}`} aria-expanded={open === c.id} onClick={() => setOpen((x) => (x === c.id ? null : c.id))}>
+                    {coiStatus(c).text}
+                    <small>{(() => { const n = (state.files ?? []).filter((f) => f.carrierId === c.id && f.loadId == null).length; return n ? `${n} doc${n > 1 ? 's' : ''}` : 'Add W-9, COI…' })()}</small>
+                  </button>
+                </td>
                 <td className="num">{state.trucks.filter((tr) => tr.carrierId === c.id).length || '—'}</td>
                 <td className="num">{usd(t.week)}</td>
                 <td className="num strong">{usd(t.month)}</td>
                 <td className="c-del"><RemoveButton name={c.name} onRemove={() => void remove(c.id)} /></td>
               </tr>
+              {open === c.id && (
+                <tr className="cu-loads"><td colSpan={11}>
+                  <CarrierDocs carrier={c} state={state} api={docs} save={(patch) => save(c, patch)} toast={toast} changed={changed} broker={broker} />
+                </td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           {rows.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={broker ? 5 : 6}>{rows.length} {rows.length === 1 ? 'carrier' : 'carriers'}{broker ? '' : ' · fee: type “8%” or “$300/wk”'} · authority and insurance re-checked daily, you get an email if something changes</td>
+                <td colSpan={broker ? 6 : 7}>{rows.length} {rows.length === 1 ? 'carrier' : 'carriers'}{broker ? '' : ' · fee: type “8%” or “$300/wk”'} · authority and insurance re-checked daily, you get an email if something changes</td>
                 <td className="num">{state.trucks.filter((tr) => tr.carrierId != null).length}</td>
                 <td className="num">{usd(sum('week'))}</td>
                 <td className="num wk-gross">{usd(sum('month'))}</td>
@@ -384,7 +403,7 @@ export function TrucksView({ state, add, update, remove, drivers }: {
             <tr className="pv-sub"><th colSpan={4} /><th colSpan={4} className="pv-group">this week</th><th colSpan={2} /></tr>
           </thead>
           <tbody>
-            {!rows.length && <tr className="lt-empty"><td colSpan={10}>No trucks yet. Add each truck and its driver to see weekly gross per truck and plan deadhead.</td></tr>}
+            {!rows.length && <tr className="lt-empty"><td colSpan={11}>No trucks yet. Add each truck and its driver to see weekly gross per truck and plan deadhead.</td></tr>}
             {rows.map(({ t, s }) => (
               <tr key={t.id} className="lt-row">
                 <td className="pv-name"><EditText value={t.unit} display={t.unit ? `#${t.unit}` : undefined} onSave={(x) => save(t, { unit: x })} /></td>

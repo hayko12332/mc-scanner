@@ -82,8 +82,8 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
 
   // Broker lists keep brokers that also haul freight: "skip carrier + broker" applies to carrier lists only.
   const scanKind: LeadKind = settings.kind ?? 'carrier'
-  const scanFilters = useMemo(() => (scanKind === 'broker' ? { ...filters, skipCarrierBroker: false } : filters), [filters, scanKind])
-  const leadFilters = useMemo(() => (leadKind === 'broker' ? { ...filters, skipCarrierBroker: false } : filters), [filters, leadKind])
+  const scanFilters = useMemo(() => (scanKind === 'broker' ? { ...filters, skipCarrierBroker: false, cargo: '' } : filters), [filters, scanKind])
+  const leadFilters = useMemo(() => (leadKind === 'broker' ? { ...filters, skipCarrierBroker: false, cargo: '' } : filters), [filters, leadKind])
   const visible = useMemo(() => rows.filter((c) => passesFilters(c, scanFilters)), [rows, scanFilters])
   const leadsVisible = useMemo(() => leads.rows.filter((c) => passesFilters(c, leadFilters)), [leads.rows, leadFilters])
   const isLeads = mode === 'leads'

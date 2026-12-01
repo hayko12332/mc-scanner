@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy }
 import { db } from '../db.js';
 import { sendMail } from '../mail/mailer.js';
 import { CrmStore } from './crm.store.js';
-import { PAY_TERMS_DAYS } from './crm.controller.js';
+import { amountDue, PAY_TERMS_DAYS } from './invoice-send.js';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -36,7 +36,7 @@ export class InvoiceRemindersService implements OnApplicationBootstrap, OnModule
     const due = await this.store.remindersDue(PAY_TERMS_DAYS);
     for (const d of due) {
       const l = d.load;
-      const total = l.rate + l.detention + l.layover + l.tonu + l.other + l.lumper;
+      const total = amountDue(l);
       const late = Math.floor((Date.now() - new Date(`${l.invoicedOn}T12:00:00Z`).getTime()) / 86_400_000) - PAY_TERMS_DAYS;
       const ref = `invoice ${d.number} for load ${l.pro || l.id} (${l.origin} → ${l.destination})`;
       try {

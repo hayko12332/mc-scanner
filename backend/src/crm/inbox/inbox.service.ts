@@ -4,6 +4,7 @@ import { db } from '../../db.js';
 import { sendMail } from '../../mail/mailer.js';
 import { currentLoad } from '../ai-agent.js';
 import { aiEnabled, readRateCon } from '../ai.js';
+import { auction as parseAuction, vehicles as parseVehicles } from '../crm.input.js';
 import { CrmStore } from '../crm.store.js';
 import type { CrmUser, Load } from '../crm.types.js';
 import { EldSyncService } from '../integrations/eld-sync.service.js';
@@ -84,6 +85,7 @@ export class InboxService {
         origin: rc.origin.slice(0, 120), destination: rc.destination.slice(0, 120), rate: Math.max(0, rc.rate), notes: `From email: ${e.subject}`.slice(0, 120) + (rc.notes ? `\n${rc.notes}` : ''),
         status: 'booked', truckId: null, loadedMiles: Math.max(0, Math.round(rc.miles)), emptyMiles: 0, detention: 0, layover: 0, tonu: 0, other: 0, lumper: 0,
         invoicedOn: null, paidOn: null, brokerMc: rc.brokerMc.replace(/\D/g, '').slice(0, 10),
+        vehicles: parseVehicles(rc.vehicles), auction: parseAuction(rc.auction), cod: Math.max(0, rc.cod || 0), payMethod: rc.payMethod,
       } as Omit<Load, 'id'>);
       await board.addFile(ws, load.id, { kind: 'ratecon', name: a.filename.slice(0, 200) || 'ratecon.pdf', mime, data: a.content }).catch(() => undefined);
       await inbox.setMessage(id, { kind: 'rate_confirmation', summary: `Rate con → new load: ${rc.broker} ${rc.origin} → ${rc.destination}`, loadId: load.id });

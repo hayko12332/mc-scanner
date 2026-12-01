@@ -113,7 +113,7 @@ export function ReportsView({ state }: { state: CrmState }) {
     const rows: string[][] = []
     for (const l of loads.filter((x) => x.invoicedOn)) {
       const no = state.invoices?.find((i) => i.loadId === l.id)?.number ?? `INV-${String(l.id).padStart(5, '0')}`
-      const charges: [string, number][] = [['Linehaul', l.rate], ['Detention', l.detention], ['Layover', l.layover], ['TONU', l.tonu], ['Other', l.other], ['Lumper', l.lumper]]
+      const charges: [string, number][] = [['Linehaul', l.rate], ['Detention', l.detention], ['Layover', l.layover], ['TONU', l.tonu], ...(l.charges ?? []).map((c): [string, number] => [c.label, c.amount]), ['Other', l.other], ['Lumper', l.lumper]]
       for (const [item, amount] of charges.filter(([, a]) => a > 0)) {
         rows.push([no, l.broker || 'Broker', us(l.invoicedOn!), us(addDays(l.invoicedOn!, PAY_TERMS_DAYS)), `Net ${PAY_TERMS_DAYS}`, `Load ${l.pro || l.id}`,
           item, `${place(l.origin)} - ${place(l.destination)}`, '1', amount.toFixed(2), amount.toFixed(2), us(l.date)])

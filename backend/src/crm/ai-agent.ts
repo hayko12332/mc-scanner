@@ -4,7 +4,9 @@ import { api, friendly, modelParams } from './ai.js';
 import type { CompanyCheck } from './company-check.js';
 import { forInvoice, type CarrierInput, type LoadInput } from './crm.store.js';
 import type { CompanyInput, CrmCarrier, CrmState, Load, LoadStatus } from './crm.types.js';
-import { LOAD_STATUSES } from './crm.types.js';
+import { codPart, LOAD_STATUSES, loadGross, PAY_METHODS, type PayMethod } from './crm.types.js';
+import { flagLine, flagsFor } from './flags.js';
+import { auction as parseAuction, charges as parseCharges, vehicles as parseVehicles } from './crm.input.js';
 import { rankTrucks, type TruckSpot } from './inbox/match.js';
 import { PlacesService } from './places.js';
 
@@ -174,7 +176,7 @@ const AUTO_TOOLS = new Set(['create_load', 'update_load', 'add_carrier', 'attach
 const CONFIRM_TOOLS = new Set(['send_invoice', 'send_to_factoring', 'email_broker']);
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
-const gross = (l: Load) => l.rate + l.detention + l.layover + l.tonu + l.other;
+const gross = (l: Load) => loadGross(l);
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
 const lc = (s: unknown) => String(s ?? '').trim().toLowerCase();
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -184,6 +186,28 @@ const isDate = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: 'object' as const, properties, required, additionalProperties: false });
 const S = { type: 'string' }, N = { type: 'number' }, D = { type: 'string', description: 'YYYY-MM-DD' };
 const STATUS = { type: 'string', enum: [...LOAD_STATUSES] };
+
+/** Payment, trip and auto-transport fields of a load (create_load / update_load). */
+const AUTO_FIELDS = {
+  pay_method: { type: 'string', enum: PAY_METHODS.filter(Boolean), description: 'How the broker pays: factoring, quickpay, direct, or cod (the whole load is paid to the driver at pickup/delivery). Leave out when the rate con doesn’t say.' },
+  cod: { type: 'number', description: 'Part of the pay the driver collects at pickup or delivery (cash / certified check / Zelle), when the rest is paid later. 0 if none.' },
+  trip: { type: 'string', description: 'Trip name to group loads hauled together on one truck run (several cars from different brokers), e.g. "T-12". Use the same name as the other loads of that run.' },
+  charges: {
+    type: 'array', description: 'Accessorials with their own name besides detention / layover / TONU / lumper: winch, storage, dry run, gate fee, inop fee…',
+    items: { type: 'object', properties: { label: S, amount: N }, required: ['label', 'amount'], additionalProperties: false },
+  },
+  vehicles: {
+    type: 'array', description: 'Auto transport: every vehicle on the order, as printed. Replaces the list when given.',
+    items: {
+      type: 'object', additionalProperties: false, required: ['year', 'make', 'model', 'vin', 'inop'],
+      properties: { year: S, make: S, model: S, vin: { type: 'string', description: '17-character VIN as printed, or empty' }, color: S, inop: { type: 'boolean', description: 'true if the vehicle is inoperable / does not run / needs a winch' } },
+    },
+  },
+  auction: {
+    type: 'object', description: 'Auction or yard pickup (Copart, IAAI, Manheim, ADESA…), if any.', additionalProperties: false,
+    properties: { name: S, lot: { type: 'string', description: 'Lot / stock number' }, gatePass: { type: 'string', description: 'Gate pass / release / PIN code' }, freeUntil: { type: 'string', description: 'YYYY-MM-DD: last day of free storage before fees start' } },
+  },
+};
 
 const TOOL_DEFS: Anthropic.Beta.BetaTool[] = [
   {
@@ -244,6 +268,7 @@ const TOOL_DEFS: Anthropic.Beta.BetaTool[] = [
       date: D, broker: S, broker_mc: S, load_number: S, origin: { type: 'string', description: 'City, ST' }, destination: { type: 'string', description: 'City, ST' },
       rate: N, loaded_miles: N, empty_miles: N, carrier: S, truck: S, dispatcher: S, status: STATUS, notes: S,
       carrier_pay: { type: 'number', description: 'Brokerage boards only: what the carrier is paid' },
+      ...AUTO_FIELDS,
     }, ['date', 'broker', 'origin', 'destination', 'rate']),
   },
   {
@@ -253,6 +278,7 @@ const TOOL_DEFS: Anthropic.Beta.BetaTool[] = [
       id: N, status: STATUS, rate: N, detention: N, layover: N, tonu: N, other: N, lumper: N, loaded_miles: N, empty_miles: N,
       carrier: S, truck: S, dispatcher: S, broker: S, broker_mc: S, load_number: S, origin: S, destination: S, date: D, invoiced_on: D, paid_on: D, notes: S,
       carrier_pay: { type: 'number', description: 'Brokerage boards only: what the carrier is paid' }, carrier_paid_on: { type: 'string', description: 'Brokerage boards only: YYYY-MM-DD the carrier was paid' },
+      ...AUTO_FIELDS,
     }, ['id']),
   },
   {
@@ -335,8 +361,10 @@ Rules:
 - Load boards: you cannot search DAT, Truckstop or other load boards yourself and must never say you did. When the user pastes postings or sends a screenshot of a load board, read every posting (broker, email, lane, date, rate, ref #) and write each broker with email_broker; use fleet_status to say where the truck is and when it's empty if it helps. Postings without an email: list them with their phone so the user can call.
 - Don't narrate before using tools ("Let me check…"); the user sees each step live. Write the answer once the work is done.
 - Start the answer with one bold line that says the result ("**3 invoices ready — $6,450.**"), then the 1–3 key numbers or reasons, then what to do next if useful. Tool results appear to the user as cards (load lists, tables, charts, checks, maps); don't repeat them row by row. You can show maps and charts: route_miles draws a lane on a map, fleet_status shows where the trucks are, summarize with a group_by draws a bar chart, match_trucks ranks the trucks for a load. Never say you can't draw or show a map, chart or graph.
-- Gross = rate + detention + layover + TONU + other (lumper is a reimbursement). RPM = gross / loaded miles; all-in includes empty miles. Overdue = invoiced over 30 days ago and unpaid. Weeks run Monday–Sunday.
-- If a rate confirmation (PDF or photo) is sent, read it and call create_load with what it says; mention anything unclear.
+- Gross = rate + detention + layover + TONU + other + named charges (winch, storage…); lumper is a reimbursement. RPM = gross / loaded miles; all-in includes empty miles. Overdue = invoiced over 30 days ago and unpaid. Weeks run Monday–Sunday.
+- If a rate confirmation (PDF or photo) is sent, read it and call create_load with what it says; mention anything unclear. For car hauling orders (vehicles, Central Dispatch / Super Dispatch dispatch sheets) also fill vehicles (year, make, model, VIN, inop), the auction (Copart / IAAI lot, gate pass, last free storage day), cod (amount the driver collects) and pay_method. Say in the answer if a vehicle is inop or free storage ends within 2 days.
+- Several loads on one truck run (e.g. 3–4 cars from different brokers) share a trip name: when the user says they go together, give them the same trip (update_load trip).
+- create_load / update_load / get_load return "warnings": the board's own notes on that broker or lane (DO NOT BOOK, warnings) and the factoring company's credit answer. Always tell the user about them first, in bold.
 - If a BOL or POD is sent, read its load / PRO / BOL / PO numbers, lane and dates, find the load (find_loads with text = a number, or lane), and attach_document it. A POD signed by the receiver means delivered: update_load status delivered unless the load is already delivered, invoiced or paid. Always say if the receiver noted a shortage, damage, overage or refusal, and if the signature is missing. If no load fits, say so and ask which load it is; never create a load from a BOL or POD.
 - Brokerage boards (the <board_summary> says the company is a freight broker): a load's "broker" field is the brokerage's customer (the shipper who pays) — call it the customer. carrier_pay is what the carrier gets; margin = gross − carrier pay. Invoices go to the customer in the brokerage's name (send_invoice); never use send_to_factoring there. Dispatchers are the brokerage's agents.
 - Setting up the board: when the board is empty or nearly so, or the user has no spreadsheets or asks for help moving in, gather the data with them as a short interview. Ask ONE question at a time, with an example answer, skipping what the <board_summary> already has, in this order: (1) their own company — ask for the MC or USDOT, look it up (lookup_company) and save name, MC, DOT and phone with update_company; (2) a dispatch service: the carriers they dispatch — an MC number per carrier is enough: look each up and add_carrier with the FMCSA name, MC, DOT, phone and email — then each carrier's trucks and drivers (unit #, driver name, phone → add_truck); a brokerage: the carriers they book most (MC numbers) and their customers with billing emails (save_customer_email); (3) dispatchers or agents and their percent (add_dispatcher) — if the user works alone, add no one and move on; (4) loads that are booked, on the road or not paid yet — easiest is to send the rate cons (photos or PDFs) one at a time; or they tell the lane, date, rate and broker/customer and you create_load; (5) billing emails of their brokers/customers (save_customer_email), so invoices go out in one click. Take answers in any form: a typed or pasted list, an email or text message, a photo of a notebook, whiteboard or paper, a screenshot of contacts or of another app — pull out everything in it. Save as you go without asking (each change can be undone); then say in one line what was added and ask the next question. Skip what they don't know. Don't add anything that is already on the board. When everything is in, say what is ready and suggest connecting their ELD on the Integrations page for live truck locations.
@@ -358,12 +386,21 @@ function names(st: St) {
   return { carrier, truck, dispatcher };
 }
 
+/** The board's warnings on this load's broker and lane, and the carrier's factor's credit answer. */
+function warn(st: St, l: Load): { warnings?: string[] } {
+  const factor = st.carriers.find((c) => c.id === l.carrierId)?.factoring ?? '';
+  const w = flagsFor(st.flags, l, factor).map(flagLine);
+  return w.length ? { warnings: w } : {};
+}
+
 function row(st: St, l: Load) {
   const n = names(st);
   return {
     id: l.id, date: l.date, status: l.status, broker: l.broker, broker_mc: l.brokerMc, load_number: l.pro, origin: l.origin, destination: l.destination,
     rate: l.rate, gross: gross(l), loaded_miles: l.loadedMiles, empty_miles: l.emptyMiles, carrier: n.carrier(l.carrierId), truck: n.truck(l.truckId),
     dispatcher: n.dispatcher(l.dispatcherId), invoiced_on: l.invoicedOn, paid_on: l.paidOn,
+    ...(l.trip ? { trip: l.trip } : {}), ...(l.payMethod ? { pay_method: l.payMethod } : {}), ...(codPart(l) > 0 ? { cod: codPart(l) } : {}),
+    ...(l.vehicles?.length ? { vehicles: l.vehicles.length } : {}),
     ...(l.carrierPay ? { carrier_pay: l.carrierPay, margin: Math.round((gross(l) - l.carrierPay) * 100) / 100, carrier_paid_on: l.carrierPaidOn ?? null } : {}),
   };
 }
@@ -469,6 +506,12 @@ function applyChanges(st: St, base: Load, i: Record<string, unknown>): { load: L
   const em = num(i.empty_miles); if (em !== undefined) set('emptyMiles', Math.max(0, Math.round(em)));
   if (str(i.broker)) set('broker', str(i.broker));
   if (str(i.broker_mc)) set('brokerMc', str(i.broker_mc).replace(/\D/g, '').slice(0, 8));
+  if (typeof i.pay_method === 'string' && (PAY_METHODS as readonly string[]).includes(i.pay_method)) set('payMethod', i.pay_method as PayMethod);
+  const cod = num(i.cod); if (cod !== undefined) set('cod', Math.max(0, Math.round(cod * 100) / 100));
+  if (typeof i.trip === 'string') set('trip', str(i.trip, 40));
+  if (Array.isArray(i.charges)) set('charges', parseCharges(i.charges));
+  if (Array.isArray(i.vehicles)) set('vehicles', parseVehicles(i.vehicles));
+  if (i.auction && typeof i.auction === 'object') set('auction', parseAuction(i.auction));
   if (str(i.load_number)) set('pro', str(i.load_number, 60));
   if (str(i.origin)) set('origin', str(i.origin));
   if (str(i.destination)) set('destination', str(i.destination));
@@ -551,7 +594,7 @@ async function runRead(ctx: AgentCtx, st: St, name: string, i: Record<string, un
     const files = st.files.filter((f) => f.loadId === l.id).map((f) => ({ id: f.id, kind: f.kind, name: f.name }));
     const inv = st.invoices.find((x) => x.loadId === l.id);
     const check = l.brokerMc ? st.checks.find((c) => c.role === 'broker' && String(c.mc) === l.brokerMc) : undefined;
-    return { data: { ...row(st, l), detention: l.detention, layover: l.layover, tonu: l.tonu, other: l.other, lumper: l.lumper, notes: l.notes, documents: files, invoice: inv ?? null, broker_check: check?.summary ?? null }, card: { type: 'loads', title: `Load #${l.id}`, ids: [l.id] } };
+    return { data: { ...row(st, l), detention: l.detention, layover: l.layover, tonu: l.tonu, other: l.other, lumper: l.lumper, charges: l.charges ?? [], vehicles: l.vehicles ?? [], auction: l.auction ?? null, notes: l.notes, documents: files, invoice: inv ?? null, broker_check: check?.summary ?? null, ...warn(st, l) }, card: { type: 'loads', title: `Load #${l.id}`, ids: [l.id] } };
   }
   if (name === 'check_company') {
     const c = await ctx.check(str(i.mc), i.role === 'carrier' ? 'carrier' : 'broker');
@@ -578,7 +621,7 @@ async function runWrite(ctx: AgentCtx, st: St, t: Thread, name: string, i: Recor
       await ctx.attachFile(saved.id, t.file.name, t.file.mime, Buffer.from(t.file.data, 'base64')).catch(() => undefined);
       t.file = null;
     }
-    return { data: { created: row(st, saved), problems }, card: { type: 'loads', title: 'Load added', ids: [saved.id] }, undo: { kind: 'delete_load', id: saved.id } };
+    return { data: { created: row(st, saved), problems, ...warn(st, saved) }, card: { type: 'loads', title: 'Load added', ids: [saved.id] }, undo: { kind: 'delete_load', id: saved.id } };
   }
   if (name === 'update_load') {
     const base = st.loads.find((x) => x.id === num(i.id));
@@ -588,7 +631,7 @@ async function runWrite(ctx: AgentCtx, st: St, t: Thread, name: string, i: Recor
     const { id: _id, ...before } = base;
     void _id;
     return saved
-      ? { data: { updated: row(st, saved), problems }, card: { type: 'loads', title: 'Load updated', ids: [saved.id] }, undo: { kind: 'restore_load', id: base.id, before } }
+      ? { data: { updated: row(st, saved), problems, ...warn(st, saved) }, card: { type: 'loads', title: 'Load updated', ids: [saved.id] }, undo: { kind: 'restore_load', id: base.id, before } }
       : { data: { error: 'Load not found' } };
   }
   if (name === 'attach_document') {

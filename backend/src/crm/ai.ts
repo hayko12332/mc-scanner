@@ -39,6 +39,16 @@ const RateCon = z.object({
   rate: z.number().describe('Total pay to the carrier in USD (all-in linehaul incl. fuel), 0 if not found'),
   miles: z.number().describe('Loaded miles if printed, else 0'),
   notes: z.string().describe('One short line each: pickup and delivery appointment times, commodity, weight, equipment, reference / PO numbers, extra stops. Max 400 chars.'),
+  vehicles: z.array(z.object({
+    year: z.string(), make: z.string(), model: z.string(), vin: z.string().describe('VIN as printed, or empty'), color: z.string(),
+    inop: z.boolean().describe('true if inoperable / does not run / needs a winch'),
+  })).describe('Auto transport only: every vehicle on the order. Empty list for other freight.'),
+  auction: z.object({
+    name: z.string().describe('Copart, IAAI, Manheim, ADESA… or empty'), lot: z.string().describe('Lot / stock number or empty'),
+    gatePass: z.string().describe('Gate pass / release / PIN or empty'), freeUntil: z.string().describe('YYYY-MM-DD last day of free storage, or empty'),
+  }).describe('Auction or yard pickup; all empty if none'),
+  cod: z.number().describe('Amount the driver collects at pickup or delivery (COD / COP, cash or certified check), 0 if none'),
+  payMethod: z.enum(['', 'factoring', 'quickpay', 'direct', 'cod']).describe('cod if the whole amount is paid to the driver at pickup/delivery; quickpay if the broker pays quick pay; otherwise empty'),
   advice: z.string().describe('Empty for a readable rate confirmation or load tender. Otherwise one or two plain, friendly sentences to the person: what this document is and what to add instead (for example: "This is an invoice, not a rate confirmation. Add the rate con the broker sent for this load." or "The photo is too blurry to read the rate. Take it again in good light, flat and in focus."). Never blame the person.'),
 });
 export type RateConFields = z.infer<typeof RateCon>;
@@ -126,6 +136,27 @@ export async function readDeliveryDoc(data: Buffer, mime: string, today: string)
     return { ...r.parsed_output, references: r.parsed_output.references.slice(0, 12) };
   } catch (e) {
     throw friendly(e);
+  }
+}
+
+const Coi = z.object({
+  expires: z.string().describe('Earliest expiration date among the auto liability and motor truck cargo policies, as YYYY-MM-DD; empty if not a certificate of insurance or not legible'),
+});
+
+/** The date a carrier's certificate of insurance (COI) runs out; '' when AI is off or it can't tell. */
+export async function readCoiExpiry(data: Buffer, mime: string): Promise<string> {
+  if (!aiEnabled()) return '';
+  try {
+    const r = await api().beta.messages.parse({
+      model: FAST_MODEL, max_tokens: 1000,
+      output_config: { effort: 'low', format: betaZodOutputFormat(Coi) },
+      messages: [{ role: 'user', content: [fileBlock(data, mime), { type: 'text', text: 'This should be a trucking company’s certificate of insurance (ACORD 25 or similar). When do its policies expire?' }] }],
+    });
+    const d = r.parsed_output?.expires ?? '';
+    return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : '';
+  } catch (e) {
+    logger.warn(`COI read: ${(e as Error).message}`);
+    return '';
   }
 }
 

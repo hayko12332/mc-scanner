@@ -23,7 +23,7 @@ export interface Attachment { name: string; mime: string; data: Uint8Array }
 /** Helvetica can only write Latin-1: arrows and other symbols become plain text, anything else is dropped. */
 export const safe = (s: string) => s.replace(/[→⟶]/g, '->').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/·/g, '-')
   .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
-export const usd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const usd = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export const fmtDate = (iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 export const invoiceTotal = (d: Pick<InvoiceData, 'lines'>) => Math.round(d.lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
@@ -38,6 +38,12 @@ export async function buildInvoicePdf(d: InvoiceData, attachments: Attachment[] 
   const page = pdf.addPage([612, 792]); // US Letter
   drawInvoice(page, d, font, bold, attachments.length > 0);
 
+  await appendDocs(pdf, attachments);
+  return pdf.save();
+}
+
+/** Adds each document after what's there: PDF pages copied, photos one per page. */
+async function appendDocs(pdf: PDFDocument, attachments: Attachment[]) {
   for (const a of attachments) {
     try {
       if (a.mime === 'application/pdf') {
@@ -50,9 +56,17 @@ export async function buildInvoicePdf(d: InvoiceData, attachments: Attachment[] 
         p.drawImage(img, { x: (612 - img.width * scale) / 2, y: (792 - img.height * scale) / 2, width: img.width * scale, height: img.height * scale });
       }
     } catch {
-      // A broken or protected file is left out rather than failing the whole invoice.
+      // A broken or protected file is left out rather than failing the whole PDF.
     }
   }
+}
+
+/** Several documents (a carrier's W-9, COI, authority…) as one PDF. */
+export async function buildDocsPdf(docs: Attachment[]): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setCreator('HaulPanel');
+  await appendDocs(pdf, docs);
+  if (!pdf.getPageCount()) pdf.addPage([612, 792]);
   return pdf.save();
 }
 

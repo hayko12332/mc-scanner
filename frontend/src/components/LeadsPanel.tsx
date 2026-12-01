@@ -1,5 +1,5 @@
 import type { Status } from '../hooks/useScanner'
-import type { Filters } from '../lib/carrier'
+import { CARGO_CHOICES, type Filters } from '../lib/carrier'
 import type { LeadKind } from '../types'
 import { Icon } from './Icon'
 
@@ -98,6 +98,7 @@ export function LeadsPanel(p: Props) {
       <div className="switches">
         <Toggle label="With phone only" checked={p.filters.onlyWithPhone} onChange={(v) => p.onFilters({ ...p.filters, onlyWithPhone: v })} />
         {!broker && <Toggle label="Skip carrier + broker" checked={p.filters.skipCarrierBroker} onChange={(v) => p.onFilters({ ...p.filters, skipCarrierBroker: v })} />}
+        {!broker && <CargoSelect filters={p.filters} onFilters={p.onFilters} />}
       </div>
 
       {!p.running && p.status.text && <div className={`status ${p.status.tone === 'error' ? 'error' : ''}`}>{p.status.text}</div>}
@@ -114,6 +115,19 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="track"><span className="thumb" /></span>
       {label}
+    </label>
+  )
+}
+
+/** "Hauls": only carriers that listed this cargo class with FMCSA (e.g. car haulers). */
+export function CargoSelect({ filters, onFilters }: { filters: Filters; onFilters: (f: Filters) => void }) {
+  return (
+    <label className="cargo-pick">
+      Hauls
+      <select value={filters.cargo ?? ''} onChange={(e) => onFilters({ ...filters, cargo: e.target.value })}>
+        <option value="">Any cargo</option>
+        {CARGO_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
     </label>
   )
 }

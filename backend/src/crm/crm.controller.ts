@@ -6,7 +6,7 @@ import type { Request, Response } from 'express';
 import { RateLimiter } from '../analytics/rate-limiter.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
-import { carrierInput, dispatcherInput, importRows, loadInput, truckInput } from './crm.input.js';
+import { carrierInput, dispatcherInput, flagInput, importRows, isoDate, loadInput, truckInput } from './crm.input.js';
 import { CrmStore } from './crm.store.js';
 import type { CrmUser } from './crm.types.js';
 import { verifyGoogleIdToken } from './google-auth.js';
@@ -16,7 +16,7 @@ import type { CodePurpose } from './crm.store.js';
 import type { CompanyInput } from './crm.types.js';
 import { MilesService } from './miles.js';
 import { CompanyCheckService } from './company-check.service.js';
-import { aiEnabled, readDeliveryDoc, readRateCon } from './ai.js';
+import { aiEnabled, readCoiExpiry, readDeliveryDoc, readRateCon } from './ai.js';
 import { matchDoc } from './doc-match.js';
 import { buildCarrierRcPdf, carrierRcParts, sendCarrierRc } from './carrier-ratecon.js';
 import { actionView, boardContext, chat, decide, newThread, undo, type AgentCtx, type Emit, type Thread } from './ai-agent.js';
@@ -26,9 +26,9 @@ import type { AuthorityMode } from '../fmcsa/authority.mapper.js';
 import type { LeadKind, LeadsDay, ScanResult } from '../fmcsa/fmcsa.types.js';
 import { parseLookupQuery } from '../fmcsa/lookup.query.js';
 import { TelegramService } from '../telegram/telegram.service.js';
-import { FILE_KINDS, type FileKind } from './crm.store.js';
-import { buildInvoicePdf } from './invoice.js';
-import { invoiceParts, sendLoadInvoice, sendToFactoring } from './invoice-send.js';
+import { CARRIER_FILE_KINDS, FILE_KINDS, type CrmFile, type FileKind } from './crm.store.js';
+import { buildInvoicePdf, buildDocsPdf } from './invoice.js';
+import { invoiceParts, sendLoadInvoice, sendToFactoring, type InvoicePart } from './invoice-send.js';
 import { EldSyncService } from './integrations/eld-sync.service.js';
 import { QboService } from './integrations/qbo.service.js';
 import { InboxService } from './inbox/inbox.service.js';
@@ -41,6 +41,8 @@ import { planImport, type ImportFile, type ImportPlan } from './ai-import.js';
 import { CrmActivityInterceptor, type ScopedRequest } from './activity.interceptor.js';
 import { McpService } from './integrations/mcp.service.js';
 import { McpError } from './integrations/mcp.js';
+
+const invoicePart = (v: unknown): InvoicePart => (v === 'extras' ? 'extras' : 'all');
 
 const COOKIE = 'lh_crm';
 const COMPANY_TYPES = ['dispatch', 'carrier', 'broker'];
@@ -563,7 +565,7 @@ export class CrmController {
     return {
       ...st, me, loads,
       dispatchers: st.dispatchers.filter((d) => d.id === s.dispatcherId),
-      files: st.files.filter((f) => f.loadId != null && ids.has(f.loadId)),
+      files: st.files.filter((f) => (f.loadId != null && ids.has(f.loadId)) || f.carrierId != null),
       invoices: st.invoices.filter((i) => ids.has(i.loadId)),
     };
   }
@@ -1040,7 +1042,7 @@ export class CrmController {
   async getFile(@Req() req: Request, @Res() res: Response, @Param('id', ParseIntPipe) id: number, @Query('download') download = '') {
     const scope = await this.auth(req);
     const f = found(await this.store!.file(scope.ws, id));
-    await this.loadAccess(scope, f.loadId);
+    await this.fileAccess(scope, f);
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${f.name.replace(/[^\x20-\x7E]|"/g, '_')}"`);
     res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -1052,7 +1054,7 @@ export class CrmController {
   async updateFile(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: { kind?: string }) {
     const scope = await this.auth(req);
     const { ws } = scope;
-    await this.loadAccess(scope, found(await this.store!.file(ws, id)).loadId);
+    await this.fileAccess(scope, found(await this.store!.file(ws, id)));
     if (!(FILE_KINDS as readonly string[]).includes(String(body?.kind))) throw new BadRequestException(`Kind must be one of: ${FILE_KINDS.join(', ')}`);
     await this.store!.setFileKind(ws, id, body.kind as FileKind);
     return { ok: true };
@@ -1062,8 +1064,92 @@ export class CrmController {
   async deleteFile(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
     const scope = await this.auth(req);
     const { ws } = scope;
-    await this.loadAccess(scope, found(await this.store!.file(ws, id)).loadId);
+    await this.fileAccess(scope, found(await this.store!.file(ws, id)));
     await this.store!.deleteFile(ws, id);
+    return { ok: true };
+  }
+
+  // Carrier documents (W-9, COI, authority, agreement) and the setup packet a broker asks for
+
+  /** Upload: raw bytes, ?kind=coi&name=COI.pdf. A COI can carry its expiry date (?expires=YYYY-MM-DD), kept on the carrier. */
+  @Post('carriers/:id/files')
+  async addCarrierFile(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: unknown,
+    @Query('kind') kind = 'other', @Query('name') name = '', @Query('expires') expires = '') {
+    const { ws } = await this.auth(req);
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the file as application/octet-stream');
+    if (body.length > 10 * 1024 * 1024) throw new BadRequestException('The file is over 10 MB');
+    const type = sniff(body);
+    if (!type) throw new BadRequestException('Only PDF, JPEG and PNG files can be attached');
+    const k = (CARRIER_FILE_KINDS as readonly string[]).includes(kind) ? (kind as FileKind) : 'other';
+    const clean = text(name, 120).replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim() || `${k}.${type === 'application/pdf' ? 'pdf' : type === 'image/png' ? 'png' : 'jpg'}`;
+    try {
+      const f = found(await this.store!.addCarrierFile(ws, id, { kind: k, name: clean, mime: type, data: body }));
+      // A COI's expiry date goes on the carrier (typed by the user, else read by AI) for the reminders.
+      const exp = k === 'coi' ? isoDate(expires) || (await readCoiExpiry(body, type)) : '';
+      if (exp) await this.store!.setInsuranceExpires(ws, id, exp);
+      return { ...f, insuranceExpires: exp || null };
+    } catch (e) {
+      if (e instanceof NotFoundException) throw e;
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+
+  /** The carrier's setup packet: its documents (W-9, authority, COI, agreement) in one PDF (?files=1,2 to choose). */
+  @Get('carriers/:id/packet.pdf')
+  async carrierPacket(@Req() req: Request, @Res() res: Response, @Param('id', ParseIntPipe) id: number, @Query('files') files = '') {
+    const { ws } = await this.auth(req);
+    const { carrier, pdf } = await this.packet(ws, id, files ? ids(files) : undefined);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="Carrier-packet-${carrier.name.replace(/[^\w-]+/g, '-').slice(0, 60)}.pdf"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(pdf));
+  }
+
+  /** Emails the carrier's setup packet to a broker (replies go to the dispatcher). */
+  @Post('carriers/:id/packet')
+  @HttpCode(200)
+  async sendCarrierPacket(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
+    const scope = await this.auth(req);
+    const to = normEmail(String(b.to ?? ''));
+    if (!validEmail(to)) throw new BadRequestException('Enter the broker’s email for carrier setup');
+    if (!this.mailHourly.take(`broker:${scope.ws}`)) throw new HttpException('Too many emails this hour, try again later', 429);
+    const { carrier, pdf, docs } = await this.packet(scope.ws, id, Array.isArray(b.files) ? b.files.map(Number).filter(Number.isInteger) : undefined);
+    const co = await this.store!.company(scope.ws);
+    const note = text(b.note, 1000);
+    const who = `${carrier.name}${carrier.mc ? ` (${/^mc/i.test(carrier.mc) ? carrier.mc : `MC ${carrier.mc}`})` : ''}`;
+    const sign = [scope.user.name, [co.name, co.phone].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
+    const body = `Hello,\n\nPlease find attached the carrier setup packet for ${who}: ${docs.join(', ')}.${note ? `\n\n${note}` : ''}\n\nThank you,\n${sign}`;
+    await sendMail({
+      to, fromName: `${co.name || scope.user.name} via HaulPanel`, replyTo: scope.user.email,
+      subject: `Carrier setup packet · ${who}`,
+      text: body, html: `<div style="font:14px/1.5 sans-serif">${esc(body).replace(/\n/g, '<br>')}</div>`,
+      attachments: [{ filename: `Carrier-packet-${carrier.name.replace(/[^\w-]+/g, '-').slice(0, 60)}.pdf`, content: pdf }],
+    });
+    return { ok: true, to };
+  }
+
+  private async packet(ws: number, carrierId: number, only?: number[]) {
+    const st = await this.store!.state(ws, { id: 0, email: '', name: '', picture: '' });
+    const carrier = st.carriers.find((c) => c.id === carrierId);
+    if (!carrier) throw new NotFoundException();
+    const files = await this.store!.carrierFiles(ws, carrierId, only);
+    if (!files.length) throw new BadRequestException('Add the carrier’s W-9, COI or authority letter first');
+    const names: Record<string, string> = { w9: 'W-9', coi: 'certificate of insurance', authority: 'MC authority letter', agreement: 'dispatch agreement' };
+    return { carrier, pdf: await buildDocsPdf(files), docs: files.map((f) => names[f.kind] ?? f.name) };
+  }
+
+  // Broker and lane warnings, broker credit answers (the whole board sees them)
+
+  @Post('flags')
+  async addFlag(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    const { ws, user } = await this.auth(req);
+    return this.store!.addFlag(ws, flagInput(body, user.name || user.email));
+  }
+
+  @Delete('flags/:id')
+  async deleteFlag(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
+    const { ws } = await this.auth(req);
+    await this.store!.deleteFlag(ws, id);
     return { ok: true };
   }
 
@@ -1071,11 +1157,11 @@ export class CrmController {
 
   /** The invoice of a load as a PDF, with the chosen documents after it (?attach=3,4). */
   @Get('loads/:id/invoice.pdf')
-  async invoicePdf(@Req() req: Request, @Res() res: Response, @Param('id', ParseIntPipe) id: number, @Query('attach') attach = '', @Query('download') download = '') {
+  async invoicePdf(@Req() req: Request, @Res() res: Response, @Param('id', ParseIntPipe) id: number, @Query('attach') attach = '', @Query('download') download = '', @Query('part') part = '') {
     const scope = await this.auth(req);
     await this.loadAccess(scope, id);
     const { ws, user } = scope;
-    const { data, files } = await invoiceParts(this.store!, ws, user, id, ids(attach));
+    const { data, files } = await invoiceParts(this.store!, ws, user, id, ids(attach), invoicePart(part));
     const pdf = await buildInvoicePdf(data, files);
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="Invoice-${data.number}.pdf"`);
@@ -1091,16 +1177,16 @@ export class CrmController {
     await this.loadAccess(scope, id);
     const cc = (Array.isArray(b.cc) ? b.cc : []).map((x) => normEmail(String(x))).filter(validEmail).slice(0, 3);
     const attach = (Array.isArray(b.attach) ? b.attach : []).map(Number).filter(Number.isInteger);
-    return { ok: true, ...(await this.emailInvoice(scope, id, String(b.to ?? ''), cc, attach, b.remind !== false, text(b.note, 1000))) };
+    return { ok: true, ...(await this.emailInvoice(scope, id, String(b.to ?? ''), cc, attach, b.remind !== false, text(b.note, 1000), invoicePart(b.part))) };
   }
 
   /** Builds the invoice PDF (with the chosen documents) and emails it to the broker; replies go to the dispatcher. */
-  private async emailInvoice(scope: Scope, id: number, toRaw: string, cc: string[], attach: number[], remind: boolean, note: string) {
+  private async emailInvoice(scope: Scope, id: number, toRaw: string, cc: string[], attach: number[], remind: boolean, note: string, part: InvoicePart = 'all') {
     const to = normEmail(toRaw);
     if (!validEmail(to)) throw new BadRequestException('Enter the broker’s billing email');
     if (!this.mailHourly.take(`invoice:${scope.ws}`)) throw new HttpException('Too many invoices this hour, try again later', 429);
-    const r = await sendLoadInvoice(this.store!, scope.ws, scope.user, id, to, cc, attach, remind, note);
-    void this.qbo.push(scope.ws, scope.user, id);
+    const r = await sendLoadInvoice(this.store!, scope.ws, scope.user, id, to, cc, attach, remind, note, part);
+    if (part === 'all') void this.qbo.push(scope.ws, scope.user, id);
     return r;
   }
 
@@ -1144,11 +1230,11 @@ export class CrmController {
     const scope = await this.auth(req);
     const cc = (Array.isArray(b.cc) ? b.cc : []).map((x) => normEmail(String(x))).filter(validEmail).slice(0, 3);
     const attach = (Array.isArray(b.attach) ? b.attach : []).map(Number).filter(Number.isInteger);
-    return { ok: true, ...(await this.factorPacket(scope, id, String(b.to ?? ''), text(b.factoring, 120), cc, attach, text(b.note, 1000))) };
+    return { ok: true, ...(await this.factorPacket(scope, id, String(b.to ?? ''), text(b.factoring, 120), cc, attach, text(b.note, 1000), invoicePart(b.part))) };
   }
 
   /** The invoice packet to the carrier's factoring company; the factor's name and email are remembered on the carrier. */
-  private async factorPacket(scope: Scope, id: number, toRaw: string, factoring: string, cc: string[], attach: number[], note: string) {
+  private async factorPacket(scope: Scope, id: number, toRaw: string, factoring: string, cc: string[], attach: number[], note: string, part: InvoicePart = 'all') {
     await this.loadAccess(scope, id);
     const load = await this.store!.loadById(scope.ws, id);
     const carrier = load?.carrierId == null ? null : (await this.store!.state(scope.ws, scope.user)).carriers.find((c) => c.id === load.carrierId);
@@ -1163,8 +1249,8 @@ export class CrmController {
       const { id: cid, ...rest } = carrier;
       await this.store!.updateCarrier(scope.ws, cid, { ...rest, factoring: name, factoringEmail: to });
     }
-    const r = await sendToFactoring(this.store!, scope.ws, scope.user, id, to, cc, attach, note);
-    void this.qbo.push(scope.ws, scope.user, id);
+    const r = await sendToFactoring(this.store!, scope.ws, scope.user, id, to, cc, attach, note, part);
+    if (part === 'all') void this.qbo.push(scope.ws, scope.user, id);
     return { ...r, factor: name };
   }
 
@@ -1307,6 +1393,12 @@ export class CrmController {
     const s = await this.auth(req);
     if (s.role !== 'owner') throw new ForbiddenException('Only the owner of this board can do that');
     return s;
+  }
+
+  /** Carrier documents are open to the whole board; a load's documents follow the load. */
+  private async fileAccess(s: Scope, f: CrmFile) {
+    if (f.carrierId != null && f.loadId == null) return;
+    await this.loadAccess(s, f.loadId);
   }
 
   /** An invited dispatcher may only touch their own loads; anyone else gets "not found". */

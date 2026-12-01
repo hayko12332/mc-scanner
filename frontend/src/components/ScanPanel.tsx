@@ -1,6 +1,7 @@
 import { Icon } from './Icon'
 import type { ScanSettings, Status } from '../hooks/useScanner'
-import type { Filters } from '../lib/carrier'
+import type { Filters, ToggleFilter } from '../lib/carrier'
+import { CargoSelect } from './LeadsPanel'
 import type { LeadKind } from '../types'
 import { KindSwitch } from './LeadsPanel'
 
@@ -30,7 +31,7 @@ const ADVANCED_FIELDS: NumberField[] = [
   { key: 'saferConcurrency', label: 'Parallel SAFER checks', min: 1, max: 10 },
 ]
 
-const FILTERS: { key: keyof Filters; label: string }[] = [
+const FILTERS: { key: ToggleFilter; label: string }[] = [
   { key: 'onlyWithPhone', label: 'With phone only' },
   { key: 'onlyActive', label: 'USDOT status ACTIVE only' },
   { key: 'skipCarrierBroker', label: 'Skip carrier + broker' },
@@ -116,6 +117,7 @@ export function ScanPanel(p: Props) {
         {FILTERS.filter((f) => !(broker && f.key === 'skipCarrierBroker')).map((f) => (
           <Switch key={f.key} label={f.label} checked={p.filters[f.key]} onChange={(v) => p.onFilters({ ...p.filters, [f.key]: v })} />
         ))}
+        {!broker && <CargoSelect filters={p.filters} onFilters={p.onFilters} />}
       </div>
 
       <details className="advanced">

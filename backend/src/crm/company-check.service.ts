@@ -39,7 +39,10 @@ export class CompanyCheckService implements OnApplicationBootstrap, OnModuleDest
   onApplicationBootstrap() {
     if (!db()) return;
     // First run a few minutes after start (the store creates its tables first), then every hour.
-    const run = () => void this.recheckCarriers().catch((e: Error) => this.logger.warn(`Carrier checks: ${e.message}`));
+    const run = () => {
+      void this.recheckCarriers().catch((e: Error) => this.logger.warn(`Carrier checks: ${e.message}`));
+      void this.insuranceReminders().catch((e: Error) => this.logger.warn(`Insurance reminders: ${e.message}`));
+    };
     setTimeout(run, 3 * 60_000).unref();
     this.timer = setInterval(run, 60 * 60_000);
     this.timer.unref();
@@ -69,6 +72,41 @@ export class CompanyCheckService implements OnApplicationBootstrap, OnModuleDest
     }
     for (const [email, w] of worse) await this.alert(email, w.owner, w.items).catch((e: Error) => this.logger.warn(`Alert mail: ${e.message}`));
     if (due.length) this.logger.log(`Carrier checks: ${due.length} checked, ${[...worse.values()].reduce((n, w) => n + w.items.length, 0)} got worse`);
+    return due.length;
+  }
+
+  /**
+   * Emails the board owner 30, 7 and 1 day before a carrier's insurance (the COI date saved on the carrier) runs out,
+   * so a new COI can be sent to brokers before loads stop.
+   */
+  async insuranceReminders(): Promise<number> {
+    const pool = db();
+    if (!pool) return 0;
+    this.store ??= new CrmStore(pool);
+    const due = await this.store.insuranceDue();
+    const byOwner = new Map<string, { owner: string; items: typeof due }>();
+    for (const d of due) {
+      const o = byOwner.get(d.email) ?? { owner: d.owner, items: [] };
+      o.items.push(d);
+      byOwner.set(d.email, o);
+    }
+    const board = `${config.publicUrl || 'https://haulpanel.com'}/#/crm`;
+    const when = (days: number) => (days < 0 ? 'expired yesterday' : days === 0 ? 'expires today' : days === 1 ? 'expires tomorrow' : `expires in ${days} days`);
+    for (const [to, o] of byOwner) {
+      const hi = o.owner.split(' ')[0] || 'there';
+      const lines = o.items.map((i) => `${i.carrier}${i.mc ? ` (${/^mc/i.test(i.mc) ? i.mc : `MC ${i.mc}`})` : ''}: insurance ${when(i.days)} (${i.expires})`);
+      const subject = o.items.length === 1 ? `Insurance ${when(o.items[0].days)}: ${o.items[0].carrier}` : `Insurance runs out soon for ${o.items.length} of your carriers`;
+      try {
+        await sendMail({
+          to, subject,
+          text: `Hi ${hi},\n\n${lines.join('\n')}\n\nAsk the carrier for the renewed certificate of insurance (COI) and add it on the carrier in HaulPanel, so brokers get the new one before loads stop.\n\nOpen your board: ${board}\n\n— HaulPanel team`,
+          html: `<p>Hi ${esc(hi)},</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p>Ask the carrier for the renewed certificate of insurance (COI) and add it on the carrier in HaulPanel, so brokers get the new one before loads stop.</p><p><a href="${board}">Open your board</a></p><p>— HaulPanel team</p>`,
+        });
+        for (const i of o.items) await this.store.insuranceAlerted(i.id, i.stage);
+      } catch (e) {
+        this.logger.warn(`Insurance mail: ${(e as Error).message}`);
+      }
+    }
     return due.length;
   }
 

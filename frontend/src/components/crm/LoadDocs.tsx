@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { FILE_KINDS, isBroker, shortDate, usd, words, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
+import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, words, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
 
 export interface DocsApi {
   uploadFile: (loadId: number, file: Blob, name: string, kind: FileKind) => Promise<CrmFile>
   fileUrl: (id: number) => string
   setFileKind: (id: number, kind: FileKind) => Promise<unknown>
   removeFile: (id: number) => Promise<unknown>
-  invoicePdfUrl: (loadId: number, attach: number[]) => string
+  invoicePdfUrl: (loadId: number, attach: number[], part?: 'all' | 'extras') => string
   sendInvoice: (loadId: number, v: InvoiceSend) => Promise<{ number: string }>
   setInvoiceReminders: (loadId: number, remind: boolean) => Promise<unknown>
   /** Sends the invoice packet to the carrier's factoring company (not in the demo). */
@@ -126,8 +126,14 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
   const broker = isBroker(state)
   const w = words(broker)
   const carrier = state.carriers.find((c) => c.id === load.carrierId)
-  // A brokerage bills its customer itself; the carrier's factoring company is the carrier's business.
-  const factors = !broker && (!!carrier?.factoring || !!carrier?.factoringEmail)
+  // A brokerage bills its customer itself; the carrier's factoring company is the carrier's business. A load can be
+  // paid its own way (QuickPay, direct, COD) whatever the carrier usually does.
+  const pay = payOf(load, carrier)
+  const factors = !broker && (load.payMethod ? pay === 'factoring' : !!carrier?.factoring || !!carrier?.factoringEmail)
+  const acc = extras(load) + load.lumper
+  /** Accessorials can be billed on their own invoice (-A) right when they happen, before the load is invoiced. */
+  const [part, setPart] = useState<'all' | 'extras'>('all')
+  const canSplit = !broker && acc > 0 && !load.extrasInvoicedOn && !load.invoicedOn
   /** Which form is open: the broker's invoice email, or the packet for the carrier's factoring company. */
   const [open, setOpen] = useState<'broker' | 'factor' | null>(null)
   const [to, setTo] = useState(() => sent?.sentTo ?? state.brokerEmails?.[load.broker.trim().toLowerCase()] ?? '')
@@ -164,13 +170,13 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
   }
   const send = () => {
     if (!email(to)) return toast(`Enter the ${w.customerLower}’s billing email`)
-    void run(() => api.sendInvoice(load.id, { to: to.trim(), attach: chosen, remind, note: note.trim() || undefined }), (n) => `Invoice ${n} sent to ${to.trim()}`)
+    void run(() => api.sendInvoice(load.id, { to: to.trim(), attach: chosen, remind, note: note.trim() || undefined, part }), (n) => `Invoice ${n} sent to ${to.trim()}`)
   }
   const sendFactor = () => {
     if (!factor.trim()) return toast('Enter the factoring company’s name')
     if (!email(factorTo)) return toast('Enter the factoring company’s email for invoices')
     const cc = copyCarrier && carrier?.email && email(carrier.email) ? [carrier.email] : []
-    void run(() => api.sendFactoring!(load.id, { to: factorTo.trim(), factoring: factor.trim(), cc, attach: chosen, note: note.trim() || undefined }),
+    void run(() => api.sendFactoring!(load.id, { to: factorTo.trim(), factoring: factor.trim(), cc, attach: chosen, note: note.trim() || undefined, part }),
       (n) => `Invoice ${n} sent to ${factor.trim()}`)
   }
   const toggle = (which: 'broker' | 'factor') => {
@@ -206,6 +212,15 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
   return (
     <section>
       <h3>Invoice</h3>
+      {pay === 'cod' && !broker && <p className="iv-sent">💵 Paid COD — the driver collects {usd(codPart(load))} at delivery. No invoice to the {w.customerLower} is needed.</p>}
+      {pay !== 'cod' && codPart(load) > 0 && <p className="iv-sent">💵 The driver collects {usd(codPart(load))} COD; the invoice bills the rest: <b>{usd(billed(load))}</b>.</p>}
+      {load.extrasInvoicedOn && <p className="iv-sent">✓ Accessorials billed on their own invoice (INV-{String(load.id).padStart(5, '0')}-A) on {shortDate(load.extrasInvoicedOn)} — the main invoice bills the linehaul.</p>}
+      {canSplit && (
+        <label className="iv-remind iv-part">
+          <input type="checkbox" checked={part === 'extras'} onChange={(e) => setPart(e.target.checked ? 'extras' : 'all')} />
+          Bill only the accessorials now ({usd(acc)}: TONU, detention, winch, storage…) on a separate invoice — the linehaul goes later
+        </label>
+      )}
       {sent && (
         <p className="iv-sent">
           ✓ <b>{sent.number}</b> sent to {sent.sentTo} on {shortDate(sent.sentAt.slice(0, 10))}
@@ -219,11 +234,11 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
         </p>
       )}
       <div className="iv-actions">
-        <a className={`btn ${demo ? 'disabled' : ''}`} href={demo ? undefined : api.invoicePdfUrl(load.id, chosen)} target="_blank" rel="noopener"
+        <a className={`btn ${demo ? 'disabled' : ''}`} href={demo ? undefined : api.invoicePdfUrl(load.id, chosen, part)} target="_blank" rel="noopener"
           onClick={(e) => { if (demo) { e.preventDefault(); toast('Sign in to make invoices') } }}>Preview PDF</a>
         {factors && factorBtn}
         <button className={factors ? '' : 'primary'} onClick={() => toggle('broker')}>
-          {sent && !factors ? 'Send again' : `Email invoice to ${w.customerLower}`}
+          {part === 'extras' ? `Email accessorials invoice to ${w.customerLower}` : sent && !factors ? 'Send again' : `Email invoice to ${w.customerLower}`}
         </button>
         {!factors && factorBtn}
       </div>
@@ -243,7 +258,7 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
             <button className="ghost" onClick={() => setOpen(null)}>Cancel</button>
             <button className="primary" disabled={sending} onClick={send}>{sending ? 'Sending…' : 'Send invoice'}</button>
           </div>
-          <small className="iv-small">Sent from HaulPanel in {broker ? state.company?.name || 'your company' : carrier?.name ?? 'your company'}’s name; the {w.customerLower}’s replies go to {state.user.email}. The load is marked invoiced.</small>
+          <small className="iv-small">Sent from HaulPanel in {broker ? state.company?.name || 'your company' : carrier?.name ?? 'your company'}’s name; the {w.customerLower}’s replies go to {state.user.email}. {part === 'extras' ? 'The load stays as it is; its main invoice will bill the linehaul.' : 'The load is marked invoiced.'}</small>
         </div>
       )}
       {open === 'factor' && (

@@ -13,6 +13,7 @@ import { IntegrationsView } from '../components/crm/IntegrationsView'
 import { LoadAlertsView } from '../components/crm/LoadAlertsView'
 import { DocsDialog } from '../components/crm/DocsDialog'
 import { CustomersView } from '../components/crm/CustomersView'
+import { BrokersView } from '../components/crm/BrokersView'
 import { CompanyEdit, CompanySetup, SignIn, type InviteInfo } from '../components/crm/SignIn'
 import { Icon, type IconName } from '../components/Icon'
 import { BoardSkeleton } from '../components/Skeleton'
@@ -409,6 +410,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     ...(demo || !config?.loadAlerts ? [] : [['alerts', 'Load alerts', 'mail', 0] as NavItem]),
     ['map', 'Map', 'map', state.loads.filter((l) => l.status === 'in_transit').length],
     broker ? ['customers', 'Customers', 'users', customerCount] as NavItem : ['statements', 'Statements', 'dollar', state.carriers.filter((c) => c.fee > 0).length] as NavItem,
+    ...(broker ? [] : [['customers', 'Brokers', 'users', customerCount] as NavItem]),
     ['reports', 'Reports', 'chart', 0],
     ['carriers', 'Carriers', 'building', state.carriers.length],
     ['trucks', 'Trucks', 'truck', state.trucks.length],
@@ -423,7 +425,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       onCompany={!demo && state.me?.role !== 'dispatcher' && state.company ? () => setCompanyOpen(true) : undefined}>
       {companyOpen && state.company && (
         <CompanyEdit company={state.company} close={() => setCompanyOpen(false)}
-          saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === (c.type === 'broker' ? 'statements' : 'customers')) setTab('loads'); toast('Company saved'); void reload() }} />
+          saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === 'statements' && c.type === 'broker') setTab('loads'); toast('Company saved'); void reload() }} />
       )}
       {tool && <div className={`w-tool w-tool-${tool}`} ref={toolSlot} />}
       {!tool && tab === 'loads' && (
@@ -469,6 +471,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           demo={demo}
           tracking={demo ? undefined : crm.trackingLink}
           onAskAi={aiOn ? () => askAi('', false, openLoad.id) : undefined}
+          flags={demo ? undefined : { add: crm.addFlag, remove: crm.removeFlag }}
           saveCarrier={(c) => { optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c), `${c.name}’s fee saved`).catch(() => undefined) }}
         />
       )}
@@ -489,6 +492,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           done={(note) => { setDocsOpen(false); toast(note); void reload() }} />
       )}
       {!tool && tab === 'customers' && broker && <CustomersView state={state} openLoad={setOpenId} />}
+      {!tool && tab === 'customers' && !broker && <BrokersView state={state} openLoad={setOpenId} api={demo ? undefined : { add: crm.addFlag, remove: crm.removeFlag }} toast={toast} changed={() => void reload()} />}
       {!tool && tab === 'carriers' && (
         <CarriersView
           state={state}
@@ -496,6 +500,12 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           add={(c) => act(() => api.addCarrier(c), 'Carrier added')}
           update={(c) => optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c))}
           remove={(id) => act(() => api.removeCarrier(id))}
+          toast={toast}
+          changed={() => void reload()}
+          docs={demo ? undefined : {
+            upload: crm.uploadCarrierFile, remove: crm.removeFile, fileUrl: crm.fileUrl, packetUrl: crm.carrierPacketUrl,
+            sendPacket: (id, to, note) => crm.sendCarrierPacket(id, to, note),
+          }}
         />
       )}
       {!tool && tab === 'map' && <FleetView state={state} theme={theme} openLoad={setOpenId} lane={api.lane} trail={api.trail} refresh={() => void reload()} tracking={demo ? undefined : crm.trackingLink} toast={toast} />}

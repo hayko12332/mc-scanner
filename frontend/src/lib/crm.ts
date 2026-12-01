@@ -10,7 +10,25 @@ export interface CrmCarrier {
   factoring: string
   /** Where the factoring company takes invoice packets. */
   factoringEmail?: string
+  /** What a percent fee is taken from: the whole gross, or the linehaul rate only (no TONU, detention, winch…). */
+  feeBase?: 'gross' | 'linehaul'
+  /** YYYY-MM-DD the carrier's insurance (COI) runs out; the owner is emailed before. */
+  insuranceExpires?: string | null
 }
+export type PayMethod = '' | 'factoring' | 'quickpay' | 'direct' | 'cod'
+export const PAY_METHODS: [PayMethod, string][] = [['', 'Carrier’s usual'], ['factoring', 'Factoring'], ['quickpay', 'QuickPay'], ['direct', 'Direct (ACH / check)'], ['cod', 'COD — driver collects all']]
+export interface Charge { label: string; amount: number }
+export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean }
+export interface Auction { name: string; lot: string; gatePass: string; freeUntil: string | null }
+/** Accessorials car haulers bill most, offered as one-tap names. */
+export const CHARGE_NAMES = ['Winch', 'Storage', 'Dry run', 'Inop fee', 'Gate fee', 'Extra stop', 'Fuel surcharge']
+export type FlagKind = 'broker' | 'lane' | 'credit'
+export type FlagLevel = 'ok' | 'warn' | 'block'
+export interface Flag {
+  id: number; kind: FlagKind; level: FlagLevel; broker: string; brokerMc: string; origin: string; destination: string
+  factor: string; amount: number; note: string; by: string; at: string
+}
+export type FlagInput = Omit<Flag, 'id' | 'by' | 'at'>
 export interface Truck { id: number; carrierId: number | null; unit: string; driver: string; phone: string }
 export const STATUSES = [
   { id: 'booked', label: 'Booked' },
@@ -51,6 +69,18 @@ export interface Load {
   carrierPay?: number
   /** Brokerage boards: when the carrier was paid. */
   carrierPaidOn?: string | null
+  /** Loads hauled together on one truck run share a trip name (one trip sheet for the driver). */
+  trip?: string
+  /** How the broker pays; '' = the carrier's usual way. */
+  payMethod?: PayMethod
+  /** What the driver collects at pickup / delivery (all of it when payMethod is 'cod'). */
+  cod?: number
+  /** Named accessorials: winch, storage, dry run… (part of gross). */
+  charges?: Charge[]
+  vehicles?: Vehicle[]
+  auction?: Auction | null
+  /** When the accessorials went out on their own invoice ("-A"). */
+  extrasInvoicedOn?: string | null
 }
 export type LoadInput = Omit<Load, 'id'>
 export type CarrierInput = Omit<CrmCarrier, 'id'>
@@ -88,6 +118,8 @@ export interface CrmState {
   positions?: TruckPosition[]
   /** Vehicles from a connected ELD (Samsara / Motive). */
   eld?: EldUnit[]
+  /** Broker and lane warnings and broker credit answers, shared by the board. */
+  flags?: Flag[]
 }
 export type EldProvider = 'samsara' | 'motive'
 export interface EldHos { status: string; driveLeftMin: number | null; shiftLeftMin: number | null; cycleLeftMin: number | null; breakLeftMin: number | null }
@@ -135,10 +167,12 @@ export interface Team {
   invites: { id: number; email: string; dispatcherId: number | null; expiresAt: string }[]
 }
 export const FILE_KINDS = [['ratecon', 'Rate con'], ['bol', 'BOL'], ['pod', 'POD'], ['invoice', 'Invoice'], ['carrier_rc', 'Carrier rate con'], ['other', 'Other']] as const
-export type FileKind = (typeof FILE_KINDS)[number][0]
-export interface CrmFile { id: number; loadId: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
+/** Documents kept on a carrier: what brokers ask for to set it up. */
+export const CARRIER_FILE_KINDS = [['w9', 'W-9'], ['coi', 'Insurance (COI)'], ['authority', 'MC authority letter'], ['agreement', 'Dispatch agreement'], ['other', 'Other']] as const
+export type FileKind = (typeof FILE_KINDS)[number][0] | (typeof CARRIER_FILE_KINDS)[number][0]
+export interface CrmFile { id: number; loadId: number | null; carrierId?: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
 export interface SentInvoice { loadId: number; number: string; sentTo: string; sentAt: string; remind: boolean; reminders: number }
-export interface InvoiceSend { to: string; cc?: string[]; attach: number[]; remind: boolean; note?: string }
+export interface InvoiceSend { to: string; cc?: string[]; attach: number[]; remind: boolean; note?: string; part?: 'all' | 'extras' }
 export type CheckRole = 'broker' | 'carrier'
 /** FMCSA check of a broker or carrier: one verdict and the warning signs behind it. */
 export interface CompanyCheck {
@@ -165,10 +199,19 @@ export const LOAD_EXTRAS = {
 /** Days a broker has to pay after the invoice before the load counts as overdue. */
 export const PAY_TERMS_DAYS = 30
 
+/** Named accessorials (winch, storage…). */
+export const chargesTotal = (l: Pick<Load, 'charges'>) => (l.charges ?? []).reduce((s, c) => s + c.amount, 0)
 /** Accessorials that are revenue (lumper is a pass-through reimbursement). */
-export const extras = (l: Load) => l.detention + l.layover + l.tonu + l.other
-/** Gross of a load: the rate plus detention, layover, TONU and other charges. Lumper is not included. */
+export const extras = (l: Load) => l.detention + l.layover + l.tonu + l.other + chargesTotal(l)
+/** Gross of a load: the rate plus detention, layover, TONU, other and named charges. Lumper is not included. */
 export const gross = (l: Load) => l.rate + extras(l)
+/** What the driver collects at pickup / delivery (COD). */
+export const codPart = (l: Load) => (l.payMethod === 'cod' ? gross(l) + l.lumper : Math.min(Math.max(0, l.cod ?? 0), gross(l) + l.lumper))
+/** How the broker pays this load: its own setting, else factoring when the carrier factors, else direct. */
+export const payOf = (l: Load, c?: Pick<CrmCarrier, 'factoring'>): Exclude<PayMethod, ''> => l.payMethod || (c?.factoring ? 'factoring' : 'direct')
+export const PAY_LABEL: Record<Exclude<PayMethod, ''>, string> = { factoring: 'Factoring', quickpay: 'QuickPay', direct: 'Direct', cod: 'COD' }
+/** What's billed to the broker: everything minus what the driver collected, minus accessorials billed on their own. */
+export const billed = (l: Load) => Math.max(0, gross(l) + l.lumper - codPart(l) - (l.extrasInvoicedOn ? extras(l) + l.lumper : 0))
 /** Dollars per loaded mile, or null without miles. */
 export const rpm = (amount: number, miles: number) => (miles > 0 ? amount / miles : null)
 export const fmtRpm = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`)
@@ -202,14 +245,16 @@ export function withStatusDates(l: Load, status: LoadStatus, on = today()): Pick
   }
 }
 
-/** What a carrier owes the dispatch service for a set of loads (one week): percent of gross, or the flat weekly fee. */
-export function carrierFee(c: Pick<CrmCarrier, 'feeType' | 'fee'> | undefined, loads: Load[]): number {
+/** What a percent dispatch fee is taken from: the gross, or the linehaul rate only. */
+export const feeBaseOf = (l: Load, c?: Pick<CrmCarrier, 'feeBase'>) => (c?.feeBase === 'linehaul' ? l.rate : gross(l))
+/** What a carrier owes the dispatch service for a set of loads (one week): percent of gross (or linehaul), or the flat weekly fee. */
+export function carrierFee(c: Pick<CrmCarrier, 'feeType' | 'fee' | 'feeBase'> | undefined, loads: Load[]): number {
   if (!c || !loads.length) return 0
   if (c.feeType === 'flat') return c.fee
-  return (loads.reduce((s, l) => s + gross(l), 0) * c.fee) / 100
+  return (loads.reduce((s, l) => s + feeBaseOf(l, c), 0) * c.fee) / 100
 }
-export const feeLabel = (c: Pick<CrmCarrier, 'feeType' | 'fee'> | undefined) =>
-  !c || !c.fee ? 'No fee set' : c.feeType === 'flat' ? `${usd(c.fee)} / week` : `${c.fee}% of gross`
+export const feeLabel = (c: Pick<CrmCarrier, 'feeType' | 'fee' | 'feeBase'> | undefined) =>
+  !c || !c.fee ? 'No fee set' : c.feeType === 'flat' ? `${usd(c.fee)} / week` : `${c.fee}% of ${c.feeBase === 'linehaul' ? 'linehaul' : 'gross'}`
 export interface CrmConfig { googleClientId: string; devLogin: boolean; enabled: boolean; emailAuth?: boolean; ai?: boolean; loadAlerts?: boolean }
 /** Ask AI: the conversation as the panel shows it. */
 export type AiCard =
@@ -256,6 +301,7 @@ export interface ImportPlan {
 export interface RateConFields {
   isRateConfirmation: boolean; broker: string; brokerMc: string; brokerEmail: string; loadNumber: string; pickupDate: string; deliveryDate: string
   origin: string; destination: string; rate: number; miles: number; notes: string
+  vehicles?: Vehicle[]; auction?: Auction; cod?: number; payMethod?: PayMethod
   /** The AI's words when this isn't a readable rate con: what it is and what to add instead. */
   advice?: string
 }
@@ -408,7 +454,14 @@ export const crm = {
   fileUrl: (id: number) => `/api/crm/files/${id}`,
   setFileKind: (id: number, kind: FileKind) => call('PATCH', `/files/${id}`, { kind }),
   removeFile: (id: number) => call('DELETE', `/files/${id}`),
-  invoicePdfUrl: (loadId: number, attach: number[]) => `/api/crm/loads/${loadId}/invoice.pdf?${new URLSearchParams({ attach: attach.join(',') })}`,
+  invoicePdfUrl: (loadId: number, attach: number[], part: 'all' | 'extras' = 'all') => `/api/crm/loads/${loadId}/invoice.pdf?${new URLSearchParams({ attach: attach.join(','), ...(part === 'extras' ? { part } : {}) })}`,
+  addFlag: (f: FlagInput) => call<Flag>('POST', '/flags', f),
+  removeFlag: (id: number) => call('DELETE', `/flags/${id}`),
+  /** Uploads a carrier document (W-9, COI…); a COI's expiry date is typed or read by AI. */
+  uploadCarrierFile: (carrierId: number, file: Blob, name: string, kind: FileKind, expires = '') =>
+    sendBytes<CrmFile & { insuranceExpires: string | null }>(`/carriers/${carrierId}/files?${new URLSearchParams({ kind, name, ...(expires ? { expires } : {}) })}`, file),
+  carrierPacketUrl: (carrierId: number) => `/api/crm/carriers/${carrierId}/packet.pdf`,
+  sendCarrierPacket: (carrierId: number, to: string, note?: string) => call<{ ok: true; to: string }>('POST', `/carriers/${carrierId}/packet`, { to, note }),
   sendInvoice: (loadId: number, v: InvoiceSend) => call<{ ok: true; number: string }>('POST', `/loads/${loadId}/invoice`, v),
   inbox: () => call<InboxView>('GET', '/inbox'),
   saveInbox: (v: InboxSettings) => call<{ ok: true }>('PATCH', '/inbox/settings', v),

@@ -449,6 +449,8 @@ button.scan-go { min-width: 200px; font-size: 16px; border-radius: 14px; backgro
 button.scan-go:hover:not(:disabled) { filter: brightness(1.08); }
 button.scan-pause { border-radius: 14px; }
 .switches { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 20px; padding-top: 18px; border-top: 1px dashed var(--border); }
+.cargo-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
+.cargo-pick select { min-width: 0; max-width: 100%; }
 .switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; cursor: pointer; user-select: none; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .switch .track {
@@ -3595,3 +3597,95 @@ button.hp3-shot { margin: 0 auto; max-width: 1120px; }
 .w-review-x { padding: 2px 8px !important; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; }
 .w-review-x:hover { color: var(--text); }
 .app .w-review { padding: 9px 28px; }
+
+/* Team notes on brokers and lanes, broker credit (load panel, Brokers tab) */
+.fl { display: grid; gap: 8px; padding-bottom: 4px; }
+.fl-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); font-size: 13px; color: var(--text); font-weight: 400; }
+.fl-item b { font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.fl-item span { flex: 1 1 200px; min-width: 0; }
+.fl-item small { color: var(--muted); font-size: 11.5px; }
+.fl-item.block { background: var(--bad-soft); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
+.fl-item.block b { color: var(--bad); }
+.fl-item.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); color: var(--text); font-weight: 400; }
+.fl-item.warn b { color: var(--warn); }
+.fl-item.ok b { color: var(--ok); }
+.fl-x { margin-left: auto; border: 0 !important; background: none !important; color: var(--muted); font-size: 16px; line-height: 1; padding: 2px 6px !important; cursor: pointer; }
+.fl-x:hover { color: var(--bad); }
+.fl-credit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 12px; border-radius: 10px; border: 1px dashed var(--border); font-size: 13px; }
+.fl-credit.ok { border-style: solid; background: var(--ok-soft); }
+.fl-credit.block { border-style: solid; background: var(--bad-soft); }
+.fl-credit-act { display: inline-flex; gap: 6px; margin-left: auto; }
+.fl-credit-act input { width: 86px; }
+.fl-credit-act button, .fl-add button, .lx-chips button { padding: 5px 10px !important; font-size: 12.5px !important; border: 1px solid var(--border); border-radius: 7px !important; background: var(--surface); color: var(--text); cursor: pointer; }
+.fl-add, .lx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fl-add button { color: var(--muted); }
+.fl-form { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--detail); }
+.fl-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fl-row > input { flex: 1 1 180px; min-width: 0; }
+.fl-row.end { justify-content: flex-end; }
+
+/* Payment, named charges, cars and trip on a load */
+.lx-pay { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 10px; }
+.lx-pay .ld-hint { grid-column: 1 / -1; margin: 0; }
+.lx-charges { display: grid; gap: 6px; margin-top: 10px; }
+.lx-charge { display: grid; grid-template-columns: 1fr 140px auto; gap: 8px; align-items: center; }
+.lx-charge > input, .lx-car > input, .lx-trip .ld-input input { min-width: 0; }
+.lx-car { display: grid; grid-template-columns: 64px 1fr 1fr 1.6fr auto auto; gap: 6px; align-items: center; margin-bottom: 6px; }
+.lx-car .vin { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; letter-spacing: .02em; }
+.lx-car .vin.bad { border-color: var(--bad) !important; }
+.lx-inop-box { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.lx-inop { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--bad-soft); color: var(--bad); font-size: 11.5px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.lx-auction { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 10px; }
+.lx-auction small.bad { color: var(--bad); font-weight: 600; }
+.lx-trip { margin-top: 12px; }
+.lx-trip .ld-input select { flex: 0 0 auto; max-width: 120px; border-left: 1px solid var(--border); }
+.lx-trip-list { margin-top: 8px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; font-size: 12.5px; }
+.lx-trip-list > div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.lx-trip-list > div.me { background: var(--accent-soft); }
+.lx-trip-list > div.tot { font-weight: 600; }
+.lx-trip-list > button { margin: 8px 10px; padding: 5px 10px !important; font-size: 12.5px !important; border: 1px solid var(--border); border-radius: 7px !important; background: var(--surface); color: var(--text); }
+.iv-part { margin: 0 0 8px; }
+@media (max-width: 560px) {
+  .lx-pay, .lx-auction { grid-template-columns: 1fr; }
+  .lx-car { grid-template-columns: 56px 1fr 1fr auto; }
+  .lx-car .vin { grid-column: 1 / 4; }
+  .lx-charge { grid-template-columns: 1fr 110px auto; }
+}
+
+/* Brokers tab (dispatch boards) */
+.br-hint { font-size: 12.5px; align-self: center; }
+.br-tag { display: inline-block; margin: 0 4px 2px 0; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--detail); color: var(--muted); }
+.br-tag.block { background: var(--bad-soft); color: var(--bad); }
+.br-tag.warn { background: var(--warn-soft); color: var(--warn); }
+.br-tag.ok { background: var(--ok-soft); color: var(--ok); }
+.br-lanes { display: grid; gap: 8px; margin: 18px 0 8px; max-width: 760px; }
+.br-lanes h3 { margin: 0; font-size: 15px; }
+.br-lanes p { margin: 0; font-size: 13px; }
+.br-lanes > button { justify-self: start; }
+.cu-loads .fl-item, .cu-loads .fl-form { margin: 0 0 8px; }
+
+/* Carrier papers: W-9, COI, authority, setup packet */
+.cd-chip { padding: 3px 10px !important; font-size: 12px !important; border-radius: 999px !important; border: 1px solid var(--border); background: var(--surface); color: var(--text); white-space: nowrap; cursor: pointer; font-weight: 500; }
+.cd-chip.warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
+.cd-chip.bad { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
+.cd { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 6px 4px 10px; }
+.cd h4 { margin: 0 0 8px; font-size: 13px; }
+.cd-col { display: grid; gap: 8px; align-content: start; min-width: 0; }
+.cd-col p { margin: 0; font-size: 12.5px; }
+.cd-files { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.cd-files li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; min-width: 0; }
+.cd-files a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cd-files small { color: var(--muted); }
+.cd-up { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cd-up input { flex: 1 1 160px; min-width: 0; }
+.cd small.bad { color: var(--bad); font-weight: 600; }
+@media (max-width: 760px) { .cd { grid-template-columns: 1fr; } }
+.lb-flag.block { color: var(--bad); } .lb-flag.warn { color: var(--warn); font-weight: inherit; }
+.lx-charge > input, .lx-car > input, .fl-row > input, .fl-row > select, .fl-credit-act input, .cd-up input, .cd-up select {
+  height: 34px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 13.5px; outline: 0;
+}
+.lx-charge > input:focus, .lx-car > input:focus, .fl-row > input:focus, .fl-credit-act input:focus, .cd-up input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lx-charge .ld-input { height: 34px; }
+.br-table td.br-notes { white-space: normal; overflow: visible; line-height: 1.6; padding-top: 6px; padding-bottom: 6px; }
+.cd-chip { display: inline-flex; flex-direction: column; align-items: flex-start; line-height: 1.25; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border-radius: 8px !important; padding: 3px 9px !important; }
+.cd-chip small { font-size: 11px; color: var(--muted); font-weight: 400; }

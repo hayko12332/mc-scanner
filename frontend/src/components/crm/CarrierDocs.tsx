@@ -1,0 +1,128 @@
+import { useRef, useState } from 'react'
+import { CARRIER_FILE_KINDS, daysBetween, shortDate, today, type CrmCarrier, type CrmFile, type CrmState, type FileKind } from '../../lib/crm'
+import { prepare } from './LoadDocs'
+
+// A carrier's paperwork in one place: W-9, certificate of insurance (COI) with its expiry date, MC authority letter,
+// dispatch agreement. Brokers ask for these to set the carrier up; the "setup packet" is all of them in one PDF,
+// downloaded or emailed. The owner gets an email 30, 7 and 1 day before the COI runs out.
+
+export interface CarrierDocsApi {
+  upload: (carrierId: number, f: Blob, name: string, kind: FileKind, expires?: string) => Promise<CrmFile & { insuranceExpires: string | null }>
+  remove: (fileId: number) => Promise<unknown>
+  fileUrl: (fileId: number) => string
+  packetUrl: (carrierId: number) => string
+  sendPacket: (carrierId: number, to: string, note?: string) => Promise<unknown>
+}
+
+const kindName = (k: string) => CARRIER_FILE_KINDS.find(([id]) => id === k)?.[1] ?? 'Other'
+
+/** "COI till Mar 3", red when it runs out within a week. */
+export function coiStatus(c: CrmCarrier): { text: string; tone: '' | 'warn' | 'bad' } {
+  if (!c.insuranceExpires) return { text: 'No COI date', tone: '' }
+  const left = daysBetween(today(), c.insuranceExpires)
+  if (left < 0) return { text: `COI expired ${shortDate(c.insuranceExpires)}`, tone: 'bad' }
+  if (left <= 7) return { text: `COI ends in ${left} ${left === 1 ? 'day' : 'days'}`, tone: 'bad' }
+  if (left <= 30) return { text: `COI ends ${shortDate(c.insuranceExpires)}`, tone: 'warn' }
+  return { text: `COI till ${shortDate(c.insuranceExpires)}`, tone: '' }
+}
+
+export function CarrierDocs({ carrier, state, api, save, toast, changed, broker }: {
+  carrier: CrmCarrier; state: CrmState; api?: CarrierDocsApi; save: (patch: Partial<CrmCarrier>) => void
+  toast: (m: string) => void; changed: () => void; broker: boolean
+}) {
+  const files = (state.files ?? []).filter((f) => f.carrierId === carrier.id && f.loadId == null)
+  const [kind, setKind] = useState<FileKind>(() => (files.some((f) => f.kind === 'w9') ? 'coi' : 'w9'))
+  const [busy, setBusy] = useState('')
+  const [to, setTo] = useState('')
+  const [sendOpen, setSendOpen] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const missing = (['w9', 'coi', 'authority'] as const).filter((k) => !files.some((f) => f.kind === k))
+
+  const upload = async (f: File) => {
+    if (!api) return toast('Sign in to keep carrier documents')
+    setBusy('upload')
+    try {
+      const p = await prepare(f)
+      const r = await api.upload(carrier.id, p.blob, p.name, kind)
+      toast(kind === 'coi' ? (r.insuranceExpires ? `COI saved — insurance runs till ${shortDate(r.insuranceExpires)}; we’ll email you before it ends` : 'COI saved — enter its expiry date so we can remind you') : `${kindName(kind)} saved`)
+      changed()
+      const next = (['w9', 'coi', 'authority', 'agreement'] as FileKind[]).find((k) => k !== kind && !files.some((x) => x.kind === k))
+      if (next) setKind(next)
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+  const send = async () => {
+    if (!api) return
+    if (!/^\S+@\S+\.\S{2,}$/.test(to.trim())) return toast('Enter the broker’s email for carrier setup')
+    setBusy('send')
+    try { await api.sendPacket(carrier.id, to.trim()); toast(`Setup packet sent to ${to.trim()}`); setSendOpen(false) } catch (e) { toast((e as Error).message) } finally { setBusy('') }
+  }
+  const st = coiStatus(carrier)
+
+  return (
+    <div className="cd">
+      <div className="cd-col">
+        <h4>Documents</h4>
+        {files.length ? (
+          <ul className="cd-files">
+            {files.map((f) => (
+              <li key={f.id}>
+                <b>{kindName(f.kind)}</b>
+                <a href={api?.fileUrl(f.id)} target="_blank" rel="noopener">{f.name}</a>
+                <small>{shortDate(f.createdAt.slice(0, 10))}</small>
+                {api && <button className="fl-x" aria-label={`Delete ${f.name}`} onClick={() => confirm(`Delete ${f.name}?`) && void api.remove(f.id).then(changed)}>×</button>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="pv-muted">No documents yet.</p>}
+        {missing.length > 0 && <p className="ld-hint">Brokers ask for: {missing.map(kindName).join(', ')}.</p>}
+        <div className="cd-up">
+          <select aria-label="Document type" value={kind} onChange={(e) => setKind(e.target.value as FileKind)}>
+            {CARRIER_FILE_KINDS.map(([id, t]) => <option key={id} value={id}>{t}</option>)}
+          </select>
+          <button disabled={!!busy} onClick={() => picker.current?.click()}>{busy === 'upload' ? 'Uploading…' : '+ Add file'}</button>
+          <input ref={picker} type="file" hidden accept="application/pdf,image/*" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = '' }} />
+        </div>
+      </div>
+
+      <div className="cd-col">
+        <h4>Insurance</h4>
+        <label className="ld-field">
+          <span>COI expires on</span>
+          <div className="ld-input"><input type="date" value={carrier.insuranceExpires ?? ''} onChange={(e) => save({ insuranceExpires: e.target.value || null })} /></div>
+          <small className={st.tone}>{carrier.insuranceExpires ? `${st.text} · you get an email 30, 7 and 1 day before` : 'Add the COI (AI reads the date) or type it — we email you before it runs out'}</small>
+        </label>
+        {!broker && (
+          <label className="ld-field">
+            <span>Dispatch fee is taken from</span>
+            <div className="ld-input">
+              <select value={carrier.feeBase ?? 'gross'} onChange={(e) => save({ feeBase: e.target.value as 'gross' | 'linehaul' })}>
+                <option value="gross">Whole gross (rate + accessorials)</option>
+                <option value="linehaul">Linehaul rate only (no TONU, detention, winch, storage…)</option>
+              </select>
+            </div>
+          </label>
+        )}
+      </div>
+
+      <div className="cd-col">
+        <h4>Setup packet for brokers</h4>
+        <p className="pv-muted">{files.length ? `${files.length} ${files.length === 1 ? 'document' : 'documents'} in one PDF — W-9 first, then authority, COI, agreement.` : 'Add the W-9, COI and authority letter first.'}</p>
+        <div className="cd-up">
+          <a className={`btn ${files.length && api ? '' : 'disabled'}`} href={files.length && api ? api.packetUrl(carrier.id) : undefined} target="_blank" rel="noopener">Download PDF</a>
+          <button disabled={!files.length || !api} onClick={() => setSendOpen((x) => !x)}>Email to a broker</button>
+        </div>
+        {sendOpen && (
+          <div className="cd-up">
+            <input type="email" aria-label="Broker email" placeholder="carriers@broker.com" value={to} onChange={(e) => setTo(e.target.value)} autoFocus
+              onKeyDown={(e) => { if (e.key === 'Enter') void send() }} />
+            <button className="primary" disabled={busy === 'send'} onClick={() => void send()}>{busy === 'send' ? 'Sending…' : 'Send'}</button>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -5,6 +5,8 @@ import { askBoard, modelParams, readRateCon, setAiClient } from './ai.js';
 const fields = {
   isRateConfirmation: true, broker: 'Total Quality Logistics', brokerMc: '411443', brokerEmail: 'ap@tql.com', loadNumber: 'TQL-1',
   pickupDate: '2026-11-18', deliveryDate: '2026-11-19', origin: 'Nashville, TN', destination: 'Orlando, FL', rate: 2100, miles: 686, notes: 'PU 08:00', advice: '',
+  vehicles: [{ year: '2019', make: 'Toyota', model: 'Camry', vin: '4T1B11HK5KU000001', color: 'white', inop: true }],
+  auction: { name: 'Copart', lot: '41522871', gatePass: 'GP-77', freeUntil: '2026-11-20' }, cod: 300, payMethod: '',
 };
 
 function fake(text: string) {

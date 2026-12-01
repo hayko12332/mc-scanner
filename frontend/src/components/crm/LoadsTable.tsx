@@ -1,3 +1,4 @@
+import { flagsFor } from '../../lib/flags'
 import { Fragment, useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
 import { saveFile } from '../../lib/export'
 import {
@@ -96,6 +97,12 @@ interface Props {
  * (broker over load #, lane over miles, carrier over truck/driver, rate over RPM), status changed right in the row,
  * everything else in the load panel that opens on a click. Weekly subtotals, KPIs, bulk actions.
  */
+/** A red or amber flag before the broker when the team marked it (or the lane) "do not book" / "careful". */
+function flagMark(state: Props['state'], l: Props['state']['loads'][number]) {
+  const f = flagsFor(state.flags, l).find((x) => x.kind !== 'credit' && x.level !== 'ok')
+  return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? 'Do not book' : 'Careful'}: ${f.note}`}>⚑ </span> : null
+}
+
 export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLoads, openLoad, newLoad, goTab, addDocs }: Props) {
   const { carriers, dispatchers, trucks } = state
   const broker = isBroker(state)
@@ -403,8 +410,8 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
                     <td className="lb-check"><input type="checkbox" aria-label="Select load" checked={selected.has(l.id)} onChange={() => toggle(l.id)} /></td>
                     <td className="lb-date"><b>{shortDate(l.date)}</b><small>{weekday(l.date)}</small></td>
                     <td className="lb-load">
-                      <b title={l.broker}>{l.broker || <em>No {wd.customerLower}</em>}</b>
-                      <small>{l.pro ? `# ${l.pro}` : <em>no load #</em>}</small>
+                      <b title={l.broker}>{flagMark(state, l)}{l.broker || <em>No {wd.customerLower}</em>}</b>
+                      <small>{l.pro ? `# ${l.pro}` : <em>no load #</em>}{l.trip ? ` · ${l.trip}` : ''}{l.vehicles?.length ? ` · ${l.vehicles.length} car${l.vehicles.length > 1 ? 's' : ''}` : ''}</small>
                     </td>
                     <td className="lb-lane">
                       <div className="lb-route" title={`${place(l.origin)} → ${place(l.destination)}`}>
