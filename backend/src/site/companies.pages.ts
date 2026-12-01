@@ -23,6 +23,12 @@ function titleCaseName(s: string) {
 const lookupHref = (mc: number) => `/mc-number-lookup#/lookup?q=${mc}&type=mc`;
 /** Sign up and get the company added to the new board, where HaulPanel re-checks it every day. */
 export const watchHref = (mc: number) => `/#/crm?signup&amp;watch=${mc}`;
+/** "Is this your company?": sign up with this company's MC already filled in (brokers start in broker mode). */
+export const ownHref = (c: Pick<PublicCompany, 'mc' | 'kinds'>) => `/#/crm?signup&amp;mine=${c.mc}${isBrokerOnly(c as PublicCompany) ? '&amp;as=broker' : ''}`;
+const OWN_POINTS = {
+  carrier: ['Drop a rate con — the load fills itself', 'Invoices to brokers in one click, factoring packets ready', 'We re-check your authority and insurance every day and email you if something changes'],
+  broker: ['Customers, carriers and your margin on every load', 'Rate cons, BOLs and PODs filed by the AI assistant', 'Check any carrier’s authority and insurance before you book'],
+};
 const stateHref = (st: string) => `/carriers/${st.toLowerCase()}`;
 const cityHref = (st: string, city: string) => `/carriers/${st.toLowerCase()}/${slug(city)}`;
 
@@ -55,7 +61,7 @@ export async function companyPage(mc: number): Promise<{ status: number; html: s
 <div class="cols"><div>
 <h1>${esc(nm)}</h1>
 <p class="lead">${c.dba ? `Doing business as <b>${esc(titleCaseName(c.dba))}</b>. ` : ''}${esc(description.replace(/ Check its.*$/, ''))}</p>
-<p><span class="pill">● USDOT active</span></p>
+<p><span class="pill">● USDOT active</span> <a class="own-link" href="${ownHref(c)}" data-t="mine">Is this your company? Run it in HaulPanel free →</a></p>
 <div class="box watch">
 <b>Is ${esc(nm)} safe to ${isBrokerOnly(c) ? 'haul for' : 'book'}?</b>
 <p class="muted">Authority and insurance can be revoked or lapse any day. Check MC ${c.mc} live with FMCSA now${isBrokerOnly(c) ? '' : ', or let HaulPanel watch it and email you the day something changes'}.</p>
@@ -74,6 +80,11 @@ ${neighbors.length ? `<h2 style="margin-top:36px">Other ${isBrokerOnly(c) ? 'com
 <p style="margin-top:12px"><a href="${cityHref(c.state, c.city)}">All companies in ${esc(where)} →</a></p>` : ''}
 </div>
 <aside>
+<div class="box own"><h3>Is this your company?</h3>
+<p class="muted">Run ${esc(nm)} in HaulPanel — a free TMS with an AI assistant.</p>
+<ul class="ticks">${OWN_POINTS[isBrokerOnly(c) ? 'broker' : 'carrier'].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+<a class="btn primary" style="width:100%" href="${ownHref(c)}" data-t="mine">Set up my company — free</a>
+<p class="note">MC ${c.mc} fills in from FMCSA · no credit card</p></div>
 <div class="box"><h3>Dispatch or broker loads with ${esc(isBrokerOnly(c) ? 'brokers like this one' : 'carriers like this one')}?</h3>
 <p class="muted">HaulPanel is a free TMS with an AI assistant: rate cons become loads, BOLs and PODs file themselves, invoices are one click.</p>
 ${isBrokerOnly(c)

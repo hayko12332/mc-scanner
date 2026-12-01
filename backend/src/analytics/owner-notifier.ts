@@ -25,6 +25,7 @@ const SITE_CTA: Record<string, string> = {
   check: 'Проверяет компанию вживую',
   signup: 'Нажал Start free',
   leads: 'Пошёл в New MC leads',
+  mine: 'Владелец? Нажал «Это моя компания» (регистрация)',
 };
 const FIRST_ACTIONS = new Set(['leads_start', 'scan_start', 'lookup', 'csv_export', 'crm_signup', 'crm_google_signup', 'crm_verified', 'crm_demo', 'demo_video']);
 const MAX_REMEMBERED = 5000;
@@ -100,7 +101,7 @@ export class OwnerNotifier {
       if (e.event === 'lookup') texts.push(`🔎 Ищет компанию ${searchedBy(p)}: ${p.q} (найдено: ${p.results})\n${who(e)}`);
       if (e.event === 'leads_start') texts.push(`⚡ Загружает New MC leads за ${p.days} дн.\n${who(e)}`);
       if (e.event === 'csv_export') texts.push(`⬇️ Экспорт ${String(p.format ?? 'csv').toUpperCase()}: ${p.rows} перевозчиков\n${who(e)}`);
-      if (e.event === 'crm_signup') texts.push(`🆕 Регистрация в Dispatch: ${p.company || 'без названия'}${p.mc ? ` (MC ${p.mc})` : ''} — ждёт код из письма\n${who(e)}`);
+      if (e.event === 'crm_signup') texts.push(`🆕 Регистрация в Dispatch: ${p.company || 'без названия'}${p.mc ? ` (MC ${p.mc})` : ''}${p.own ? ' — со страницы своей компании' : ''} — ждёт код из письма\n${who(e)}`);
       if (e.event === 'crm_google_signup') texts.push(`🆕 Регистрация в Dispatch через Google${p.email_domain ? ` (@${p.email_domain})` : ''} — сразу вошёл\n${who(e)}`);
       if (e.event === 'crm_verified') texts.push(`✅ Подтвердил почту и вошёл в Dispatch\n${who(e)}`);
       if (e.event === 'crm_demo') texts.push(`🧪 Открыл демо Dispatch\n${who(e)}`);

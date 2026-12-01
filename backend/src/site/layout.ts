@@ -80,6 +80,7 @@ summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0;color:var(--mut
 .foot .cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:24px}.foot b{color:var(--text);display:block;margin-bottom:8px}
 .foot a{display:block;color:var(--muted);padding:2px 0}
 @media (max-width:900px){.hero,.cols{grid-template-columns:1fr}.grid3,.steps{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.nav{display:none}h1{font-size:32px}.cityl{columns:2}.foot .cols4{grid-template-columns:1fr 1fr}.facts{grid-template-columns:1fr}.facts div:nth-child(odd){border-right:0}}
+.own-link{font-size:14.5px;font-weight:600;margin-left:8px;white-space:nowrap}.own{border-color:#c7d7fe}.ticks{margin:10px 0 16px;padding-left:18px;color:var(--muted);font-size:14.5px}.ticks li{margin:5px 0}
 .watch{margin:18px 0 8px;background:var(--accent-soft);border-color:#c7d7fe}.watch>b{font-size:17px}.watch p{margin:6px 0 0}.watch .actions{margin-top:14px}
 @media (max-width:480px){.cta .btn:not(.primary){display:none}.cityl{columns:1}.watch .btn{width:100%;justify-content:center}}
 `;

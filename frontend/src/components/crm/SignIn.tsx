@@ -73,6 +73,20 @@ function useFmcsaFill(set: (patch: { company: string; dot: string; mc: string; p
   return { note, fill }
 }
 
+/** "Is this your company?" on a public company page links to #/crm?signup&mine=<MC>[&as=broker]; kept until the company is set up. */
+const OWN_KEY = 'haulpanel.ownCompany'
+type OwnCompany = { mc: string; broker: boolean }
+function ownCompany(): OwnCompany | null {
+  try {
+    const p = new URLSearchParams(location.hash.split('?')[1] ?? '')
+    const mc = (p.get('mine') ?? '').replace(/\D/g, '').slice(0, 10)
+    if (mc) sessionStorage.setItem(OWN_KEY, JSON.stringify({ mc, broker: p.get('as') === 'broker' }))
+    const v = JSON.parse(sessionStorage.getItem(OWN_KEY) ?? 'null') as OwnCompany | null
+    return v && /^\d+$/.test(v.mc) ? v : null
+  } catch { return null }
+}
+const forgetOwnCompany = () => { try { sessionStorage.removeItem(OWN_KEY) } catch { /* gone with the tab */ } }
+
 const SIDE_POINTS: [IconName, string, string][] = [
   ['spark', 'An AI assistant that does the work', 'Rate cons become loads, BOLs and PODs find their loads, invoices are ready to send.'],
   ['users', 'For dispatchers and freight brokers', 'Dispatch fees and statements, or customers, carrier pay and margin.'],
@@ -161,8 +175,9 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   const [email, setEmail] = useState(invite?.email ?? '')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  const [v, setV] = useState<SignUpInput>({ name: '', email: invite?.email ?? '', password: '', company: '', companyType: 'dispatch', mc: '', dot: '', phone: '', fleetSize: '' })
-  const [mcDot, setMcDot] = useState('')
+  const [own] = useState(() => (invite ? null : ownCompany()))
+  const [v, setV] = useState<SignUpInput>({ name: '', email: invite?.email ?? '', password: '', company: '', companyType: own?.broker ? 'broker' : 'dispatch', mc: '', dot: '', phone: '', fleetSize: '' })
+  const [mcDot, setMcDot] = useState(own?.mc ?? '')
   /** Sign-up in two short steps: you, then your company. */
   const [step, setStep] = useState<1 | 2>(1)
   const { note, fill } = useFmcsaFill((p) => setV((x) => ({ ...x, ...p, phone: x.phone || p.phone })))
@@ -170,6 +185,8 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   const inTelegram = document.documentElement.classList.contains('in-telegram')
   const emailAuth = config.emailAuth !== false
 
+  // Their own company from its public page: fill it in from FMCSA when the company step opens.
+  useEffect(() => { if (step === 2 && own && !v.company) void fill(own.mc) }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
   const go = (s: Screen) => { setScreen(s); setError(''); setInfo(''); setCode(''); setStep(1) }
   // Funnel: which account screen people reach (sign-up, log-in, code, reset).
   /** Came from "Watch this carrier" on a public company page (#/crm?signup&watch=<MC>). */
@@ -206,7 +223,7 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   }
   const after = (r: AuthResult) => {
     if (r.user) return onSignedIn(r.user)
-    if (screen === 'signup') track('crm_signup', { company: v.company.slice(0, 60), mc: (v.mc || mcDot).replace(/\D/g, '').slice(0, 10) })
+    if (screen === 'signup') { track('crm_signup', { company: v.company.slice(0, 60), mc: (v.mc || mcDot).replace(/\D/g, '').slice(0, 10), ...(own ? { own: true } : {}) }); forgetOwnCompany() }
     setEmail(r.email)
     go('verify')
     setInfo(`We sent a 6-digit code to ${r.email}`)
@@ -252,7 +269,8 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
         </div>}
         <h2>{invite ? `Join ${invite.company || 'your team'}` : step === 1 ? 'Create your free account' : 'Tell us about your company'}</h2>
         <p className="au-sub">{invite ? `You were invited to ${invite.company ? `${invite.company}’s` : 'a'} dispatch board${invite.dispatcher ? ` as ${invite.dispatcher}` : ''}. Create your account with ${invite.email} to start — you’ll see your own loads, documents and pay.` : step === 1
-          ? (watchMc ? `Sign up and MC ${watchMc} goes on your board: HaulPanel re-checks its authority and insurance every day and emails you if anything changes. Free, no credit card.` : 'Set up your board in a few minutes. Free during beta, no credit card.')
+          ? (own ? `Set up HaulPanel for MC ${own.mc}: ${own.broker ? 'your customers, carriers, rate cons and margin in one place' : 'your loads, rate cons and invoices to brokers in one place, and we watch your authority and insurance'}. Free, no credit card.`
+            : watchMc ? `Sign up and MC ${watchMc} goes on your board: HaulPanel re-checks its authority and insurance every day and emails you if anything changes. Free, no credit card.` : 'Set up your board in a few minutes. Free during beta, no credit card.')
           : 'What your business does, then your MC number — we fill in the rest from FMCSA.'}</p>
         {step === 1 && googleBlock}
         {emailAuth ? (
@@ -375,16 +393,18 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
 
 /** After a Google sign-up, the company step other TMSs ask for: the dispatch company's name, MC and phone. */
 export function CompanySetup({ user, onDone }: { user: CrmUser; onDone: (c: Company) => void }) {
-  const [c, setC] = useState<Company>({ name: '', type: 'dispatch', mc: '', dot: '', phone: '', fleetSize: '' })
-  const [mcDot, setMcDot] = useState('')
+  const [own] = useState(ownCompany)
+  const [c, setC] = useState<Company>({ name: '', type: own?.broker ? 'broker' : 'dispatch', mc: '', dot: '', phone: '', fleetSize: '' })
+  const [mcDot, setMcDot] = useState(own?.mc ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { note, fill } = useFmcsaFill((p) => setC((x) => ({ ...x, name: p.company, dot: p.dot, mc: p.mc, phone: x.phone || p.phone })))
+  useEffect(() => { if (own) void fill(own.mc) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const save = (e: FormEvent) => {
     e.preventDefault()
     const typed = mcDot.replace(/\D/g, '')
     setBusy(true)
-    crm.setCompany({ ...c, type: c.type || 'dispatch', mc: c.mc || (c.dot === typed ? '' : typed) }).then(onDone, (er: Error) => { setError(er.message); setBusy(false) })
+    crm.setCompany({ ...c, type: c.type || 'dispatch', mc: c.mc || (c.dot === typed ? '' : typed) }).then((x) => { forgetOwnCompany(); onDone(x) }, (er: Error) => { setError(er.message); setBusy(false) })
   }
   return (
     <AuthLayout>

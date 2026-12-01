@@ -231,12 +231,15 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
 
   // From a public company page: remember the MC (it survives the sign-up and email code), add it once signed in.
   useEffect(() => {
-    const mc = (hashParams().get('watch') ?? '').replace(/\D/g, '').slice(0, 10)
+    // A carrier that signed up from its own page ("Is this your company?") goes on its board too: its own loads, its own checks.
+    const p = hashParams()
+    const mc = (p.get('watch') ?? (p.get('as') === 'broker' ? '' : p.get('mine')) ?? '').replace(/\D/g, '').slice(0, 10)
     if (mc) try { sessionStorage.setItem(WATCH_KEY, mc) } catch { /* the carrier is just not added */ }
   }, [])
   const watched = useRef(false)
   useEffect(() => {
-    if (!state || demo || watched.current) return
+    // Wait until a Google sign-up has named its company (the company step comes first).
+    if (!state || demo || watched.current || (state.company && !state.company.name)) return
     let mc = ''
     try { mc = sessionStorage.getItem(WATCH_KEY) ?? ''; sessionStorage.removeItem(WATCH_KEY) } catch { /* nothing to add */ }
     if (!mc) return
