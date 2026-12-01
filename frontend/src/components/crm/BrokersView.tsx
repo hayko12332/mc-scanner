@@ -3,7 +3,7 @@ import { daysBetween, gross, overdueDays, shortDate, usd, type CrmState, type Fl
 import { brokerKey, sameBroker } from '../../lib/flags'
 import { Icon } from '../Icon'
 import { place } from './LoadsTable'
-import type { FlagsApi } from './LoadExtras'
+import { HelpLink, type FlagsApi } from './LoadExtras'
 
 // Dispatch boards: the brokers the loads come from (built from the loads), how much each one pays and how fast, and
 // the team's own notes — "do not book", "careful", what each factoring company said about its credit — plus notes on
@@ -56,7 +56,8 @@ export function BrokersView({ state, openLoad, api, toast, changed }: {
     <div className="lt">
       <div className="lt-filters">
         <label className="lt-search"><Icon name="search" size={14} /><input placeholder="Search brokers or MC…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <span className="pv-muted br-hint">Notes here show on every load with that broker — for all your dispatchers.</span>
+        <span className="pv-muted br-hint">Notes show on every load with that broker, for all your dispatchers.</span>
+        <HelpLink topic="broker-and-lane-notes" />
       </div>
       <div className="lt-scroll">
         <table className="lt-table pv-table br-table">
@@ -73,23 +74,26 @@ export function BrokersView({ state, openLoad, api, toast, changed }: {
               <Fragment key={r.key}>
                 <tr className="lt-row cu-row" onClick={() => setShown((x) => (x === r.key ? null : r.key))}>
                   <td className="pv-name"><b>{r.name}</b>{r.mc && <small className="pv-muted"> · MC {r.mc}</small>}</td>
-                  <td className="br-notes">{r.flags.length ? r.flags.map((f) => <span key={f.id} className={`br-tag ${f.level}`} title={f.note}>{f.kind === 'credit' ? `${f.factor}: ${f.level === 'ok' ? 'approved' : 'declined'}` : LEVEL[f.level]}</span>) : <span className="pv-muted">—</span>}</td>
+                  <td className="br-notes">{r.flags.length ? r.flags.map((f) => <span key={f.id} className={`br-tag ${f.level}`} title={f.note}>{f.kind === 'credit' ? `${f.factor}: ${f.level === 'ok' ? 'approved' : f.level === 'block' ? 'declined' : 'call office'}` : LEVEL[f.level]}</span>) : <span className="pv-muted">—</span>}</td>
                   <td className="num">{r.loads.length}</td>
                   <td className="num strong">{usd(Math.round(r.gross))}</td>
                   <td className={`num ${r.overdue ? 'bad' : ''}`} title={r.overdue ? `${usd(Math.round(r.overdue))} overdue` : undefined}>{r.open ? usd(Math.round(r.open)) : '—'}</td>
                   <td className="num">{r.payDays != null ? `${r.payDays} days` : '—'}</td>
                   <td className="num">{r.last ? shortDate(r.last) : '—'}</td>
-                  <td className="st-act"><button className="ghost" onClick={(e) => { e.stopPropagation(); setAdding({ broker: r.name, brokerMc: r.mc }); setShown(r.key) }}>⚑ Note</button></td>
+                  <td className="st-act"><button className="btn-sm ghost" onClick={(e) => { e.stopPropagation(); setAdding({ broker: r.name, brokerMc: r.mc }); setShown(r.key) }}><Icon name="flag" size={13} />Note</button></td>
                 </tr>
                 {shown === r.key && (
                   <tr className="cu-loads">
                     <td colSpan={8}>
                       {r.flags.map((f) => (
-                        <div key={f.id} className={`fl-item ${f.level}`}>
-                          <b>{f.kind === 'credit' ? `${f.factor} credit` : LEVEL[f.level]}</b>
-                          <span>{f.kind === 'credit' ? `${f.level === 'ok' ? 'Approved' : 'Declined'}${f.amount ? ` up to ${usd(f.amount)}` : ''}` : f.note}</span>
-                          <small>{f.by} · {shortDate(f.at.slice(0, 10))}</small>
-                          {api && <button className="fl-x" aria-label="Remove note" onClick={() => void remove(f)}>×</button>}
+                        <div key={f.id} className={`fl-item ${f.kind === 'credit' ? '' : f.level}`}>
+                          <Icon name={f.kind === 'credit' ? 'shield' : f.level === 'block' ? 'alert' : 'flag'} size={16} />
+                          <div className="flx-body">
+                            <b>{f.kind === 'credit' ? `Credit with ${f.factor}` : LEVEL[f.level]}</b>
+                            <span>{f.kind === 'credit' ? `${f.level === 'ok' ? 'Approved' : f.level === 'block' ? 'Declined' : 'Call the office'}${f.amount ? ` · limit ${usd(f.amount)}` : ''}` : f.note}</span>
+                            <small>{f.by} · {shortDate(f.at.slice(0, 10))}</small>
+                          </div>
+                          {api && <button className="x-btn" aria-label="Remove note" onClick={() => void remove(f)}><Icon name="x" size={14} /></button>}
                         </div>
                       ))}
                       {adding && brokerKey(adding.broker) === r.key && <NoteForm api={api} toast={toast} changed={changed} close={() => setAdding(null)}
@@ -116,15 +120,19 @@ export function BrokersView({ state, openLoad, api, toast, changed }: {
         <p className="pv-muted">Hard lanes the team should know about — e.g. “NYC deliveries: tolls, no truck parking”. A state (TX) or a city (Dallas, TX) on either end.</p>
         {lanes.map((f) => (
           <div key={f.id} className={`fl-item ${f.level}`}>
-            <b>{f.origin || 'Anywhere'} → {f.destination || 'anywhere'}</b>
-            <span>{LEVEL[f.level]}: {f.note}</span>
-            <small>{f.by} · {shortDate(f.at.slice(0, 10))}</small>
-            {api && <button className="fl-x" aria-label="Remove note" onClick={() => void remove(f)}>×</button>}
+            <Icon name="route" size={16} />
+            <div className="flx-body">
+              <b>{LEVEL[f.level]} · {f.origin || 'anywhere'} → {f.destination || 'anywhere'}</b>
+              <span>{f.note}</span>
+              <small>{f.by} · {shortDate(f.at.slice(0, 10))}</small>
+            </div>
+            {api && <button className="x-btn" aria-label="Remove note" onClick={() => void remove(f)}><Icon name="x" size={14} /></button>}
           </div>
         ))}
+        {!lanes.length && !laneForm && <p className="pv-muted">No lane notes yet.</p>}
         {laneForm
           ? <NoteForm lane api={api} toast={toast} changed={changed} close={() => setLaneForm(false)} base={{ kind: 'lane', broker: '', brokerMc: '', origin: '', destination: '', factor: '', amount: 0 }} />
-          : <button className="ghost" onClick={() => setLaneForm(true)}>⚑ Add a lane note</button>}
+          : <button className="link-btn" onClick={() => setLaneForm(true)}><Icon name="plus" size={13} />Add a lane note</button>}
       </div>
     </div>
   )
@@ -151,19 +159,21 @@ function NoteForm({ base, lane, api, toast, changed, close }: {
     } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <div className="fl-form">
+    <div className="fl-form br-form">
       {lane && (
-        <div className="fl-row">
-          <input aria-label="From" placeholder="From: NJ or Newark, NJ" value={from} onChange={(e) => setFrom(e.target.value)} autoFocus />
-          <input aria-label="To" placeholder="To: NY or Brooklyn, NY" value={to} onChange={(e) => setTo(e.target.value)} />
+        <div className="ld-grid">
+          <label className="ld-field"><span>From</span><div className="ld-input"><input aria-label="From" placeholder="NJ or Newark, NJ" value={from} onChange={(e) => setFrom(e.target.value)} autoFocus /></div></label>
+          <label className="ld-field"><span>To</span><div className="ld-input"><input aria-label="To" placeholder="NY or Brooklyn, NY" value={to} onChange={(e) => setTo(e.target.value)} /></div></label>
         </div>
       )}
-      <div className="fl-row">
-        <select aria-label="How serious" value={level} onChange={(e) => setLevel(e.target.value as FlagLevel)}><option value="warn">Careful</option><option value="block">Do not book</option></select>
-        <input aria-label="Note" autoFocus={!lane} placeholder={lane ? 'Tolls, no truck parking, appointment only…' : 'Pays 60+ days late, double-brokers, cancels last minute…'}
-          value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} />
+      <div className="fl-level" role="radiogroup" aria-label="How serious">
+        {(['warn', 'block'] as const).map((lv) => <button key={lv} role="radio" aria-checked={level === lv} className={`seg ${level === lv ? 'on' : ''} ${lv}`} onClick={() => setLevel(lv)}>{LEVEL[lv]}</button>)}
       </div>
-      <div className="fl-row end">
+      <label className="ld-field"><span>Why</span>
+        <div className="ld-input"><input aria-label="Note" autoFocus={!lane} placeholder={lane ? 'Tolls, no truck parking, appointment only…' : 'Pays 60+ days late, double-brokers, cancels last minute…'}
+          value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save() }} /></div>
+      </label>
+      <div className="fl-form-foot">
         <button className="ghost" onClick={close}>Cancel</button>
         <button className="primary" disabled={busy} onClick={() => void save()}>Save for the team</button>
       </div>

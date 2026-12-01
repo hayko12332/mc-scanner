@@ -439,7 +439,7 @@ export function TrucksView({ state, add, update, remove, drivers }: {
           {rows.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={5}>{rows.length} {rows.length === 1 ? 'truck' : 'trucks'} · driver pay: type “25%”, “$0.65/mi”, “$0.55/mi all” or “$300/load”</td>
+                <td colSpan={5}>{rows.length} {rows.length === 1 ? 'truck' : 'trucks'} · driver pay: type “25%”, “$0.65/mi”, “$0.55/mi all” or “$300/load” · <a className="help-link" href="/help/driver-pay-and-trips" target="_blank" rel="noopener">How it works</a></td>
                 <td className="num">{sum('weekLoads')}</td>
                 <td className="num">{fmtMiles(sum('weekMiles'))}</td>
                 <td className="num wk-gross">{usd(sum('week'))}</td>

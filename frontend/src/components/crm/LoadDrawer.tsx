@@ -4,6 +4,7 @@ import {
   withStatusDates, type CrmCarrier, type CrmState, type LaneResult, type Load, type LoadInput, type LoadStatus, type MilesResult,
 } from '../../lib/crm'
 import { RouteMap } from './MapView'
+import { Icon } from '../Icon'
 import { LoadDocs, prepare, type DocsApi } from './LoadDocs'
 import type { RateConFields } from '../../lib/crm'
 import { CheckBadge, companyName, savedCheck, useCheck } from './CheckBadge'
@@ -644,7 +645,7 @@ export function NewLoadDrawer({ state, defaults, add, close, miles, check, ai }:
             </div>
           </section>
           {!broker && flagsFor(state.flags, { broker: v.broker, brokerMc: v.brokerMc.replace(/\D/g, ''), origin: v.origin, destination: v.destination }).filter((f) => f.kind !== 'credit').map((f) => (
-            <p key={f.id} className={`ld-note ${f.level === 'block' ? 'bad' : 'warn'}`}>⚑ {f.level === 'block' ? 'Do not book' : 'Careful'}: {f.note} <small>— {f.by}</small></p>
+            <div key={f.id} className={`fl-item ${f.level}`}><Icon name={f.level === 'block' ? 'alert' : 'flag'} size={16} /><div className="flx-body"><b>{f.level === 'block' ? 'Do not book' : 'Careful'}</b><span>{f.note}</span><small>{f.by}</small></div></div>
           ))}
           {err && <p className="ld-note bad">{err}</p>}
         </div>

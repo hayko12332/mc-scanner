@@ -112,6 +112,7 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
 
         </nav>
         <div className="w-side-foot">
+          <a className="w-nav-btn" href="/help" target="_blank" rel="noopener"><Icon name="help" size={16} /><span>Help &amp; guides</span></a>
           <button className="w-nav-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
             <Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} /><span>{theme === 'light' ? 'Dark theme' : 'Light theme'}</span>
           </button>

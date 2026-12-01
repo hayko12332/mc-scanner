@@ -100,7 +100,7 @@ interface Props {
 /** A red or amber flag before the broker when the team marked it (or the lane) "do not book" / "careful". */
 function flagMark(state: Props['state'], l: Props['state']['loads'][number]) {
   const f = flagsFor(state.flags, l).find((x) => x.kind !== 'credit' && x.level !== 'ok')
-  return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? 'Do not book' : 'Careful'}: ${f.note}`}>⚑ </span> : null
+  return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? 'Do not book' : 'Careful'}: ${f.note}`}><Icon name="flag" size={13} /></span> : null
 }
 
 export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLoads, openLoad, newLoad, goTab, addDocs }: Props) {

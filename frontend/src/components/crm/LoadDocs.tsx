@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { Icon } from '../Icon'
 import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, words, type CrmCarrier, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
 
 export interface DocsApi {
@@ -214,10 +215,10 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
   return (
     <section>
       <h3>Invoice</h3>
-      {pay === 'cod' && !broker && <p className="iv-sent">💵 Paid COD — the driver collects {usd(codPart(load))} at delivery. No invoice to the {w.customerLower} is needed.</p>}
-      {pay !== 'cod' && codPart(load) > 0 && <p className="iv-sent">💵 The driver collects {usd(codPart(load))} COD; the invoice bills the rest: <b>{usd(billed(load))}</b>.</p>}
-      {factors && carrier?.factoringAuto && !sent && <p className="iv-sent">⚡ Goes to {carrier.factoring} by itself as soon as the signed POD is added.</p>}
-      {load.extrasInvoicedOn && <p className="iv-sent">✓ Accessorials billed on their own invoice (INV-{String(load.id).padStart(5, '0')}-A) on {shortDate(load.extrasInvoicedOn)} — the main invoice bills the linehaul.</p>}
+      {pay === 'cod' && !broker && <p className="iv-note"><Icon name="cash" size={15} /><span>Paid COD — the driver collects <b>{usd(codPart(load))}</b> at delivery. No invoice to the {w.customerLower} is needed.</span></p>}
+      {pay !== 'cod' && codPart(load) > 0 && <p className="iv-note"><Icon name="cash" size={15} /><span>The driver collects <b>{usd(codPart(load))}</b> COD; the invoice bills the rest: <b>{usd(billed(load))}</b>.</span></p>}
+      {factors && carrier?.factoringAuto && !sent && <p className="iv-note"><Icon name="zap" size={15} /><span>Goes to {carrier.factoring} by itself as soon as the signed POD is added. <a className="help-link" href="/help/factoring" target="_blank" rel="noopener">How it works</a></span></p>}
+      {load.extrasInvoicedOn && <p className="iv-note ok"><Icon name="check" size={15} /><span>Accessorials billed on their own invoice (INV-{String(load.id).padStart(5, '0')}-A) on {shortDate(load.extrasInvoicedOn)}. The main invoice bills the linehaul.</span></p>}
       {canSplit && (
         <label className="iv-remind iv-part">
           <input type="checkbox" checked={part === 'extras'} onChange={(e) => setPart(e.target.checked ? 'extras' : 'all')} />

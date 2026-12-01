@@ -5,6 +5,7 @@ import { FREE, freePage } from './free.js';
 import { PARTNER_PAGE_PATHS, partnerSubPage } from './partner-pages.js';
 import { COVER, pricingLive, SITE } from './layout.js';
 import { pricingPage } from './pricing.js';
+import { HELP_PATHS, helpPage } from './help.js';
 
 // Which server-rendered public page answers a path: feature pages, the company directory and company pages,
 // and the sitemaps. Anything else falls through to the app.
@@ -18,10 +19,11 @@ const STATIC_PAGES: [string, string, number][] = [
   ...Object.keys(FEATURES).map((p): [string, string, number] => [p, 'monthly', 0.8]),
   ['/free-trucking-tools', 'monthly', 0.8], ['/trucking-services', 'monthly', 0.6], ...PARTNER_PAGE_PATHS.map((p): [string, string, number] => [p, 'monthly', 0.6]), ...Object.keys(FREE).map((p): [string, string, number] => [p, 'monthly', 0.8]),
   ...(pricingLive() ? [['/pricing', 'monthly', 0.8] as [string, string, number]] : []),
+  ...HELP_PATHS.map((p): [string, string, number] => [p, 'monthly', 0.5]),
   ['/carriers', 'weekly', 0.7], ['/privacy.html', 'yearly', 0.2], ['/terms.html', 'yearly', 0.2],
 ];
 /** Single pages the server renders itself (feature pages, free tools and guides). */
-export const SITE_PATHS = new Set([...PARTNER_PAGE_PATHS, '/free-trucking-tools', '/trucking-services', '/pricing', ...Object.keys(FEATURES), ...Object.keys(FREE)]);
+export const SITE_PATHS = new Set([...PARTNER_PAGE_PATHS, '/free-trucking-tools', '/trucking-services', '/pricing', ...Object.keys(FEATURES), ...Object.keys(FREE), ...HELP_PATHS]);
 const xml = (body: string, maxAge = 3600): SiteResponse => ({ status: 200, type: 'xml', body: `<?xml version="1.0" encoding="UTF-8"?>\n${body}`, maxAge });
 const today = () => new Date().toISOString().slice(0, 10);
 const cache = new Map<string, { at: number; value: SiteResponse }>();
@@ -36,7 +38,7 @@ async function cached(key: string, ms: number, make: () => Promise<SiteResponse>
 const pageNo = (q: Record<string, unknown>) => { const n = parseInt(String(q.page ?? '1'), 10); return Number.isFinite(n) && n >= 1 && n <= 10_000 ? n : 1; };
 
 export async function sitePage(path: string, query: Record<string, unknown>): Promise<SiteResponse | null> {
-  const f = featurePage(path) ?? freePage(path) ?? partnerSubPage(path);
+  const f = featurePage(path) ?? freePage(path) ?? partnerSubPage(path) ?? helpPage(path);
   if (f) return { status: 200, type: 'html', body: f, maxAge: 3600 };
   if (path === '/pricing') { const p = pricingPage(query); return p === null ? null : { status: 200, type: 'html', body: p, maxAge: pricingLive() ? 3600 : 0 }; }
 

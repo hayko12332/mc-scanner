@@ -137,6 +137,7 @@ export function CargoSelect({ filters, onFilters }: { filters: Filters; onFilter
           <option value="unknown">Not known yet</option>
         </select>
       )}
+      {filters.cargo === CAR_HAULERS && <a className="help-link" href="/help/car-hauler-leads" target="_blank" rel="noopener">How we know</a>}
     </label>
   )
 }
