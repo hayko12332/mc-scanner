@@ -8,6 +8,7 @@ export interface AnalyticsStore {
   insert(events: StoredEvent[]): Promise<void>;
   insertFeedback(feedback: StoredFeedback): Promise<void>;
   /** Whether any event from this visitor is already stored. */
+  /** Whether this visitor has been in the app before (visits to the public site pages, `site_*` events, do not count). */
   hasVisitor(visitorId: string): Promise<boolean>;
   close(): Promise<void>;
 }
@@ -89,7 +90,7 @@ export class PostgresStore implements AnalyticsStore {
 
   async hasVisitor(visitorId: string): Promise<boolean> {
     await this.ready;
-    const r = await this.pool.query('SELECT 1 FROM analytics_events WHERE visitor_id = $1 LIMIT 1', [visitorId]);
+    const r = await this.pool.query("SELECT 1 FROM analytics_events WHERE visitor_id = $1 AND event NOT LIKE 'site\\_%' LIMIT 1", [visitorId]);
     return r.rowCount! > 0;
   }
 
@@ -107,7 +108,7 @@ export class FileStore implements AnalyticsStore {
 
   async insert(events: StoredEvent[]): Promise<void> {
     if (!events.length) return;
-    for (const e of events) this.seen.add(e.visitorId);
+    for (const e of events) if (!e.event.startsWith('site_')) this.seen.add(e.visitorId);
     await this.append(this.file, events.map((e) => JSON.stringify(e) + '\n').join(''));
   }
 

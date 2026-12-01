@@ -80,7 +80,8 @@ summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0;color:var(--mut
 .foot .cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:24px}.foot b{color:var(--text);display:block;margin-bottom:8px}
 .foot a{display:block;color:var(--muted);padding:2px 0}
 @media (max-width:900px){.hero,.cols{grid-template-columns:1fr}.grid3,.steps{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.nav{display:none}h1{font-size:32px}.cityl{columns:2}.foot .cols4{grid-template-columns:1fr 1fr}.facts{grid-template-columns:1fr}.facts div:nth-child(odd){border-right:0}}
-@media (max-width:480px){.cta .btn:not(.primary){display:none}.cityl{columns:1}}
+.watch{margin:18px 0 8px;background:var(--accent-soft);border-color:#c7d7fe}.watch>b{font-size:17px}.watch p{margin:6px 0 0}.watch .actions{margin-top:14px}
+@media (max-width:480px){.cta .btn:not(.primary){display:none}.cityl{columns:1}.watch .btn{width:100%;justify-content:center}}
 `;
 
 export interface PageOpts {
@@ -97,6 +98,28 @@ export interface PageOpts {
 }
 
 export const COVER = { url: `${SITE}/haulpanel-cover.jpg`, size: [1600, 900] as [number, number] };
+
+/**
+ * Usage analytics for the public pages, sent to the same endpoint and with the same visitor id as the app
+ * (localStorage `mcScanner.visitor`), so a visit can be followed from a Google result into the app.
+ * Records the view, link clicks (links marked data-t are the buttons into the app), and on leaving the time
+ * spent and how far down the page the visitor scrolled. Failures are ignored.
+ */
+export const TRACKER = `<script>(function(){try{
+var E='/api/analytics/events',P=location.pathname+location.search,t0=Date.now(),deep=0,left=0;
+function id(s,k){try{var v=s.getItem(k);if(!v){v=crypto.randomUUID?crypto.randomUUID():Math.random().toString(36).slice(2)+Date.now().toString(36);s.setItem(k,v)}return v}catch(e){return 'x'+Math.random().toString(36).slice(2,14)}}
+var V=id(localStorage,'mcScanner.visitor'),S=id(sessionStorage,'mcScanner.session');
+function send(ev,pr,beacon){var b=JSON.stringify({visitorId:V,sessionId:S,referrer:document.referrer,events:[{event:ev,props:pr,path:P,at:new Date().toISOString()}]});
+if(beacon&&navigator.sendBeacon&&navigator.sendBeacon(E,new Blob([b],{type:'application/json'})))return;
+fetch(E,{method:'POST',headers:{'Content-Type':'application/json'},body:b,keepalive:true}).catch(function(){})}
+function depth(){var h=document.documentElement.scrollHeight||1,d=Math.min(100,Math.round(100*(scrollY+innerHeight)/h));if(d>deep)deep=d}
+send('site_view',{page:location.pathname});depth();addEventListener('scroll',depth,{passive:true});
+document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a,button');if(!a)return;
+var t=a.getAttribute('data-t'),label=(a.textContent||'').trim().replace(/\\s+/g,' ').slice(0,50);
+if(t)send('site_cta',{what:t,label:label},true);else send('site_click',{to:(a.getAttribute('href')||'').slice(0,150),label:label},true)},true);
+function leave(){if(left)return;left=1;send('site_leave',{secs:Math.round((Date.now()-t0)/1000),scroll:deep},true)}
+addEventListener('pagehide',leave);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')leave()});
+}catch(e){}})()</script>`;
 
 /** A full HTML page in the site frame. */
 export function page(o: PageOpts): string {
@@ -122,7 +145,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" co
 <header class="top"><div class="wrap">
 <a class="brand" href="/"><img src="/logo.svg" alt="" width="28" height="28">HaulPanel</a>
 <nav class="nav"><a href="/truck-dispatch-software">Dispatchers</a><a href="/freight-broker-tms">Brokers</a><a href="/mc-number-lookup">MC lookup</a><a href="/new-mc-leads">New MC leads</a><a href="/free-trucking-tools">Free tools</a>${pricingLive() ? '<a href="/pricing">Pricing</a>' : ''}</nav>
-<div class="cta"><a class="btn" href="/#/crm?login">Log in</a><a class="btn primary" href="/#/crm?signup">Start free</a></div>
+<div class="cta"><a class="btn" href="/#/crm?login">Log in</a><a class="btn primary" href="/#/crm?signup" data-t="signup">Start free</a></div>
 </div></header>
 <main>${o.body}</main>
 <footer class="foot"><div class="wrap">
@@ -134,5 +157,6 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" co
 </div>
 <div>© ${new Date().getFullYear()} HaulPanel. Company data from FMCSA public records; HaulPanel is not affiliated with FMCSA or USDOT.</div>
 </div></footer>
+${TRACKER}
 </body></html>`;
 }

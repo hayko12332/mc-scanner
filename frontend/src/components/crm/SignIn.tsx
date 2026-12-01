@@ -172,6 +172,8 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
 
   const go = (s: Screen) => { setScreen(s); setError(''); setInfo(''); setCode(''); setStep(1) }
   // Funnel: which account screen people reach (sign-up, log-in, code, reset).
+  /** Came from "Watch this carrier" on a public company page (#/crm?signup&watch=<MC>). */
+  const watchMc = (new URLSearchParams(location.hash.split('?')[1] ?? '').get('watch') ?? '').replace(/\D/g, '').slice(0, 10)
   useEffect(() => { track('auth_view', { screen: screen === 'signup' && step === 2 ? 'signup_company' : screen }) }, [screen, step])
 
   useEffect(() => {
@@ -250,7 +252,7 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
         </div>}
         <h2>{invite ? `Join ${invite.company || 'your team'}` : step === 1 ? 'Create your free account' : 'Tell us about your company'}</h2>
         <p className="au-sub">{invite ? `You were invited to ${invite.company ? `${invite.company}’s` : 'a'} dispatch board${invite.dispatcher ? ` as ${invite.dispatcher}` : ''}. Create your account with ${invite.email} to start — you’ll see your own loads, documents and pay.` : step === 1
-          ? 'Set up your board in a few minutes. Free during beta, no credit card.'
+          ? (watchMc ? `Sign up and MC ${watchMc} goes on your board: HaulPanel re-checks its authority and insurance every day and emails you if anything changes. Free, no credit card.` : 'Set up your board in a few minutes. Free during beta, no credit card.')
           : 'What your business does, then your MC number — we fill in the rest from FMCSA.'}</p>
         {step === 1 && googleBlock}
         {emailAuth ? (

@@ -42,6 +42,16 @@ describe('OwnerNotifier', () => {
     expect(text).toContain('Регистрация в Dispatch через Google (@gmail.com)');
   });
 
+  it('reports a click from a public company page into the app once, with where the visitor came from', () => {
+    const { n } = notifier();
+    const click = ev('site_cta', { what: 'watch' }, { path: '/mc/123456', referrer: 'https://www.google.com/' });
+    const [text] = n.siteAlerts([ev('site_view', { page: '/mc/123456' }, { path: '/mc/123456' }), click], false);
+    expect(text).toContain('Хочет следить за компанией');
+    expect(text).toContain('/mc/123456');
+    expect(text).toContain('Откуда: www.google.com');
+    expect(n.siteAlerts([click], false)).toEqual([]);
+  });
+
   it('does not report a returning visitor page view', () => {
     const { n } = notifier();
     expect(n.siteAlerts([ev('page_view', { page: 'lookup' })], false)).toEqual([]);

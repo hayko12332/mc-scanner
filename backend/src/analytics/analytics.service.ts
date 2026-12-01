@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Logger, ServiceUnavailableException, t
 import { config } from '../config.js';
 import { createStore, type AnalyticsStore } from './analytics.store.js';
 import type { EventBatch, FeedbackInput, StoredEvent, StoredFeedback, TelegramUser } from './analytics.types.js';
-import { OwnerNotifier } from './owner-notifier.js';
+import { isBotAgent, OwnerNotifier } from './owner-notifier.js';
 import { verifyInitData } from './telegram-auth.js';
 
 /** Request facts the server adds to every event. */
@@ -47,6 +47,8 @@ export class AnalyticsService implements OnModuleDestroy {
     if (!batch || !ID.test(batch.visitorId ?? '') || !ID.test(batch.sessionId ?? '') || !Array.isArray(batch.events)) {
       return 0;
     }
+    // Search engines run the site pages' script too; their visits are not people.
+    if (isBotAgent(ctx.userAgent)) return 0;
     const tg = verifyInitData(clip(batch.tgInitData, 4096), config.telegramBotToken);
     const now = Date.now();
     const events: StoredEvent[] = batch.events.slice(0, MAX_BATCH).flatMap((e) => {
@@ -65,7 +67,9 @@ export class AnalyticsService implements OnModuleDestroy {
         tg,
       })];
     });
-    const isNew = events.length > 0 && this.notifier.enabled && !(await this.isKnownVisitor(batch.visitorId));
+    // "New visitor" means new to the app: a look at a public company or city page alone is not reported.
+    const inApp = events.some((e) => !e.event.startsWith('site_'));
+    const isNew = inApp && this.notifier.enabled && !(await this.isKnownVisitor(batch.visitorId));
     await this.save(events);
     // Alerts go out in the background so the browser's request is not held up.
     void this.notifier.send(this.notifier.siteAlerts(events, isNew));

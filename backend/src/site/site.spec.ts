@@ -146,4 +146,16 @@ describe('public site', () => {
       expect(live.body).toContain('"@type":"SoftwareApplication"');
     } finally { delete process.env.PRICING_PAGE; }
   });
+
+  it('puts the usage tracker on every site page, sharing the app visitor id, with buttons into the app marked', async () => {
+    const { TRACKER } = await import('./layout.js');
+    const { Script } = await import('node:vm');
+    const js = /<script>([\s\S]*)<\/script>/.exec(TRACKER)![1];
+    expect(() => new Script(js)).not.toThrow();
+    expect(js).toContain("'mcScanner.visitor'");
+    expect(js).toContain(String.raw`/\s+/g`); // a real whitespace class, not a lost escape
+    const html = featurePage(Object.keys(FEATURES)[0])!;
+    expect(html).toContain(TRACKER);
+    expect(html).toContain('href="/#/crm?signup" data-t="signup"');
+  });
 });

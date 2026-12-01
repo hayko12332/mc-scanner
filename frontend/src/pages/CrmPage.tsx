@@ -19,6 +19,8 @@ import { BoardSkeleton } from '../components/Skeleton'
 import { setAnalyticsUser, track } from '../lib/analytics'
 import { crm, CrmError, isBroker, looksLikePlace, withStatusDates, words, type Company, type CrmConfig, type CrmState, type CrmUser, type Load, type LoadInput } from '../lib/crm'
 import { crmDemo } from '../lib/crmDemo'
+import { api as siteApi } from '../api'
+import { formatPhone } from '../lib/format'
 import type { BoardTool } from '../App'
 
 type Tab = 'ai' | 'loads' | 'map' | 'statements' | 'reports' | 'customers' | 'carriers' | 'trucks' | 'dispatchers' | 'integrations' | 'alerts'
@@ -28,6 +30,8 @@ const THEME_KEY = 'leadhaul.work.theme'
 const DEMO_KEY = 'leadhaul.dispatchDemo.on'
 /** #/crm?demo=1 opens the demo; #/crm?signup and #/crm?login open the account forms (and leave the demo). */
 const hashParams = () => new URLSearchParams(location.hash.split('?')[1] ?? '')
+/** MC to add to the board once signed in: "Watch this carrier" on a public company page links to #/crm?signup&watch=<MC>. */
+const WATCH_KEY = 'haulpanel.watchMc'
 // The demo is only on while the address says so (#/crm?demo=1): "Dispatch TMS" always opens your own account.
 // Older versions remembered the demo in the browser; that flag is cleared.
 try { localStorage.removeItem(DEMO_KEY) } catch { /* nothing stored */ }
@@ -224,6 +228,38 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     if (msg) toast(msg)
     history.replaceState(null, '', '#/crm')
   }, [toast])
+
+  // From a public company page: remember the MC (it survives the sign-up and email code), add it once signed in.
+  useEffect(() => {
+    const mc = (hashParams().get('watch') ?? '').replace(/\D/g, '').slice(0, 10)
+    if (mc) try { sessionStorage.setItem(WATCH_KEY, mc) } catch { /* the carrier is just not added */ }
+  }, [])
+  const watched = useRef(false)
+  useEffect(() => {
+    if (!state || demo || watched.current) return
+    let mc = ''
+    try { mc = sessionStorage.getItem(WATCH_KEY) ?? ''; sessionStorage.removeItem(WATCH_KEY) } catch { /* nothing to add */ }
+    if (!mc) return
+    watched.current = true
+    openedOnAi.current = true
+    void (async () => {
+      if (!state.carriers.some((c) => c.mc.replace(/\D/g, '') === mc)) {
+        const co = await siteApi.lookup(mc, 'mc').then((r) => r.profiles[0], () => undefined)
+        const name = co?.legalName || `MC ${mc}`
+        try {
+          await crm.addCarrier({ name, mc, dot: co?.dot ?? '', phone: formatPhone(co?.phone || co?.cellPhone || ''), email: co?.email ?? '', notes: '', feeType: 'percent', fee: 0, factoring: '' })
+          track('watch_add', { mc: Number(mc), found: !!co })
+          toast(`${name} is on your board. HaulPanel re-checks it every day and emails you if its authority or insurance changes.`)
+        } catch (e) {
+          toast((e as Error).message)
+        }
+        await reload()
+      }
+      setTool(null)
+      setTab('carriers')
+      history.replaceState(null, '', '#/crm')
+    })()
+  }, [state, demo, reload, toast, setTool])
 
   const onSignedIn = useCallback((u: CrmUser) => {
     track('crm_sign_in', { email_domain: u.email.split('@')[1] ?? '' })

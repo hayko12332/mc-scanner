@@ -21,6 +21,8 @@ function titleCaseName(s: string) {
   return s.split(' ').map((w) => (/^(LLC|INC|LTD|CO|CORP|USA|US|LP|LLP|PC|DBA|II|III|IV|[A-Z]{1,2}|[A-Z]&[A-Z])\.?$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase())).join(' ');
 }
 const lookupHref = (mc: number) => `/mc-number-lookup#/lookup?q=${mc}&type=mc`;
+/** Sign up and get the company added to the new board, where HaulPanel re-checks it every day. */
+export const watchHref = (mc: number) => `/#/crm?signup&amp;watch=${mc}`;
 const stateHref = (st: string) => `/carriers/${st.toLowerCase()}`;
 const cityHref = (st: string, city: string) => `/carriers/${st.toLowerCase()}/${slug(city)}`;
 
@@ -54,11 +56,18 @@ export async function companyPage(mc: number): Promise<{ status: number; html: s
 <h1>${esc(nm)}</h1>
 <p class="lead">${c.dba ? `Doing business as <b>${esc(titleCaseName(c.dba))}</b>. ` : ''}${esc(description.replace(/ Check its.*$/, ''))}</p>
 <p><span class="pill">● USDOT active</span></p>
+<div class="box watch">
+<b>Is ${esc(nm)} safe to ${isBrokerOnly(c) ? 'haul for' : 'book'}?</b>
+<p class="muted">Authority and insurance can be revoked or lapse any day. Check MC ${c.mc} live with FMCSA now${isBrokerOnly(c) ? '' : ', or let HaulPanel watch it and email you the day something changes'}.</p>
+<div class="actions"><a class="btn primary big" href="${lookupHref(c.mc)}" data-t="check">Check authority &amp; insurance live</a>${isBrokerOnly(c)
+  ? '<a class="btn big" href="/#/crm?signup" data-t="signup">Track loads with brokers — free TMS</a>'
+  : `<a class="btn big" href="${watchHref(c.mc)}" data-t="watch">Watch this carrier — free</a>`}</div>
+</div>
 <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
 ${c.cargo.length ? `<h2>Cargo carried</h2><p class="muted">${c.cargo.map(esc).join(' · ')}</p>` : ''}
 <h2>Before you work with ${esc(nm)}</h2>
 <p class="muted">The facts above come from the FMCSA company census, updated weekly. Operating authority can be revoked and insurance can lapse at any time — check them live before you book a load or pay an invoice.</p>
-<div class="actions"><a class="btn primary big" href="${lookupHref(c.mc)}">Check authority &amp; insurance live</a><a class="btn big" href="https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&amp;query_type=queryCarrierSnapshot&amp;query_param=USDOT&amp;query_string=${c.dot}" rel="nofollow noopener">FMCSA SAFER snapshot</a></div>
+<div class="actions"><a class="btn primary big" href="${lookupHref(c.mc)}" data-t="check">Check authority &amp; insurance live</a><a class="btn big" href="https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&amp;query_type=queryCarrierSnapshot&amp;query_param=USDOT&amp;query_string=${c.dot}" rel="nofollow noopener">FMCSA SAFER snapshot</a></div>
 <p class="note">HaulPanel’s check shows authority status and history, insurance on file and its history, and other companies that share the same phone or email — a common sign of fraud.</p>
 ${neighbors.length ? `<h2 style="margin-top:36px">Other ${isBrokerOnly(c) ? 'companies' : 'carriers'} in ${esc(where)}</h2>
 <ul class="list">${neighbors.map((x) => `<li><a href="/mc/${x.mc}">${esc(name(x))}</a><small>MC ${x.mc}${x.powerUnits ? ` · ${n(x.powerUnits)} truck${x.powerUnits === 1 ? '' : 's'}` : ''}</small></li>`).join('')}</ul>
@@ -67,8 +76,10 @@ ${neighbors.length ? `<h2 style="margin-top:36px">Other ${isBrokerOnly(c) ? 'com
 <aside>
 <div class="box"><h3>Dispatch or broker loads with ${esc(isBrokerOnly(c) ? 'brokers like this one' : 'carriers like this one')}?</h3>
 <p class="muted">HaulPanel is a free TMS with an AI assistant: rate cons become loads, BOLs and PODs file themselves, invoices are one click.</p>
-<a class="btn primary" style="width:100%" href="/#/crm?signup">Start free</a><p class="note">Free during beta · no credit card</p></div>
-<div class="box"><h3>Find new carriers</h3><p class="muted">150+ carriers get their MC authority every day. See them with phone and email.</p><a href="/new-mc-leads">New MC leads →</a></div>
+${isBrokerOnly(c)
+  ? '<a class="btn primary" style="width:100%" href="/#/crm?signup" data-t="signup">Start free</a>'
+  : `<a class="btn primary" style="width:100%" href="${watchHref(c.mc)}" data-t="watch">Add to my carriers — free</a>`}<p class="note">Free during beta · no credit card</p></div>
+<div class="box"><h3>Find new carriers</h3><p class="muted">150+ carriers get their MC authority every day. See them with phone and email.</p><a href="/new-mc-leads" data-t="leads">New MC leads →</a></div>
 </aside></div></div>`;
   return {
     status: 200,
@@ -114,6 +125,10 @@ ${top.length ? `<h2 style="margin-top:32px">Cities with the most trucking compan
   return { status: 200, html: page({ path: '/carriers', title: 'Trucking Company Directory — Carriers & Brokers by State | HaulPanel', description: 'Every active trucking company and freight broker with an MC number, by state and city: MC, USDOT, fleet size, and a live authority and insurance check.', body, jsonLd: [breadcrumbs([['Carrier directory', '/carriers']])] }) };
 }
 
+const appBox = (where: string) => `<div class="box watch"><b>Booking or dispatching carriers in ${esc(where)}?</b>
+<p class="muted">Check any company here live, save the ones you work with and HaulPanel re-checks their authority and insurance every day. Loads, rate cons and invoices in the same free TMS.</p>
+<div class="actions"><a class="btn primary big" href="/#/crm?signup" data-t="signup">Start free</a><a class="btn big" href="/new-mc-leads" data-t="leads">New carriers with phone &amp; email</a></div></div>`;
+
 /** /carriers/<state> */
 export async function statePage(st: string, pageNo: number): Promise<{ status: number; html: string } | null> {
   const state = st.toUpperCase();
@@ -129,6 +144,7 @@ export async function statePage(st: string, pageNo: number): Promise<{ status: n
 <h1>Trucking companies in ${esc(nm)}</h1>
 <p class="lead">${sum ? sum.lead : `${list.total.toLocaleString('en-US')} carriers and freight brokers based in ${esc(nm)} with an active USDOT number and MC authority.`}</p>
 ${sum ? sum.facts : ''}
+${appBox(nm)}
 ${pageNo === 1 ? `<h2 style="margin-top:28px">Cities</h2><ul class="cityl">${cities.slice(0, 300).map((x) => `<li><a href="${cityHref(state, x.city)}">${esc(titleCase(x.city))}</a> <small>${x.n}</small></li>`).join('')}</ul>` : ''}
 <h2 style="margin-top:32px">Largest fleets${pageNo > 1 ? ` — page ${pageNo}` : ''}</h2>
 ${companyList(list.rows)}
@@ -154,6 +170,7 @@ export async function cityPage(st: string, citySlug: string, pageNo: number): Pr
 <h1>Trucking companies in ${esc(where)}</h1>
 <p class="lead">${sum ? sum.lead : `${list.total.toLocaleString('en-US')} carrier${list.total === 1 ? '' : 's'} and freight broker${list.total === 1 ? '' : 's'} based in ${esc(where)} with an active USDOT number and MC authority, largest fleets first.`}</p>
 ${sum ? sum.facts : ''}
+${appBox(where)}
 <h2 style="margin-top:28px">${list.total > 1 ? 'Largest fleets first' : 'Company'}${pageNo > 1 ? ` — page ${pageNo}` : ''}</h2>
 ${companyList(list.rows)}
 ${pager(base, pageNo, list.total)}

@@ -19,6 +19,13 @@ export function searchedBy(p: Record<string, unknown>): string {
   return kinds.length ? `по ${kinds.join(' или ')}` : picked ? `по ${picked}` : '';
 }
 
+/** Buttons on the public site pages that lead into the app (data-t on the link). */
+const SITE_CTA: Record<string, string> = {
+  watch: 'Хочет следить за компанией (регистрация)',
+  check: 'Проверяет компанию вживую',
+  signup: 'Нажал Start free',
+  leads: 'Пошёл в New MC leads',
+};
 const FIRST_ACTIONS = new Set(['leads_start', 'scan_start', 'lookup', 'csv_export', 'crm_signup', 'crm_google_signup', 'crm_verified', 'crm_demo', 'demo_video']);
 const MAX_REMEMBERED = 5000;
 
@@ -81,6 +88,12 @@ export class OwnerNotifier {
       texts.push(`👀 Новый посетитель на сайте\n${who(first)}${page ? `\nСтраница: ${page}` : ''}${from}`);
     }
     for (const e of events) {
+      // From a public company or city page (mostly found on Google) into the app: once per button and visitor.
+      if (e.event === 'site_cta' && this.remember(`${e.visitorId}:cta:${e.props.what}`)) {
+        const what = SITE_CTA[String(e.props.what)] ?? `«${String(e.props.label ?? e.props.what)}»`;
+        const from = e.referrer ? `\nОткуда: ${e.referrer.replace(/^https?:\/\//, '').replace(/\/$/, '')}` : '';
+        texts.push(`🔗 ${what} на странице ${e.path}${from}\n${who(e)}`);
+      }
       if (!FIRST_ACTIONS.has(e.event) || !this.remember(`${e.visitorId}:${e.event}`)) continue;
       const p = e.props;
       if (e.event === 'scan_start') texts.push(`▶️ Запустил скан с MC ${p.from}${p.to ? ` до ${p.to}` : ''}\n${who(e)}`);
