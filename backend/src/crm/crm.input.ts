@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { CarrierInput, LoadInput, TruckInput } from './crm.store.js';
 import type { FlagInput } from './crm.store.js';
-import { FEE_TYPES, FLAG_KINDS, FLAG_LEVELS, LOAD_STATUSES, PAY_METHODS, type Auction, type Charge, type FeeType, type FlagKind, type FlagLevel, type ImportRow, type LoadStatus, type PayMethod, type Vehicle } from './crm.types.js';
+import { DRIVER_PAY_TYPES, FEE_TYPES, FLAG_KINDS, FLAG_LEVELS, LOAD_STATUSES, PAY_METHODS, type Auction, type Charge, type DriverPayType, type FeeType, type FlagKind, type FlagLevel, type ImportRow, type LoadStatus, type PayMethod, type Vehicle } from './crm.types.js';
 
 const text = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const money = (v: unknown) => {
@@ -60,6 +60,7 @@ export function loadInput(b: Record<string, unknown> = {}): LoadInput {
     vehicles: vehicles(b.vehicles),
     auction: auction(b.auction),
     extrasInvoicedOn: isoDate(b.extrasInvoicedOn),
+    driverPay: amount(b.driverPay),
   };
 }
 
@@ -137,6 +138,7 @@ export function carrierInput(b: Record<string, unknown> = {}): CarrierInput {
     ...(b.factoringEmail === undefined ? {} : { factoringEmail: factoringEmail(b.factoringEmail) }),
     ...(b.feeBase === undefined ? {} : { feeBase: b.feeBase === 'linehaul' ? 'linehaul' as const : 'gross' as const }),
     ...(b.insuranceExpires === undefined ? {} : { insuranceExpires: isoDate(b.insuranceExpires) }),
+    ...(b.factoringAuto === undefined ? {} : { factoringAuto: b.factoringAuto === true }),
   };
 }
 
@@ -144,7 +146,10 @@ export function truckInput(b: Record<string, unknown> = {}): TruckInput {
   const unit = text(b.unit, 40);
   const driver = text(b.driver, 80);
   if (!unit && !driver) throw new BadRequestException('Enter a truck number or a driver');
-  return { carrierId: id(b.carrierId), unit, driver, phone: text(b.phone, 40) };
+  const payType = (DRIVER_PAY_TYPES as readonly unknown[]).includes(b.payType) ? (b.payType as DriverPayType) : undefined;
+  const payRate = b.payRate === undefined ? undefined : amount(b.payRate);
+  if (payType === 'percent' && (payRate ?? 0) > 100) throw new BadRequestException('Driver pay percent must be between 0 and 100');
+  return { carrierId: id(b.carrierId), unit, driver, phone: text(b.phone, 40), ...(payType === undefined ? {} : { payType }), ...(payRate === undefined ? {} : { payRate }) };
 }
 
 export function dispatcherInput(b: Record<string, unknown> = {}): { name: string; percent: number } {

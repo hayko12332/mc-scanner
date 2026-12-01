@@ -1,4 +1,5 @@
 import {
+  Logger,
   BadRequestException, Body, ConflictException, Controller, DefaultValuePipe, Delete, ForbiddenException, Get, HttpCode, HttpException, NotFoundException, Param, ParseEnumPipe, ParseIntPipe, Patch,
   Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseInterceptors,
 } from '@nestjs/common';
@@ -28,7 +29,7 @@ import { parseLookupQuery } from '../fmcsa/lookup.query.js';
 import { TelegramService } from '../telegram/telegram.service.js';
 import { CARRIER_FILE_KINDS, FILE_KINDS, type CrmFile, type FileKind } from './crm.store.js';
 import { buildInvoicePdf, buildDocsPdf } from './invoice.js';
-import { invoiceParts, sendLoadInvoice, sendToFactoring, type InvoicePart } from './invoice-send.js';
+import { autoFactorOnPod, invoiceParts, sendLoadInvoice, sendToFactoring, type InvoicePart } from './invoice-send.js';
 import { EldSyncService } from './integrations/eld-sync.service.js';
 import { QboService } from './integrations/qbo.service.js';
 import { InboxService } from './inbox/inbox.service.js';
@@ -93,7 +94,18 @@ export class CrmController {
   constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService, private readonly carriers: CarriersService) {
     const pool = db();
     this.store = pool ? new CrmStore(pool) : null;
+    // A signed POD on a load of a carrier that asked for it sends the factoring packet by itself (after the upload answers).
+    const store = this.store;
+    if (store) {
+      CrmStore.onPod = (ws, loadId) => {
+        setTimeout(() => void autoFactorOnPod(store, ws, loadId).then(
+          (r) => { if (r) this.podLog.log(`Auto factoring: load ${loadId} → ${r.to}`); },
+          (e: Error) => this.podLog.warn(`Auto factoring for load ${loadId}: ${e.message}`),
+        ), 1500).unref();
+      };
+    }
   }
+  private readonly podLog = new Logger('AutoFactoring');
 
   @Get('config')
   settings() {

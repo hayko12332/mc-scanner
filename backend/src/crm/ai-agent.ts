@@ -191,6 +191,7 @@ const STATUS = { type: 'string', enum: [...LOAD_STATUSES] };
 const AUTO_FIELDS = {
   pay_method: { type: 'string', enum: PAY_METHODS.filter(Boolean), description: 'How the broker pays: factoring, quickpay, direct, or cod (the whole load is paid to the driver at pickup/delivery). Leave out when the rate con doesn’t say.' },
   cod: { type: 'number', description: 'Part of the pay the driver collects at pickup or delivery (cash / certified check / Zelle), when the rest is paid later. 0 if none.' },
+  driver_pay: { type: 'number', description: 'What the driver earns on this load, only when the user gives it (else it is counted from the truck’s driver pay).' },
   trip: { type: 'string', description: 'Trip name to group loads hauled together on one truck run (several cars from different brokers), e.g. "T-12". Use the same name as the other loads of that run.' },
   charges: {
     type: 'array', description: 'Accessorials with their own name besides detention / layover / TONU / lumper: winch, storage, dry run, gate fee, inop fee…',
@@ -509,6 +510,7 @@ function applyChanges(st: St, base: Load, i: Record<string, unknown>): { load: L
   if (typeof i.pay_method === 'string' && (PAY_METHODS as readonly string[]).includes(i.pay_method)) set('payMethod', i.pay_method as PayMethod);
   const cod = num(i.cod); if (cod !== undefined) set('cod', Math.max(0, Math.round(cod * 100) / 100));
   if (typeof i.trip === 'string') set('trip', str(i.trip, 40));
+  const dp = num(i.driver_pay); if (dp !== undefined) set('driverPay', Math.max(0, Math.round(dp * 100) / 100));
   if (Array.isArray(i.charges)) set('charges', parseCharges(i.charges));
   if (Array.isArray(i.vehicles)) set('vehicles', parseVehicles(i.vehicles));
   if (i.auction && typeof i.auction === 'object') set('auction', parseAuction(i.auction));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, words, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
+import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, words, type CrmCarrier, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
 
 export interface DocsApi {
   uploadFile: (loadId: number, file: Blob, name: string, kind: FileKind) => Promise<CrmFile>
@@ -11,6 +11,8 @@ export interface DocsApi {
   setInvoiceReminders: (loadId: number, remind: boolean) => Promise<unknown>
   /** Sends the invoice packet to the carrier's factoring company (not in the demo). */
   sendFactoring?: (loadId: number, v: Omit<InvoiceSend, 'remind'> & { factoring?: string }) => Promise<{ number: string }>
+  /** Turns on / off sending this carrier's packets to factoring by themselves after the POD (not in the demo). */
+  setFactoringAuto?: (c: CrmCarrier, on: boolean) => Promise<unknown>
   /** Brokerage boards: the carrier's rate con (not in the demo). */
   carrierRcUrl?: (loadId: number) => string
   sendCarrierRc?: (loadId: number, to: string, note?: string) => Promise<{ number: string; to: string }>
@@ -214,6 +216,7 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
       <h3>Invoice</h3>
       {pay === 'cod' && !broker && <p className="iv-sent">💵 Paid COD — the driver collects {usd(codPart(load))} at delivery. No invoice to the {w.customerLower} is needed.</p>}
       {pay !== 'cod' && codPart(load) > 0 && <p className="iv-sent">💵 The driver collects {usd(codPart(load))} COD; the invoice bills the rest: <b>{usd(billed(load))}</b>.</p>}
+      {factors && carrier?.factoringAuto && !sent && <p className="iv-sent">⚡ Goes to {carrier.factoring} by itself as soon as the signed POD is added.</p>}
       {load.extrasInvoicedOn && <p className="iv-sent">✓ Accessorials billed on their own invoice (INV-{String(load.id).padStart(5, '0')}-A) on {shortDate(load.extrasInvoicedOn)} — the main invoice bills the linehaul.</p>}
       {canSplit && (
         <label className="iv-remind iv-part">
@@ -280,6 +283,12 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
             <label className="iv-remind">
               <input type="checkbox" checked={copyCarrier} onChange={(e) => setCopyCarrier(e.target.checked)} />
               Copy the carrier ({carrier.email})
+            </label>
+          )}
+          {carrier && api.setFactoringAuto && (
+            <label className="iv-remind">
+              <input type="checkbox" checked={!!carrier.factoringAuto} onChange={(e) => void api.setFactoringAuto!(carrier, e.target.checked).then(changed)} />
+              From now on, send {carrier.name}’s packets by themselves when the signed POD is added
             </label>
           )}
           <div className="iv-actions">

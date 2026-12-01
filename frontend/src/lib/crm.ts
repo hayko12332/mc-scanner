@@ -14,6 +14,8 @@ export interface CrmCarrier {
   feeBase?: 'gross' | 'linehaul'
   /** YYYY-MM-DD the carrier's insurance (COI) runs out; the owner is emailed before. */
   insuranceExpires?: string | null
+  /** Send the invoice packet to the factoring company by itself when a signed POD is added. */
+  factoringAuto?: boolean
 }
 export type PayMethod = '' | 'factoring' | 'quickpay' | 'direct' | 'cod'
 export const PAY_METHODS: [PayMethod, string][] = [['', 'Carrier’s usual'], ['factoring', 'Factoring'], ['quickpay', 'QuickPay'], ['direct', 'Direct (ACH / check)'], ['cod', 'COD — driver collects all']]
@@ -29,7 +31,12 @@ export interface Flag {
   factor: string; amount: number; note: string; by: string; at: string
 }
 export type FlagInput = Omit<Flag, 'id' | 'by' | 'at'>
-export interface Truck { id: number; carrierId: number | null; unit: string; driver: string; phone: string }
+export type DriverPayType = '' | 'percent' | 'mile' | 'allmile' | 'flat'
+export interface Truck {
+  id: number; carrierId: number | null; unit: string; driver: string; phone: string
+  /** How the driver is paid: % of gross, per loaded mile, per mile incl. empty, or flat per load. */
+  payType?: DriverPayType; payRate?: number
+}
 export const STATUSES = [
   { id: 'booked', label: 'Booked' },
   { id: 'in_transit', label: 'In transit' },
@@ -81,6 +88,8 @@ export interface Load {
   auction?: Auction | null
   /** When the accessorials went out on their own invoice ("-A"). */
   extrasInvoicedOn?: string | null
+  /** Driver's pay on this load typed by hand; 0 = counted from the truck's pay. */
+  driverPay?: number
 }
 export type LoadInput = Omit<Load, 'id'>
 export type CarrierInput = Omit<CrmCarrier, 'id'>
@@ -245,6 +254,32 @@ export function withStatusDates(l: Load, status: LoadStatus, on = today()): Pick
   }
 }
 
+/** "25% of gross", "$0.65 / loaded mi", "$300 / load"; '' when not set. */
+export const driverPayLabel = (t?: Pick<Truck, 'payType' | 'payRate'>) => !t?.payType || !t.payRate ? '' : t.payType === 'percent' ? `${t.payRate}% of gross`
+  : t.payType === 'mile' ? `$${t.payRate.toFixed(2)} / loaded mi` : t.payType === 'allmile' ? `$${t.payRate.toFixed(2)} / mi incl. empty` : `${usd(t.payRate)} / load`
+/** What the driver earns on one load: the amount typed on the load, else from the truck's pay; null when neither is set. */
+export function driverPayOf(l: Load, t?: Pick<Truck, 'payType' | 'payRate'>): number | null {
+  if (l.driverPay && l.driverPay > 0) return l.driverPay
+  if (!t?.payType || !t.payRate) return null
+  const r = t.payRate
+  const v = t.payType === 'percent' ? (gross(l) * r) / 100 : t.payType === 'mile' ? l.loadedMiles * r : t.payType === 'allmile' ? (l.loadedMiles + l.emptyMiles) * r : r
+  return Math.round(v * 100) / 100
+}
+/**
+ * Driver pay for a trip (several loads hauled together). Percent and per-load pay add up per load; per-mile pay counts
+ * the road once — the longest load's loaded miles plus the empty miles — since the cars ride on the same truck.
+ */
+export function tripDriverPay(loads: Load[], t?: Pick<Truck, 'payType' | 'payRate'>): number | null {
+  if (!loads.length) return null
+  const perMile = t?.payType === 'mile' || t?.payType === 'allmile'
+  if (!perMile || loads.some((l) => l.driverPay && l.driverPay > 0)) {
+    const each = loads.map((l) => driverPayOf(l, t))
+    return each.every((v) => v == null) ? null : Math.round(each.reduce((s: number, v) => s + (v ?? 0), 0) * 100) / 100
+  }
+  const loaded = Math.max(...loads.map((l) => l.loadedMiles))
+  const empty = t!.payType === 'allmile' ? loads.reduce((s, l) => s + l.emptyMiles, 0) : 0
+  return Math.round((loaded + empty) * (t!.payRate ?? 0) * 100) / 100
+}
 /** What a percent dispatch fee is taken from: the gross, or the linehaul rate only. */
 export const feeBaseOf = (l: Load, c?: Pick<CrmCarrier, 'feeBase'>) => (c?.feeBase === 'linehaul' ? l.rate : gross(l))
 /** What a carrier owes the dispatch service for a set of loads (one week): percent of gross (or linehaul), or the flat weekly fee. */

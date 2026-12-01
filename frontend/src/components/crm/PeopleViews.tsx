@@ -1,7 +1,7 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { api } from '../../api'
 import {
-  addDays, dutyLabel, feeLabel, fmtMiles, fmtRpm, gross, hoursLeft, isBroker, payBase, rpm, today, usd, weekStart, words,
+  addDays, driverPayLabel, dutyLabel, feeLabel, fmtMiles, fmtRpm, gross, hoursLeft, isBroker, payBase, rpm, today, usd, weekStart, words,
   type CarrierInput, type CrmCarrier, type CrmState, type Dispatcher, type FeeType, type Truck, type TruckInput,
 } from '../../lib/crm'
 import { formatPhone } from '../../lib/format'
@@ -46,6 +46,17 @@ export function parseFee(text: string): { feeType: FeeType; fee: number } {
   const fee = Math.max(0, Number(text.replace(/[^\d.]/g, '')) || 0)
   return flat ? { feeType: 'flat', fee } : { feeType: 'percent', fee: Math.min(fee, 100) }
 }
+/** "25%" → 25% of gross; "$0.65/mi" → per loaded mile; "$0.55/mi all" → per mile incl. empty; "$300/load" or "$300" → flat per load. */
+export function parseDriverPay(text: string): Pick<Truck, 'payType' | 'payRate'> {
+  const n = Math.max(0, Number(text.replace(/[^\d.]/g, '')) || 0)
+  if (!n) return { payType: '', payRate: 0 }
+  if (/%/.test(text) || (!/\$|mi|load|flat/i.test(text) && n <= 100 && n >= 5)) return { payType: 'percent', payRate: Math.min(n, 100) }
+  if (/mi/i.test(text)) return { payType: /all|empty|total/i.test(text) ? 'allmile' : 'mile', payRate: n }
+  if (!/load|flat/i.test(text) && n < 5) return { payType: 'mile', payRate: n }
+  return { payType: 'flat', payRate: n }
+}
+const driverPayShort = (t: Truck) => !t.payType || !t.payRate ? '' : t.payType === 'percent' ? `${t.payRate}%`
+  : t.payType === 'flat' ? `${usd(t.payRate)}/load` : `$${t.payRate.toFixed(2)}/mi${t.payType === 'allmile' ? ' all' : ''}`
 const feeShort = (c: CrmCarrier) => (!c.fee ? '' : c.feeType === 'flat' ? `${usd(c.fee)}/wk` : `${c.fee}%`)
 
 const RemoveButton = ({ name, onRemove }: { name: string; onRemove: () => void }) => (
@@ -391,19 +402,19 @@ export function TrucksView({ state, add, update, remove, drivers }: {
       <div className="lt-scroll">
         <table className="lt-table pv-table">
           <colgroup>
-            <col style={{ width: '8%' }} /><col style={{ width: '14%' }} /><col /><col style={{ width: '11%' }} />
-            <col style={{ width: '6%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} /><col style={{ width: '48px' }} />
+            <col style={{ width: '7%' }} /><col style={{ width: '13%' }} /><col /><col style={{ width: '10%' }} /><col style={{ width: '11%' }} />
+            <col style={{ width: '5%' }} /><col style={{ width: '7%' }} /><col style={{ width: '8%' }} /><col style={{ width: '6%' }} /><col style={{ width: '8%' }} /><col style={{ width: '48px' }} />
           </colgroup>
           <thead>
             <tr>
-              <th>Truck</th><th>Carrier</th><th>Driver</th><th>Phone</th>
+              <th>Truck</th><th>Carrier</th><th>Driver</th><th>Phone</th><th title="How the driver is paid: 25%, $0.65/mi, $0.55/mi all, $300/load">Driver pay</th>
               <th className="num">Loads</th><th className="num">Miles</th><th className="num">Gross</th><th className="num">RPM</th>
               <th className="num">This month</th><th />
             </tr>
-            <tr className="pv-sub"><th colSpan={4} /><th colSpan={4} className="pv-group">this week</th><th colSpan={2} /></tr>
+            <tr className="pv-sub"><th colSpan={5} /><th colSpan={4} className="pv-group">this week</th><th colSpan={2} /></tr>
           </thead>
           <tbody>
-            {!rows.length && <tr className="lt-empty"><td colSpan={11}>No trucks yet. Add each truck and its driver to see weekly gross per truck and plan deadhead.</td></tr>}
+            {!rows.length && <tr className="lt-empty"><td colSpan={12}>No trucks yet. Add each truck and its driver to see weekly gross per truck and plan deadhead.</td></tr>}
             {rows.map(({ t, s }) => (
               <tr key={t.id} className="lt-row">
                 <td className="pv-name"><EditText value={t.unit} display={t.unit ? `#${t.unit}` : undefined} onSave={(x) => save(t, { unit: x })} /></td>
@@ -413,6 +424,9 @@ export function TrucksView({ state, add, update, remove, drivers }: {
                 </td>
                 <td><EditText value={t.driver} onSave={(x) => save(t, { driver: x })} /><EldLine t={t} state={state} />{drivers && !state.eld?.some((u) => u.truckId === t.id) && <DriverApp t={t} state={state} actions={drivers} />}</td>
                 <td><EditText value={t.phone} onSave={(x) => save(t, { phone: x })} /></td>
+                <td title={driverPayLabel(t) || 'Type 25%, $0.65/mi, $0.55/mi all or $300/load'}>
+                  <EditText value={driverPayShort(t)} placeholder="set" onSave={(x) => save(t, parseDriverPay(x))} />
+                </td>
                 <td className="num">{s.weekLoads}</td>
                 <td className="num">{fmtMiles(s.weekMiles)}</td>
                 <td className="num strong">{usd(s.week)}</td>
@@ -425,7 +439,7 @@ export function TrucksView({ state, add, update, remove, drivers }: {
           {rows.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={4}>{rows.length} {rows.length === 1 ? 'truck' : 'trucks'}</td>
+                <td colSpan={5}>{rows.length} {rows.length === 1 ? 'truck' : 'trucks'} · driver pay: type “25%”, “$0.65/mi”, “$0.55/mi all” or “$300/load”</td>
                 <td className="num">{sum('weekLoads')}</td>
                 <td className="num">{fmtMiles(sum('weekMiles'))}</td>
                 <td className="num wk-gross">{usd(sum('week'))}</td>

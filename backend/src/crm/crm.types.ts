@@ -41,6 +41,8 @@ export interface CrmCarrier {
   feeBase?: FeeBase;
   /** YYYY-MM-DD the carrier's insurance (COI) expires; the owner is emailed 30, 7 and 1 day before. */
   insuranceExpires?: string | null;
+  /** Send the invoice packet to the factoring company by itself as soon as a signed POD is on the load. */
+  factoringAuto?: boolean;
 }
 
 export const FEE_BASES = ['gross', 'linehaul'] as const;
@@ -54,7 +56,13 @@ export interface Truck {
   unit: string;
   driver: string;
   phone: string;
+  /** How the driver is paid: percent of gross, per loaded mile, per mile incl. empty, or a flat amount per load. '' = not set. */
+  payType?: DriverPayType;
+  /** Percent, dollars per mile or dollars per load, depending on payType. */
+  payRate?: number;
 }
+export const DRIVER_PAY_TYPES = ['', 'percent', 'mile', 'allmile', 'flat'] as const;
+export type DriverPayType = (typeof DRIVER_PAY_TYPES)[number];
 
 /** Where a load is: booked → in transit → delivered → invoiced → paid. */
 export const LOAD_STATUSES = ['booked', 'in_transit', 'delivered', 'invoiced', 'paid'] as const;
@@ -109,6 +117,8 @@ export interface Load {
   auction?: Auction | null;
   /** YYYY-MM-DD the accessorials were billed on their own invoice ("-A"); the main invoice then bills the rest. */
   extrasInvoicedOn?: string | null;
+  /** What the driver earns on this load, typed by hand; 0 = counted from the truck's driver pay. */
+  driverPay?: number;
 }
 
 export const PAY_METHODS = ['', 'factoring', 'quickpay', 'direct', 'cod'] as const;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import {
-  addDays, carrierFee, daysBetween, extras, feeLabel, fmtRpm, gross, isBroker, LOAD_EXTRAS, looksLikePlace, margin, overdueDays, PAY_TERMS_DAYS, payBase, rpm, shortDate, STATUSES, today, usd, words,
+  addDays, carrierFee, daysBetween, driverPayLabel, driverPayOf, extras, feeLabel, fmtRpm, gross, isBroker, LOAD_EXTRAS, looksLikePlace, margin, overdueDays, PAY_TERMS_DAYS, payBase, rpm, shortDate, STATUSES, today, usd, words,
   withStatusDates, type CrmCarrier, type CrmState, type LaneResult, type Load, type LoadInput, type LoadStatus, type MilesResult,
 } from '../../lib/crm'
 import { RouteMap } from './MapView'
@@ -247,6 +247,21 @@ export function LoadDrawer({ load, state, save, remove, close, miles, lane, chec
               {carrier && !carrier.fee && <FeeSetter carrier={carrier} save={saveCarrier} />}
               {!carrier && <p className="ld-hint">Pick the carrier above — its dispatch fee is counted here.</p>}
               </>}
+              {!broker && (
+                <div className="ld-driver">
+                  <dt>Driver pay{truck?.driver ? ` · ${truck.driver}` : ''}{truck && driverPayLabel(truck) && !(load.driverPay && load.driverPay > 0) ? ` · ${driverPayLabel(truck)}` : ''}</dt>
+                  <dd>
+                    <span className="ld-input ld-driver-in"><i>$</i>
+                      <input inputMode="decimal" aria-label="Driver pay" key={`${load.id}-${load.driverPay}`}
+                        placeholder={driverPayOf({ ...load, driverPay: 0 }, truck) != null ? String(driverPayOf({ ...load, driverPay: 0 }, truck)) : '—'}
+                        defaultValue={load.driverPay ? String(load.driverPay) : ''}
+                        onBlur={(e) => { const v = money(e.target.value); if (v !== (load.driverPay ?? 0)) set({ driverPay: v }) }}
+                        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+                    </span>
+                  </dd>
+                </div>
+              )}
+              {!broker && truck && !driverPayLabel(truck) && !load.driverPay && <p className="ld-hint">Set how {truck.driver || 'the driver'} is paid in Trucks (25%, $0.65/mi or $300/load) — or type the amount here.</p>}
               <div><dt>{dispatcher ? `${dispatcher.name}’s pay · ${dispatcher.percent}%${broker ? ' of margin' : ''}` : `${w.dispatcher} pay`}</dt><dd>{dispatcher ? usd(Math.round(pay * 100) / 100) : '—'}</dd></div>
               {!dispatcher && <p className="ld-hint">{state.dispatchers.length ? `Pick the ${w.dispatcher.toLowerCase()} above to count their pay.` : `Add your ${w.dispatchers.toLowerCase()} and their percent in the ${w.dispatchers} tab.`}</p>}
             </dl>

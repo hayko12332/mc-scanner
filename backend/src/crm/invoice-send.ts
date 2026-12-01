@@ -123,3 +123,25 @@ export async function sendToFactoring(store: CrmStore, ws: number, user: CrmUser
   else await store.invoiceSent(ws, load as Load, data.number, to, false, new Date().toISOString().slice(0, 10));
   return { number: data.number, to };
 }
+
+/**
+ * A signed POD just landed on a load: if its carrier asked for it (factoringAuto) and the load is paid through
+ * factoring and not invoiced yet, the invoice packet (invoice + rate con, BOL, POD) goes to the factoring company by
+ * itself. The carrier and the board owner get a copy, so everyone sees what went out. Null when nothing was sent.
+ */
+export async function autoFactorOnPod(store: CrmStore, ws: number, loadId: number): Promise<{ number: string; to: string } | null> {
+  const load = await store.loadById(ws, loadId);
+  if (!load || load.invoicedOn || load.status === 'paid' || load.carrierId == null) return null;
+  if (load.payMethod && load.payMethod !== 'factoring') return null;
+  if (await store.invoiced(ws, loadId)) return null;
+  const owner = await store.owner(ws);
+  if (!owner) return null;
+  const state = await store.state(ws, owner);
+  if (isBrokerage(state.company)) return null;
+  const carrier = state.carriers.find((c) => c.id === load.carrierId);
+  if (!carrier?.factoringAuto || !carrier.factoring || !carrier.factoringEmail) return null;
+  const files = state.files.filter((f) => f.loadId === loadId && forInvoice(f.kind));
+  if (!files.some((f) => f.kind === 'pod')) return null;
+  const cc = [carrier.email, owner.email].map((e) => (e ?? '').trim().toLowerCase()).filter((e, i, a) => /^\S+@\S+\.\S{2,}$/.test(e) && a.indexOf(e) === i && e !== carrier.factoringEmail);
+  return sendToFactoring(store, ws, owner, loadId, carrier.factoringEmail, cc, files.map((f) => f.id), 'Sent automatically when the signed POD was added.');
+}

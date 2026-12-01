@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  billed, CHARGE_NAMES, codPart, daysBetween, gross, PAY_LABEL, PAY_METHODS, payOf, shortDate, today, usd,
+  billed, CHARGE_NAMES, codPart, daysBetween, driverPayLabel, driverPayOf, gross, tripDriverPay, PAY_LABEL, PAY_METHODS, payOf, shortDate, today, usd,
   type Auction, type Charge, type CrmCarrier, type CrmState, type Flag, type FlagInput, type FlagLevel, type Load, type LoadInput, type PayMethod, type Vehicle,
 } from '../../lib/crm'
 import { flagsFor } from '../../lib/flags'
@@ -261,6 +261,11 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
             </div>
           ))}
           <div className="tot"><span>{inTrip.length} loads · COD {usd(inTrip.reduce((s, l) => s + codPart(l), 0))}</span><b>{usd(inTrip.reduce((s, l) => s + gross(l), 0))}</b></div>
+          {(() => {
+            const t = state.trucks.find((x) => x.id === (inTrip.find((l) => l.truckId != null)?.truckId ?? -1))
+            const pay = tripDriverPay(inTrip, t)
+            return <div className="tot"><span>Driver pay{t?.driver ? ` · ${t.driver}` : ''}{t && driverPayLabel(t) ? ` · ${driverPayLabel(t)}` : ''}</span><b>{pay != null ? usd(pay) : 'set in Trucks'}</b></div>
+          })()}
           <button onClick={() => printTripSheet(state, trip, toast)}>Trip sheet for the driver</button>
         </div>
       )}
@@ -276,13 +281,16 @@ export function printTripSheet(state: CrmState, trip: string, toast: (m: string)
   const truck = state.trucks.find((t) => t.id === loads.find((l) => l.truckId != null)?.truckId)
   const carrier = state.carriers.find((c) => c.id === loads.find((l) => l.carrierId != null)?.carrierId)
   const cod = loads.reduce((s, l) => s + codPart(l), 0)
+  const pay = tripDriverPay(loads, truck)
+  const perMile = truck?.payType === 'mile' || truck?.payType === 'allmile'
   const rows = loads.map((l, i) => {
     const cars = (l.vehicles ?? []).map((v) => `<div class="car">${esc([v.year, v.make, v.model].filter(Boolean).join(' ') || 'Vehicle')}${v.color ? ` · ${esc(v.color)}` : ''}${v.vin ? ` · VIN <b>${esc(v.vin)}</b>` : ''}${v.inop ? ' · <b class="inop">INOP — winch</b>' : ''}</div>`).join('')
     const a = l.auction
     const auction = a ? `<div class="auc">${esc(a.name || 'Auction')}${a.lot ? ` · lot ${esc(a.lot)}` : ''}${a.gatePass ? ` · gate pass <b>${esc(a.gatePass)}</b>` : ''}${a.freeUntil ? ` · free storage until <b>${esc(shortDate(a.freeUntil))}</b>` : ''}</div>` : ''
     const c = codPart(l)
     return `<tr><td>${i + 1}</td><td>${esc(shortDate(l.date))}</td><td><b>${esc(place(l.origin))}</b> → <b>${esc(place(l.destination))}</b>${cars}${auction}${l.notes ? `<div class="muted">${esc(l.notes)}</div>` : ''}</td>
-      <td>${esc(l.broker)}${l.pro ? `<div class="muted">#${esc(l.pro)}</div>` : ''}</td><td class="n">${c ? `<b>${esc(usd(c))}</b>` : '—'}</td></tr>`
+      <td>${esc(l.broker)}${l.pro ? `<div class="muted">#${esc(l.pro)}</div>` : ''}</td><td class="n">${c ? `<b>${esc(usd(c))}</b>` : '—'}</td>
+      <td class="n">${perMile && !(l.driverPay && l.driverPay > 0) ? '' : (() => { const d = driverPayOf(l, truck); return d != null ? esc(usd(d)) : '—' })()}</td></tr>`
   }).join('')
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Trip ${esc(trip)}</title><style>
     body{font:12.5px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;margin:28px}
@@ -293,8 +301,9 @@ export function printTripSheet(state: CrmState, trip: string, toast: (m: string)
   </style></head><body>
     <h1>Trip sheet · ${esc(trip)}</h1>
     <div class="muted">${[carrier?.name, truck && [truck.unit && `Truck #${truck.unit}`, truck.driver].filter(Boolean).join(' · '), `${loads.length} loads`, `${loads.reduce((s, l) => s + (l.vehicles?.length ?? 0), 0)} vehicles`].filter(Boolean).map(esc).join(' · ')}</div>
-    <table><thead><tr><th>#</th><th>Pickup</th><th>Lane, vehicles, notes</th><th>Broker</th><th class="n">Collect COD</th></tr></thead><tbody>${rows}</tbody></table>
+    <table><thead><tr><th>#</th><th>Pickup</th><th>Lane, vehicles, notes</th><th>Broker</th><th class="n">Collect COD</th><th class="n">Driver pay</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="sum">${cod ? `Collect at delivery: <b>${esc(usd(cod))}</b> in total.` : 'Nothing to collect COD on this trip.'}</p>
+    <p class="sum">${pay != null ? `Driver pay for this trip: <b>${esc(usd(pay))}</b>${truck && driverPayLabel(truck) ? ` <span class="muted">(${esc(driverPayLabel(truck))}${perMile ? ', the road counted once for all loads' : ''})</span>` : ''}` : '<span class="muted">Driver pay: not set (Trucks → Driver pay).</span>'}</p>
     <script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`)
   w.document.close()
 }

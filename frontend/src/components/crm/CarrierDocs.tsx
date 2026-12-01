@@ -96,6 +96,15 @@ export function CarrierDocs({ carrier, state, api, save, toast, changed, broker 
           <small className={st.tone}>{carrier.insuranceExpires ? `${st.text} · you get an email 30, 7 and 1 day before` : 'Add the COI (AI reads the date) or type it — we email you before it runs out'}</small>
         </label>
         {!broker && (
+          <label className="iv-remind">
+            <input type="checkbox" checked={!!carrier.factoringAuto} disabled={!carrier.factoring || !carrier.factoringEmail}
+              onChange={(e) => save({ factoringAuto: e.target.checked })} />
+            {carrier.factoring && carrier.factoringEmail
+              ? <>Send the invoice packet to <b>{carrier.factoring}</b> by itself as soon as the signed POD is added (otherwise: the button on the load)</>
+              : <>Automatic sending to factoring: send one packet to the factoring company from a load first (it saves their email)</>}
+          </label>
+        )}
+        {!broker && (
           <label className="ld-field">
             <span>Dispatch fee is taken from</span>
             <div className="ld-input">

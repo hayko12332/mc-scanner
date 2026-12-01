@@ -465,7 +465,10 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           lane={api.lane}
           check={api.check}
           theme={theme}
-          docs={demo ? api : { ...api, sendFactoring: crm.sendFactoring }}
+          docs={demo ? api : {
+            ...api, sendFactoring: crm.sendFactoring,
+            setFactoringAuto: (c, on) => crm.updateCarrier(c.id, { ...c, factoringAuto: on }).then(() => toast(on ? `${c.name}: packets go to ${c.factoring} by themselves after the POD` : `${c.name}: send to factoring with the button`)),
+          }}
           toast={toast}
           changed={() => void reload()}
           demo={demo}
