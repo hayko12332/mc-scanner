@@ -122,14 +122,18 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 /** "Hauls": only carriers that listed this cargo class with FMCSA (e.g. car haulers). */
 export function CargoSelect({ filters, onFilters }: { filters: Filters; onFilters: (f: Filters) => void }) {
   return (
-    <label className="cargo-pick">
-      Hauls
-      <select value={filters.cargo ?? ''} onChange={(e) => onFilters({ ...filters, cargo: e.target.value })}>
+    <div className={`cargo-pick ${filters.cargo ? 'on' : ''}`}>
+      <label className="cargo-main">
+        <Icon name="truck" size={16} />
+        <span className="cargo-label">Hauls</span>
+        <select value={filters.cargo ?? ''} onChange={(e) => onFilters({ ...filters, cargo: e.target.value })}>
         <option value="">Any cargo</option>
         {CARGO_CHOICES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-      </select>
+        </select>
+        <Icon name="chevron" size={14} />
+      </label>
       {filters.cargo === CAR_HAULERS && (
-        <select aria-label="Trailer" value={filters.trailer ?? ''} onChange={(e) => onFilters({ ...filters, trailer: e.target.value as Filters['trailer'] })}
+        <select className={`cargo-sub ${filters.trailer ? 'on' : ''}`} aria-label="Trailer" value={filters.trailer ?? ''} onChange={(e) => onFilters({ ...filters, trailer: e.target.value as Filters['trailer'] })}
           title="From trailers seen at roadside inspections, the company’s name, email and website, and your own tags">
           <option value="">Open or enclosed</option>
           <option value="open">Open only</option>
@@ -138,6 +142,6 @@ export function CargoSelect({ filters, onFilters }: { filters: Filters; onFilter
         </select>
       )}
       {filters.cargo === CAR_HAULERS && <a className="help-link" href="/help/car-hauler-leads" target="_blank" rel="noopener">How we know</a>}
-    </label>
+    </div>
   )
 }

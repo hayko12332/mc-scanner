@@ -449,8 +449,6 @@ button.scan-go { min-width: 200px; font-size: 16px; border-radius: 14px; backgro
 button.scan-go:hover:not(:disabled) { filter: brightness(1.08); }
 button.scan-pause { border-radius: 14px; }
 .switches { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 20px; padding-top: 18px; border-top: 1px dashed var(--border); }
-.cargo-pick { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text); }
-.cargo-pick select { min-width: 0; max-width: 100%; }
 .switch { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 500; cursor: pointer; user-select: none; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .switch .track {
@@ -3756,7 +3754,6 @@ button.btn-sm.bad { color: var(--bad); border-color: color-mix(in srgb, var(--ba
 .ld-driver-in input { text-align: right; }
 
 /* Open / enclosed car haulers in New MC leads */
-.cargo-pick select + select { margin-left: 4px; }
 .trailer-chip { position: relative; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .trailer-chip select { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .trailer-chip.open { background: var(--accent-soft); color: var(--accent); }
@@ -3777,10 +3774,33 @@ button.btn-sm.bad { color: var(--bad); border-color: color-mix(in srgb, var(--ba
 .st-act .btn-sm.ghost:hover { color: var(--accent); }
 a.w-nav-btn { text-decoration: none; }
 /* Leads: cargo and trailer filters look like the other controls */
-.cargo-pick { gap: 10px; flex-wrap: wrap; }
-.cargo-pick select { height: 34px; padding: 0 30px 0 10px; border: 1px solid var(--border); border-radius: 8px; background-color: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
-.cargo-pick select:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.cargo-pick .help-link { font-size: 12.5px; }
 .trailer-chip { border: 1px solid var(--border); }
 .trailer-chip.open { border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .trailer-chip.enclosed, .trailer-chip.both { border-color: color-mix(in srgb, #7e22ce 30%, transparent); }
+
+/* "Hauls" cargo filter in New MC leads: a visible pill control, blue when a filter is on */
+.cargo-pick { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; font-size: 14px; color: var(--text); }
+.cargo-main {
+  position: relative; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px;
+  background: var(--surface-2); color: var(--text); cursor: pointer; max-width: 100%;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+}
+.cargo-main:hover { border-color: var(--accent); }
+.cargo-main:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.cargo-main > svg:first-child { color: var(--muted); flex: none; }
+.cargo-main > svg:last-child { color: var(--muted); flex: none; pointer-events: none; }
+.cargo-label { font-weight: 600; color: var(--muted); }
+.cargo-main select {
+  appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit;
+  font: inherit; font-weight: 600; padding: 0; height: 100%; cursor: pointer; min-width: 0; max-width: 100%; outline: 0;
+}
+.cargo-pick.on .cargo-main { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.cargo-pick.on .cargo-main > svg { color: var(--accent); }
+.cargo-sub {
+  height: 38px; padding: 0 30px 0 12px; border: 1.5px solid color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 10px;
+  background-color: var(--surface-2); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cargo-sub:hover, .cargo-sub:focus { outline: 0; border-color: var(--accent); }
+.cargo-sub.on { border-color: var(--accent); background-color: var(--accent-soft); color: var(--accent); }
+.cargo-pick .help-link { font-size: 12.5px; }
