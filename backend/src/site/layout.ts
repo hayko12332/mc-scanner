@@ -70,6 +70,8 @@ summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0;color:var(--mut
 .facts div{padding:14px 18px;border-bottom:1px solid var(--line)}.facts div:nth-child(odd){border-right:1px solid var(--line)}
 .facts dt{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}.facts dd{margin:3px 0 0;font-size:16px;font-weight:600}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#dcfce7;color:#15803d}
+.about{max-width:720px}
+.faq{margin:10px 0 26px}.faq>div{padding:14px 0;border-bottom:1px solid var(--line)}.faq dt{font-weight:700;font-size:15.5px}.faq dd{margin:6px 0 0;color:var(--muted);max-width:720px}
 .box{border:1px solid var(--line);border-radius:14px;padding:22px;background:var(--soft);margin:0 0 24px}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start;padding-bottom:48px}
 .list{list-style:none;margin:0;padding:0}.list li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}

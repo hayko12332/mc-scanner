@@ -33,6 +33,39 @@ const OWN_POINTS = {
 const stateHref = (st: string) => `/carriers/${st.toLowerCase()}`;
 const cityHref = (st: string, city: string) => `/carriers/${st.toLowerCase()}/${slug(city)}`;
 
+/** A unique, data-driven paragraph about the company (not boilerplate), so the page is worth indexing. */
+function about(c: PublicCompany): string {
+  const nm = name(c);
+  const where = place(c);
+  const broker = isBrokerOnly(c);
+  const parts = [`${nm} is a ${role(c)}${where ? ` based in ${where}` : ''}, registered with the FMCSA under MC-${c.mc} and USDOT ${c.dot}${c.operation && OPERATION[c.operation] ? ` for ${OPERATION[c.operation].toLowerCase()} operation` : ''}.`];
+  if (!broker && c.powerUnits) {
+    const ratio = c.drivers && c.powerUnits ? ` — about ${(c.drivers / c.powerUnits).toFixed(1)} driver${c.drivers / c.powerUnits === 1 ? '' : 's'} per truck` : '';
+    parts.push(`Its census record lists ${n(c.powerUnits)} power unit${c.powerUnits === 1 ? '' : 's'}${c.drivers ? ` and ${n(c.drivers)} driver${c.drivers === 1 ? '' : 's'}${ratio}` : ''}.`);
+  }
+  if (!broker && c.cargo.length) parts.push(`It is authorized to haul ${c.cargo.slice(0, 6).map((x) => x.toLowerCase()).join(', ')}${c.cargo.length > 6 ? ', among others' : ''}.`);
+  const age = years(c.addedOn);
+  if (age != null) parts.push(`${broker ? 'It' : 'The company'} has been in the FMCSA register since ${since(c.addedOn)}${age > 0 ? ` (about ${age} year${age === 1 ? '' : 's'})` : ''}${c.mcs150On ? `, with its most recent MCS-150 update in ${since(c.mcs150On)}` : ''}.`);
+  return parts.join(' ');
+}
+
+/** Company-specific Q&A (unique per page), rendered as text and as FAQPage structured data. */
+function faqFor(c: PublicCompany): { q: string; a: string }[] {
+  const nm = name(c);
+  const where = place(c);
+  const broker = isBrokerOnly(c);
+  const age = years(c.addedOn);
+  const faqs: { q: string; a: string }[] = [
+    { q: `What are ${nm}'s MC and USDOT numbers?`, a: `${nm} operates under MC-${c.mc} and USDOT ${c.dot}${where ? `, based in ${where}` : ''}.` },
+    { q: `Is ${nm} a carrier or a broker?`, a: `FMCSA registers ${nm} as a ${role(c)}${c.operation && OPERATION[c.operation] ? `, ${OPERATION[c.operation].toLowerCase()} operation` : ''}.` },
+  ];
+  if (!broker && c.powerUnits) faqs.push({ q: `How big is ${nm}'s fleet?`, a: `The FMCSA census lists ${n(c.powerUnits)} power unit${c.powerUnits === 1 ? '' : 's'}${c.drivers ? ` and ${n(c.drivers)} driver${c.drivers === 1 ? '' : 's'}` : ''} for ${nm}. Fleet size changes over time — check the live record for current numbers.` });
+  if (!broker && c.cargo.length) faqs.push({ q: `What does ${nm} haul?`, a: `${nm} lists these cargo types with FMCSA: ${c.cargo.join(', ')}.` });
+  if (age != null) faqs.push({ q: `How long has ${nm} been in business with FMCSA?`, a: `${nm} has held FMCSA registration since ${since(c.addedOn)}${age > 0 ? `, about ${age} year${age === 1 ? '' : 's'}` : ''}.` });
+  faqs.push({ q: `How do I verify ${nm} before working with them?`, a: `Check MC-${c.mc} live with FMCSA for current operating authority and insurance on file before you ${broker ? 'haul for them' : 'book a load or pay an invoice'} — authority can be revoked and insurance can lapse at any time.` });
+  return faqs;
+}
+
 /** /mc/<number> */
 export async function companyPage(mc: number): Promise<{ status: number; html: string }> {
   const c = await companiesStore.byMc(mc);
@@ -45,6 +78,7 @@ export async function companyPage(mc: number): Promise<{ status: number; html: s
   const fleet = c.powerUnits ? `${n(c.powerUnits)} power unit${c.powerUnits === 1 ? '' : 's'}` : '';
   const drivers = c.drivers ? `${n(c.drivers)} driver${c.drivers === 1 ? '' : 's'}` : '';
   const neighbors = (c.city ? await companiesStore.neighbors(c) : []).filter((x) => !isSuppressed(x.mc, x.dot));
+  const faqs = faqFor(c);
   const title = `${nm} — MC ${c.mc}, USDOT ${c.dot}${where ? ` · ${where}` : ''} | HaulPanel`;
   const description = `${nm} (MC ${c.mc}, USDOT ${c.dot}) is a ${role(c)}${where ? ` in ${where}` : ''}${fleet ? ` with ${fleet}${drivers ? ` and ${drivers}` : ''}` : ''}. Check its authority, insurance and safety before you book.`;
   const facts: [string, string][] = [
@@ -73,7 +107,10 @@ export async function companyPage(mc: number): Promise<{ status: number; html: s
   : `<a class="btn big" href="${watchHref(c.mc)}" data-t="watch">Watch this carrier — free</a>`}</div>
 </div>
 <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+<p class="about">${esc(about(c))}</p>
 ${c.cargo.length ? `<h2>Cargo carried</h2><p class="muted">${c.cargo.map(esc).join(' · ')}</p>` : ''}
+<h2>${esc(nm)} — frequently asked questions</h2>
+<dl class="faq">${faqs.map((f) => `<div><dt>${esc(f.q)}</dt><dd>${esc(f.a)}</dd></div>`).join('')}</dl>
 <h2>Before you work with ${esc(nm)}</h2>
 <p class="muted">The facts above come from the FMCSA company census, updated weekly. Operating authority can be revoked and insurance can lapse at any time — check them live before you book a load or pay an invoice.</p>
 <div class="actions"><a class="btn primary big" href="${lookupHref(c.mc)}" data-t="check">Check authority &amp; insurance live</a><a class="btn big" href="https://safer.fmcsa.dot.gov/query.asp?searchtype=ANY&amp;query_type=queryCarrierSnapshot&amp;query_param=USDOT&amp;query_string=${c.dot}" rel="nofollow noopener">FMCSA SAFER snapshot</a></div>
@@ -105,6 +142,7 @@ ${isBrokerOnly(c)
           identifier: [{ '@type': 'PropertyValue', propertyID: 'MC', value: String(c.mc) }, { '@type': 'PropertyValue', propertyID: 'USDOT', value: String(c.dot) }],
           ...(c.drivers ? { numberOfEmployees: { '@type': 'QuantitativeValue', value: c.drivers } } : {}) },
         breadcrumbs([['Carrier directory', '/carriers'], ...(STATES[c.state] ? [[stateName(c.state), stateHref(c.state)] as [string, string]] : []), [nm, `/mc/${c.mc}`]]),
+        { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) },
       ],
     }),
   };
