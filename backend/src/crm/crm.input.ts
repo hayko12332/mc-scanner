@@ -85,7 +85,7 @@ export function vehicles(v: unknown): Vehicle[] {
     const r = (x ?? {}) as Record<string, unknown>;
     const out: Vehicle = {
       year: text(r.year, 4).replace(/\D/g, ''), make: text(r.make, 40), model: text(r.model, 60), vin: vin(r.vin), color: text(r.color, 30),
-      inop: r.inop === true,
+      inop: r.inop === true, ...(r.oversize === true ? { oversize: true } : {}),
     };
     return out.year || out.make || out.model || out.vin ? [out] : [];
   });
@@ -149,7 +149,8 @@ export function truckInput(b: Record<string, unknown> = {}): TruckInput {
   const payType = (DRIVER_PAY_TYPES as readonly unknown[]).includes(b.payType) ? (b.payType as DriverPayType) : undefined;
   const payRate = b.payRate === undefined ? undefined : amount(b.payRate);
   if (payType === 'percent' && (payRate ?? 0) > 100) throw new BadRequestException('Driver pay percent must be between 0 and 100');
-  return { carrierId: id(b.carrierId), unit, driver, phone: text(b.phone, 40), ...(payType === undefined ? {} : { payType }), ...(payRate === undefined ? {} : { payRate }) };
+  const trailerSlots = b.trailerSlots === undefined ? undefined : Math.min(20, Math.max(0, Math.round(money(b.trailerSlots))));
+  return { carrierId: id(b.carrierId), unit, driver, phone: text(b.phone, 40), ...(payType === undefined ? {} : { payType }), ...(payRate === undefined ? {} : { payRate }), ...(trailerSlots === undefined ? {} : { trailerSlots }) };
 }
 
 export function dispatcherInput(b: Record<string, unknown> = {}): { name: string; percent: number } {

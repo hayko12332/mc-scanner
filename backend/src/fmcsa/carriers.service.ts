@@ -5,6 +5,7 @@ import { LEAD_KINDS, type Authority, type Carrier, type LeadKind, type LeadsDay,
 import { docketToMc, docketVariants, joinAddress, legacyDocket } from './normalize.js';
 import { LeadsStore } from './leads.store.js';
 import { DATASETS, inList, SocrataClient } from './socrata.client.js';
+import { isSuppressed } from './suppression.js';
 
 /** Keeps Socrata URLs short: IN lists are split into chunks of this many values. */
 const CHUNK = 150;
@@ -81,8 +82,11 @@ export class CarriersService implements OnModuleInit, OnModuleDestroy {
    * Answers come from memory or the database; a day is fetched again from FMCSA only after FMCSA's file changed
    * (once a day, about 10:10 UTC). Out-of-date recent days are refreshed before answering, older ones in the background.
    */
-  newOn(date: string, kind: LeadKind = 'carrier'): Promise<LeadsDay> {
-    return this.day(date, kind, Date.now() - Date.parse(date) < 3 * DAY_MS);
+  async newOn(date: string, kind: LeadKind = 'carrier'): Promise<LeadsDay> {
+    const data = await this.day(date, kind, Date.now() - Date.parse(date) < 3 * DAY_MS);
+    // Companies that opted out are never listed (nor in exports / samples, which come from this).
+    const kept = data.carriers.filter((c) => !isSuppressed(c.mc, c.dot));
+    return kept.length === data.carriers.length ? data : { ...data, carriers: kept };
   }
 
   private async day(date: string, kind: LeadKind, waitIfStale: boolean): Promise<LeadsDay> {

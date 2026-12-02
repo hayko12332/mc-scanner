@@ -11,6 +11,7 @@ import { HomePage } from './pages/HomePage'
 import { ScannerPage } from './pages/ScannerPage'
 import { CrmPage } from './pages/CrmPage'
 import { TrackPage } from './pages/TrackPage'
+import { DriverUploadPage } from './pages/DriverUploadPage'
 import { crm, type CrmUser } from './lib/crm'
 import { firstName, MeContext } from './lib/me'
 
@@ -48,6 +49,7 @@ export default function App() {
     : hash.startsWith('#/feedback') ? 'feedback'
     : hash.startsWith('#/crm') ? 'crm'
     : hash.startsWith('#/track/') ? 'track'
+    : hash.startsWith('#/upload/') ? 'upload'
     : hash.startsWith('#/leads') ? 'leads'
     : hash.startsWith('#/scan') ? 'scan'
     : 'home'
@@ -69,7 +71,7 @@ export default function App() {
 
   // The public site is light like the landing page; the board has its own light/dark theme.
   useLayoutEffect(() => {
-    document.documentElement.classList.toggle('site-light', page !== 'crm' && page !== 'track')
+    document.documentElement.classList.toggle('site-light', page !== 'crm' && page !== 'track' && page !== 'upload')
   }, [page])
 
   // Signed in or not, for the header on every page; checked again on each page change (after signing in or out on the board).
@@ -134,7 +136,8 @@ export default function App() {
   return (
     <MeContext.Provider value={me}>
       {page === 'track' && <TrackPage token={decodeURIComponent(hash.slice('#/track/'.length).split('?')[0])} />}
-      {page !== 'crm' && page !== 'track' && (
+      {page === 'upload' && <DriverUploadPage token={decodeURIComponent(hash.slice('#/upload/'.length).split('?')[0])} />}
+      {page !== 'crm' && page !== 'track' && page !== 'upload' && (
       <header className="nav nav-light">
         <div className="wrap nav-inner">
           <a href="#/" className="brand" aria-label="HaulPanel home">
@@ -167,7 +170,7 @@ export default function App() {
       )}
 
       {page === 'crm' && <CrmPage toast={toast.show} tool={boardTool} setTool={openBoardTool} toolSlot={setBoardSlot} onMe={rememberMe} />}
-      <main className="wrap" hidden={page === 'crm' || page === 'track'}>
+      <main className="wrap" hidden={page === 'crm' || page === 'track' || page === 'upload'}>
         {page === 'home' && <HomePage backendOk={backendOk} />}
         {/* Lookup and the lead tools live here, or inside the dispatch board when opened from its sidebar (see below). */}
         <div ref={homeSlot} />
@@ -196,7 +199,7 @@ export default function App() {
         toolsNode,
       )}
 
-      {page !== 'crm' && page !== 'track' && <Footer telegram={telegram} lastLookup={lastLookup} backendOk={backendOk} />}
+      {page !== 'crm' && page !== 'track' && page !== 'upload' && <Footer telegram={telegram} lastLookup={lastLookup} backendOk={backendOk} />}
       <div className={`toast ${toast.message ? 'show' : ''}`}>{toast.message}</div>
     </MeContext.Provider>
   )

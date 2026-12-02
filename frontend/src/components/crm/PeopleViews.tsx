@@ -304,39 +304,49 @@ export function DispatchersView({ state, add, save, remove, team }: {
 }
 
 /** Trucks and drivers of the carriers: what each truck grossed this week, its miles and RPM. */
-export interface DriverActions { link: (truckId: number) => Promise<{ url: string }>; disconnect: (truckId: number) => Promise<unknown> }
+export interface DriverActions { link: (truckId: number) => Promise<{ url: string; web: string }>; disconnect: (truckId: number) => Promise<unknown> }
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`
 }
 
-/** The driver's Telegram: a link to send them once; then their status, photos and location come in by themselves. */
+/**
+ * The driver's links: Telegram (loads, BOL/POD, live location) and a no-login web page the driver opens on the phone
+ * to send pickup / delivery condition photos. Once connected, status and location come in by themselves.
+ */
 function DriverApp({ t, state, actions }: { t: Truck; state: CrmState; actions: DriverActions }) {
-  const [url, setUrl] = useState('')
+  const [links, setLinks] = useState<{ url: string; web: string } | null>(null)
   const [err, setErr] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState('')
   const driver = state.drivers?.find((d) => d.truckId === t.id)
   const pos = state.positions?.find((p) => p.truckId === t.id)
-  if (driver) return (
-    <div className="tm">
-      <span className="tm-on">✓ {driver.name || 'Driver'} on Telegram{pos ? ` · ${pos.live ? '📍 live, ' : '📍 '}${ago(pos.at)}` : ''}</span>
-      <button className="w-link" onClick={() => { if (confirm('Disconnect this driver’s Telegram from the truck?')) void actions.disconnect(t.id) }}>Disconnect</button>
-    </div>
-  )
-  if (url) {
-    const msg = `Hi${t.driver ? ` ${t.driver.split(' ')[0]}` : ''}, tap this link to connect to our dispatch in Telegram (loads, BOL/POD photos, location): ${url}`
-    return (
-      <div className="tm tm-link">
-        <code title={url}>{url.replace(/^https:\/\//, '')}</code>
-        <button className="w-link" onClick={() => void navigator.clipboard.writeText(msg).then(() => setCopied(true))}>{copied ? 'Copied ✓' : 'Copy message'}</button>
-        {t.phone && <a className="w-link" href={`sms:${t.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(msg)}`}>Text it</a>}
-      </div>
-    )
-  }
+  const first = t.driver ? ` ${t.driver.split(' ')[0]}` : ''
+  const gen = () => { setErr(''); void actions.link(t.id).then(setLinks, (e: Error) => setErr(e.message)) }
+  const tgMsg = links && `Hi${first}, tap this link to connect to our dispatch in Telegram (loads, BOL/POD photos, location): ${links.url}`
+  const webMsg = links && `Hi${first}, open this link on your phone to send pickup and delivery photos — no app, no login: ${links.web}`
   return (
     <div className="tm">
-      <button className="w-link" onClick={() => void actions.link(t.id).then((r) => setUrl(r.url), (e: Error) => setErr(e.message))}>+ Connect driver’s Telegram</button>
+      {driver && <span className="tm-on">✓ {driver.name || 'Driver'} on Telegram{pos ? ` · ${pos.live ? '📍 live, ' : '📍 '}${ago(pos.at)}` : ''}</span>}
+      {!links && (
+        <button className="w-link" onClick={gen}>{driver ? 'Photo link' : '+ Connect driver'}</button>
+      )}
+      {driver && <button className="w-link" onClick={() => { if (confirm('Disconnect this driver’s Telegram from the truck?')) void actions.disconnect(t.id) }}>Disconnect</button>}
+      {links && (
+        <div className="tm-links">
+          {links.url && (
+            <div className="tm-link">
+              <code title={links.url}>Telegram: {links.url.replace(/^https:\/\//, '')}</code>
+              <button className="w-link" onClick={() => void navigator.clipboard.writeText(tgMsg!).then(() => setCopied('tg'))}>{copied === 'tg' ? 'Copied ✓' : 'Copy'}</button>
+            </div>
+          )}
+          <div className="tm-link">
+            <code title={links.web}>Photos (web): {links.web.replace(/^https:\/\//, '')}</code>
+            <button className="w-link" onClick={() => void navigator.clipboard.writeText(webMsg!).then(() => setCopied('web'))}>{copied === 'web' ? 'Copied ✓' : 'Copy'}</button>
+            {t.phone && <a className="w-link" href={`sms:${t.phone.replace(/[^\d+]/g, '')}?&body=${encodeURIComponent(webMsg!)}`}>Text</a>}
+          </div>
+        </div>
+      )}
       {err && <span className="tm-wait">{err}</span>}
     </div>
   )
@@ -369,13 +379,13 @@ export function TrucksView({ state, add, update, remove, drivers }: {
   update: (t: Truck) => Promise<unknown>
   remove: (id: number) => Promise<unknown>
 }) {
-  const blank = { unit: '', carrierId: state.carriers.length === 1 ? String(state.carriers[0].id) : '', driver: '', phone: '' }
+  const blank = { unit: '', carrierId: state.carriers.length === 1 ? String(state.carriers[0].id) : '', driver: '', phone: '', trailer: '' }
   const [v, setV] = useState(blank)
   const set = (k: keyof typeof v, value: string) => setV((x) => ({ ...x, [k]: value }))
   const save = (t: Truck, patch: Partial<TruckInput>) => { update({ ...t, ...patch }).catch(() => undefined) }
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    await add({ unit: v.unit.trim(), driver: v.driver.trim(), phone: v.phone.trim(), carrierId: v.carrierId ? Number(v.carrierId) : null })
+    await add({ unit: v.unit.trim(), driver: v.driver.trim(), phone: v.phone.trim(), carrierId: v.carrierId ? Number(v.carrierId) : null, trailerSlots: v.trailer ? Number(v.trailer) : 0 })
     setV((x) => ({ ...blank, carrierId: x.carrierId }))
   }
   const carrierName = new Map(state.carriers.map((c) => [c.id, c.name]))
@@ -396,6 +406,7 @@ export function TrucksView({ state, add, update, remove, drivers }: {
         </select>
         <input className="w-grow" placeholder="Driver" aria-label="Driver" value={v.driver} onChange={(e) => set('driver', e.target.value)} />
         <input placeholder="Driver phone" aria-label="Driver phone" value={v.phone} onChange={(e) => set('phone', e.target.value)} />
+        <input className="w-mc" placeholder="Trailer (cars)" aria-label="Trailer car slots" inputMode="numeric" title="How many cars the trailer holds (3, 4, 7…)" value={v.trailer} onChange={(e) => set('trailer', e.target.value.replace(/\D/g, '').slice(0, 2))} />
         <button className="primary" disabled={!v.unit.trim() && !v.driver.trim()}>+ Add truck</button>
       </form>
 
@@ -417,7 +428,13 @@ export function TrucksView({ state, add, update, remove, drivers }: {
             {!rows.length && <tr className="lt-empty"><td colSpan={12}>No trucks yet. Add each truck and its driver to see weekly gross per truck and plan deadhead.</td></tr>}
             {rows.map(({ t, s }) => (
               <tr key={t.id} className="lt-row">
-                <td className="pv-name"><EditText value={t.unit} display={t.unit ? `#${t.unit}` : undefined} onSave={(x) => save(t, { unit: x })} /></td>
+                <td className="pv-name">
+                  <EditText value={t.unit} display={t.unit ? `#${t.unit}` : undefined} onSave={(x) => save(t, { unit: x })} />
+                  <div className="tm tm-trailer"><span className="pv-trailer-l">Trailer</span>
+                    <EditText value={t.trailerSlots ? String(t.trailerSlots) : ''} placeholder="cars" display={t.trailerSlots ? `${t.trailerSlots}-car` : undefined}
+                      onSave={(x) => save(t, { trailerSlots: Math.max(0, Math.min(20, parseInt(x, 10) || 0)) })} />
+                  </div>
+                </td>
                 <td>
                   <EditSelect value={String(t.carrierId ?? '')} label="Carrier" onSave={(x) => save(t, { carrierId: x ? Number(x) : null })}
                     options={[['', '—'], ...state.carriers.map((c): [string, string] => [String(c.id), c.name])]} />

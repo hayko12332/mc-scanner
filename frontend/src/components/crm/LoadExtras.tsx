@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  billed, CHARGE_NAMES, codPart, daysBetween, driverPayLabel, driverPayOf, gross, tripDriverPay, PAY_LABEL, PAY_METHODS, payOf, shortDate, today, usd,
+  billed, CHARGE_NAMES, codPart, daysBetween, driverPayLabel, driverPayOf, gross, tripDriverPay, PAY_LABEL, PAY_METHODS, payOf, shortDate, today, usd, vehicleSlots,
   type Auction, type Charge, type CrmCarrier, type CrmState, type Flag, type FlagInput, type FlagLevel, type Load, type LoadInput, type PayMethod, type Vehicle,
 } from '../../lib/crm'
 import { flagsFor } from '../../lib/flags'
@@ -250,7 +250,7 @@ export function VehiclesBox({ load, set }: { load: Load; set: (p: Partial<LoadIn
       <h3 className="lx-h3">Vehicles{cars.length ? <span className="count">{cars.length}</span> : null}{inop ? <span className="tag-pill block">{inop} inop</span> : null}<HelpLink topic="vehicles-and-auctions" /></h3>
       {cars.length > 0 && (
         <div className="lx-cars">
-          <div className="lx-car lx-car-head" aria-hidden="true"><span>Year</span><span>Make</span><span>Model</span><span>VIN</span><span>Inop</span><span /></div>
+          <div className="lx-car lx-car-head" aria-hidden="true"><span>Year</span><span>Make</span><span>Model</span><span>VIN</span><span>Inop</span><span title="Oversized — takes 2 trailer slots">Big</span><span /></div>
           {cars.map((c, i) => (
             <div key={i} className="lx-car">
               <Cell className="y" label="Year" placeholder="2021" inputMode="numeric" value={c.year} onSave={(v) => edit(i, { year: v.replace(/\D/g, '').slice(0, 4) })} />
@@ -258,6 +258,7 @@ export function VehiclesBox({ load, set }: { load: Load; set: (p: Partial<LoadIn
               <Cell label="Model" placeholder="Camry" value={c.model} onSave={(v) => edit(i, { model: v })} />
               <Cell className={`vin ${vinOk(c.vin) ? '' : 'bad'}`} label="VIN" placeholder="17 characters" value={c.vin} onSave={(v) => edit(i, { vin: v.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
               <input type="checkbox" className="lx-inop-box" aria-label="Inoperable" title="Inoperable — needs a winch" checked={c.inop} onChange={(e) => edit(i, { inop: e.target.checked })} />
+              <input type="checkbox" className="lx-big-box" aria-label="Oversized" title="Oversized (SUV / dually / 2-axle) — takes two car slots on the trailer" checked={!!c.oversize} onChange={(e) => edit(i, { oversize: e.target.checked })} />
               <button className="x-btn" aria-label="Remove vehicle" onClick={() => put(cars.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
             </div>
           ))}
@@ -300,6 +301,9 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
   const nextName = () => `T-${Math.max(0, ...state.loads.map((l) => Number(/^T-(\d+)$/.exec(l.trip ?? '')?.[1] ?? 0))) + 1}`
   const t = state.trucks.find((x) => x.id === (inTrip.find((l) => l.truckId != null)?.truckId ?? -1))
   const pay = tripDriverPay(inTrip, t)
+  const slots = inTrip.reduce((s, l) => s + vehicleSlots(l.vehicles), 0)
+  const cap = t?.trailerSlots ?? 0
+  const truckName = t?.unit ? `truck #${t.unit}` : 'this truck'
   return (
     <div className="lx-trip">
       <label className="ld-field">
@@ -315,7 +319,10 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
       </label>
       {inTrip.length > 0 && (
         <div className="lx-trip-card">
-          <div className="lx-trip-head"><b>Trip {trip}</b><span>{inTrip.length} {inTrip.length === 1 ? 'load' : 'loads'} · {inTrip.reduce((s, l) => s + (l.vehicles?.length ?? 0), 0)} vehicles</span></div>
+          <div className="lx-trip-head"><b>Trip {trip}</b><span>{inTrip.length} {inTrip.length === 1 ? 'load' : 'loads'} · {slots} {slots === 1 ? 'slot' : 'slots'}{cap ? ` of ${cap}` : ''}</span></div>
+          {cap > 0 && slots > cap && <p className="ld-hint bad">⚠ This trip needs {slots} car slots but {truckName} holds {cap}. Move a car to another truck or trip, or raise the trailer size in Trucks.</p>}
+          {cap > 0 && slots <= cap && slots > 0 && <p className="ld-hint">{cap - slots} of {cap} slots free on {truckName}{inTrip.some((l) => (l.vehicles ?? []).some((v) => v.oversize)) ? ' (an oversized car counts as 2)' : ''}.</p>}
+          {cap === 0 && t && <p className="ld-hint">Set {truckName}’s trailer size in Trucks to warn when a trip overbooks it.</p>}
           {inTrip.map((l) => (
             <div key={l.id} className={`lx-trip-row ${l.id === load.id ? 'me' : ''}`}>
               <span><small>{shortDate(l.date)}</small> {l.broker || '—'} <em>{place(l.origin)} → {place(l.destination)}</em></span>

@@ -1,5 +1,6 @@
 import { companiesStore, slug, titleCase, type PlaceStats, type PublicCompany } from './companies.store.js';
 import { esc, page, SITE, stateName, STATES } from './layout.js';
+import { isSuppressed } from '../fmcsa/suppression.js';
 
 // Public company pages: /mc/<number> for every active company with an MC number, and the directory that links
 // them (/carriers → state → city), so search engines can reach all of them.
@@ -36,12 +37,14 @@ const cityHref = (st: string, city: string) => `/carriers/${st.toLowerCase()}/${
 export async function companyPage(mc: number): Promise<{ status: number; html: string }> {
   const c = await companiesStore.byMc(mc);
   if (!c) return { status: 404, html: notFound(mc) };
+  // A company that opted out has no public profile page.
+  if (isSuppressed(c.mc, c.dot)) return { status: 404, html: notFound(mc) };
   const nm = name(c);
   const where = place(c);
   const age = years(c.addedOn);
   const fleet = c.powerUnits ? `${n(c.powerUnits)} power unit${c.powerUnits === 1 ? '' : 's'}` : '';
   const drivers = c.drivers ? `${n(c.drivers)} driver${c.drivers === 1 ? '' : 's'}` : '';
-  const neighbors = c.city ? await companiesStore.neighbors(c) : [];
+  const neighbors = (c.city ? await companiesStore.neighbors(c) : []).filter((x) => !isSuppressed(x.mc, x.dot));
   const title = `${nm} — MC ${c.mc}, USDOT ${c.dot}${where ? ` · ${where}` : ''} | HaulPanel`;
   const description = `${nm} (MC ${c.mc}, USDOT ${c.dot}) is a ${role(c)}${where ? ` in ${where}` : ''}${fleet ? ` with ${fleet}${drivers ? ` and ${drivers}` : ''}` : ''}. Check its authority, insurance and safety before you book.`;
   const facts: [string, string][] = [
@@ -237,7 +240,7 @@ ${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></det
 }
 
 function companyList(rows: PublicCompany[]) {
-  return `<ul class="list">${rows.map((x) => `<li><span><a href="/mc/${x.mc}">${esc(name(x))}</a>${x.city ? ` <small class="muted">${esc(titleCase(x.city))}</small>` : ''}</span><small>${kindsOf(x).includes('Broker') && !kindsOf(x).includes('Carrier') ? 'Broker · ' : ''}MC ${x.mc}${x.powerUnits ? ` · ${n(x.powerUnits)} truck${x.powerUnits === 1 ? '' : 's'}` : ''}</small></li>`).join('')}</ul>`;
+  return `<ul class="list">${rows.filter((x) => !isSuppressed(x.mc, x.dot)).map((x) => `<li><span><a href="/mc/${x.mc}">${esc(name(x))}</a>${x.city ? ` <small class="muted">${esc(titleCase(x.city))}</small>` : ''}</span><small>${kindsOf(x).includes('Broker') && !kindsOf(x).includes('Carrier') ? 'Broker · ' : ''}MC ${x.mc}${x.powerUnits ? ` · ${n(x.powerUnits)} truck${x.powerUnits === 1 ? '' : 's'}` : ''}</small></li>`).join('')}</ul>`;
 }
 
 function pager(base: string, pageNo: number, total: number) {

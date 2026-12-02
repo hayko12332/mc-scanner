@@ -20,7 +20,9 @@ export interface CrmCarrier {
 export type PayMethod = '' | 'factoring' | 'quickpay' | 'direct' | 'cod'
 export const PAY_METHODS: [PayMethod, string][] = [['', 'Carrier’s usual'], ['factoring', 'Factoring'], ['quickpay', 'QuickPay'], ['direct', 'Direct (ACH / check)'], ['cod', 'COD — driver collects all']]
 export interface Charge { label: string; amount: number }
-export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean }
+export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean; /** Oversized (SUV / dually / 2-axle): takes two car slots. */ oversize?: boolean }
+/** Trailer slots a set of cars takes: one each, two for an oversized one. */
+export const vehicleSlots = (vs?: Vehicle[]) => (vs ?? []).reduce((n, v) => n + (v.oversize ? 2 : 1), 0)
 export interface Auction { name: string; lot: string; gatePass: string; freeUntil: string | null }
 /** Accessorials car haulers bill most, offered as one-tap names. */
 export const CHARGE_NAMES = ['Winch', 'Storage', 'Dry run', 'Inop fee', 'Gate fee', 'Extra stop', 'Fuel surcharge']
@@ -36,6 +38,8 @@ export interface Truck {
   id: number; carrierId: number | null; unit: string; driver: string; phone: string
   /** How the driver is paid: % of gross, per loaded mile, per mile incl. empty, or flat per load. */
   payType?: DriverPayType; payRate?: number
+  /** Cars the truck's trailer holds (3, 4, 7…); 0 = not set. Warns when a trip overbooks it. */
+  trailerSlots?: number
 }
 export const STATUSES = [
   { id: 'booked', label: 'Booked' },
@@ -189,7 +193,12 @@ export interface Team {
   members: { userId: number; name: string; email: string; dispatcherId: number | null }[]
   invites: { id: number; email: string; dispatcherId: number | null; expiresAt: string }[]
 }
-export const FILE_KINDS = [['ratecon', 'Rate con'], ['bol', 'BOL'], ['pod', 'POD'], ['invoice', 'Invoice'], ['carrier_rc', 'Carrier rate con'], ['other', 'Other']] as const
+/** The no-login driver web page (#/upload/<token>): the load on their truck right now. */
+export interface DriverPageView {
+  company: string; unit: string; driver: string
+  load: { pro: string; origin: string; destination: string; date: string; status: LoadStatus } | null
+}
+export const FILE_KINDS = [['ratecon', 'Rate con'], ['bol', 'BOL'], ['pod', 'POD'], ['photos', 'Photos'], ['invoice', 'Invoice'], ['carrier_rc', 'Carrier rate con'], ['other', 'Other']] as const
 /** Documents kept on a carrier: what brokers ask for to set it up. */
 export const CARRIER_FILE_KINDS = [['w9', 'W-9'], ['coi', 'Insurance (COI)'], ['authority', 'MC authority letter'], ['agreement', 'Dispatch agreement'], ['other', 'Other']] as const
 export type FileKind = (typeof FILE_KINDS)[number][0] | (typeof CARRIER_FILE_KINDS)[number][0]
@@ -491,7 +500,12 @@ export const crm = {
   aiThread: (id: string) => call<AiView>('GET', `/ai/thread/${encodeURIComponent(id)}`),
   aiThreads: () => call<{ id: string; title: string; updatedAt: string }[]>('GET', '/ai/threads'),
   aiDeleteThread: (id: string) => call('DELETE', `/ai/thread/${encodeURIComponent(id)}`),
-  driverLink: (truckId: number) => call<{ url: string }>('POST', `/trucks/${truckId}/driver-link`),
+  driverLink: (truckId: number) => call<{ url: string; web: string }>('POST', `/trucks/${truckId}/driver-link`),
+  /** No-login driver web page: the current load behind a driver link. */
+  driverPage: (token: string) => call<DriverPageView>('GET', `/d/${encodeURIComponent(token)}`),
+  /** A driver uploads one pickup / delivery condition photo from the web link (no login). */
+  driverPhoto: (token: string, stage: 'pickup' | 'delivery', file: Blob) =>
+    sendBytes<{ ok: true; name: string; stage: string }>(`/d/${encodeURIComponent(token)}/photo?stage=${stage}`, file),
   disconnectDriver: (truckId: number) => call('DELETE', `/trucks/${truckId}/driver`),
   trackingLink: (loadId: number) => call<{ url: string }>('POST', `/loads/${loadId}/tracking`),
   track: (token: string) => call<TrackingView>('GET', `/track/${encodeURIComponent(token)}`),

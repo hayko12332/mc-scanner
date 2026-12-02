@@ -1380,15 +1380,48 @@ export class CrmController {
 
   // Drivers on Telegram and tracking links
 
-  /** A Telegram link for the truck's driver: one tap connects them to this truck in the bot. */
+  /** Links for the truck's driver: Telegram (one tap connects them) and a no-login web page for photos. */
   @Post('trucks/:id/driver-link')
   @HttpCode(200)
   async driverLink(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
     const { ws } = await this.auth(req);
-    const bot = this.telegram.links().bot;
-    if (!bot) throw new ServiceUnavailableException('The Telegram bot is not available right now');
     const token = found(await this.store!.createDriverLink(ws, id));
-    return { url: `${bot}?start=drv_${token}` };
+    const bot = this.telegram.links().bot;
+    const base = config.publicUrl || 'https://haulpanel.com';
+    return { url: bot ? `${bot}?start=drv_${token}` : '', web: `${base}/#/upload/${token}` };
+  }
+
+  /** No-login page for a driver (web link): the load on their truck now, so they can send condition photos. */
+  @Get('d/:token')
+  async driverPage(@Req() req: Request, @Param('token') token: string) {
+    if (!this.milesLimiter.take(ipOf(req))) throw new HttpException('Too many requests, try again in a few minutes', 429);
+    const ctx = await this.need().driverLinkContext(text(token, 60));
+    if (!ctx) throw new NotFoundException('This link is not valid or has expired — ask your dispatcher for a new one');
+    const load = await this.store!.currentLoad(ctx.ws, ctx.truckId);
+    return {
+      company: ctx.company, unit: ctx.unit, driver: ctx.driver,
+      load: load ? { pro: load.pro, origin: load.origin, destination: load.destination, date: load.date, status: load.status } : null,
+    };
+  }
+
+  /** A driver sends a pickup / delivery condition photo from the web link (no login); it attaches to the load and its packet. */
+  @Post('d/:token/photo')
+  @HttpCode(200)
+  async driverPhoto(@Req() req: Request, @Param('token') token: string, @Body() body: unknown, @Query('stage') stage = '') {
+    if (!this.milesLimiter.take(ipOf(req))) throw new HttpException('Too many uploads, try again in a few minutes', 429);
+    const ctx = await this.need().driverLinkContext(text(token, 60));
+    if (!ctx) throw new NotFoundException('This link is not valid or has expired');
+    const load = await this.store!.currentLoad(ctx.ws, ctx.truckId);
+    if (!load) throw new NotFoundException('No load is on your truck yet — your dispatcher will add it');
+    if (!Buffer.isBuffer(body) || !body.length) throw new BadRequestException('Send the photo as application/octet-stream');
+    if (body.length > 10 * 1024 * 1024) throw new BadRequestException('The photo is over 10 MB');
+    const type = sniff(body);
+    if (!type || type === 'application/pdf') throw new BadRequestException('Send a photo (JPEG or PNG)');
+    const when = stage === 'delivery' ? 'Delivery' : 'Pickup';
+    const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', '-');
+    const name = `${when} photo ${load.pro || load.id} ${stamp}.${type === 'image/png' ? 'png' : 'jpg'}`;
+    const f = found(await this.store!.addFile(ctx.ws, load.id, { kind: 'photos', name, mime: type, data: body }));
+    return { ok: true, name: f.name, stage: when.toLowerCase() };
   }
 
   @Delete('trucks/:id/driver')

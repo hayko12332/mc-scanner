@@ -60,6 +60,8 @@ export interface Truck {
   payType?: DriverPayType;
   /** Percent, dollars per mile or dollars per load, depending on payType. */
   payRate?: number;
+  /** How many cars the truck's trailer holds (3, 4, 7… ); 0 = not set. Used to warn when a trip overbooks it. */
+  trailerSlots?: number;
 }
 export const DRIVER_PAY_TYPES = ['', 'percent', 'mile', 'allmile', 'flat'] as const;
 export type DriverPayType = (typeof DRIVER_PAY_TYPES)[number];
@@ -124,8 +126,11 @@ export interface Load {
 export const PAY_METHODS = ['', 'factoring', 'quickpay', 'direct', 'cod'] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
 export interface Charge { label: string; amount: number }
-export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean }
+export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean; /** Oversized (SUV / dually / 2-axle): takes two car slots on the trailer. */ oversize?: boolean }
 export interface Auction { name: string; lot: string; gatePass: string; freeUntil: string | null }
+
+/** Trailer slots a set of cars takes: one each, two for an oversized one. */
+export const vehicleSlots = (vs?: Vehicle[]) => (vs ?? []).reduce((n, v) => n + (v.oversize ? 2 : 1), 0);
 
 /** Sum of the named accessorials. */
 export const chargesTotal = (l: Pick<Load, 'charges'>) => (l.charges ?? []).reduce((s, c) => s + c.amount, 0);

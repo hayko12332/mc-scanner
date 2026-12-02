@@ -241,6 +241,8 @@ const SCHEMA = `
   -- Driver pay (12-02): per truck, with a hand-typed amount per load; factoring packet sent by itself after the POD
   ALTER TABLE crm_trucks ADD COLUMN IF NOT EXISTS pay_type TEXT NOT NULL DEFAULT '';
   ALTER TABLE crm_trucks ADD COLUMN IF NOT EXISTS pay_rate NUMERIC(12,2) NOT NULL DEFAULT 0;
+  -- Trailer capacity in car slots (3 / 4 / 7…), to warn when a trip overbooks the trailer
+  ALTER TABLE crm_trucks ADD COLUMN IF NOT EXISTS trailer_slots INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE crm_loads ADD COLUMN IF NOT EXISTS driver_pay NUMERIC(12,2) NOT NULL DEFAULT 0;
   ALTER TABLE crm_carriers ADD COLUMN IF NOT EXISTS factoring_auto BOOLEAN NOT NULL DEFAULT false;
   -- A carrier's own connection to its factoring company (Denim / HaulPay key, OTR login), sealed with INTEGRATIONS_KEY,
@@ -277,7 +279,7 @@ const SCHEMA = `
 
 const CARRIER_COLS = `id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email, fee_base, factoring_auto,
   to_char(insurance_expires, 'YYYY-MM-DD') AS insurance_expires`;
-const TRUCK_COLS = 'id, carrier_id, unit, driver, phone, pay_type, pay_rate';
+const TRUCK_COLS = 'id, carrier_id, unit, driver, phone, pay_type, pay_rate, trailer_slots';
 const LOAD_COLS = `id, to_char(load_date, 'YYYY-MM-DD') AS load_date, carrier_id, dispatcher_id, broker, pro, origin, destination, rate, notes,
   status, truck_id, loaded_miles, empty_miles, detention, layover, tonu, other, lumper,
   to_char(invoiced_on, 'YYYY-MM-DD') AS invoiced_on, to_char(paid_on, 'YYYY-MM-DD') AS paid_on, broker_mc,
@@ -293,13 +295,13 @@ const loadValues = (l: LoadInput) => [l.date, l.carrierId, l.dispatcherId, l.bro
   JSON.stringify(l.vehicles ?? []), l.auction ? JSON.stringify(l.auction) : null, l.extrasInvoicedOn ?? null, l.driverPay ?? 0];
 
 /** carrier_rc: the rate con a brokerage sends its carrier (it shows the carrier's pay, so it never goes to the customer). */
-export const FILE_KINDS = ['ratecon', 'bol', 'pod', 'invoice', 'carrier_rc', 'other', 'w9', 'coi', 'authority', 'agreement'] as const;
+export const FILE_KINDS = ['ratecon', 'bol', 'pod', 'photos', 'invoice', 'carrier_rc', 'other', 'w9', 'coi', 'authority', 'agreement'] as const;
 /** Documents kept on a carrier (not on a load): what a broker asks for to set the carrier up. */
 export const CARRIER_FILE_KINDS = ['w9', 'coi', 'authority', 'agreement', 'other'] as const;
 export type CarrierFileKind = (typeof CARRIER_FILE_KINDS)[number];
 export type FileKind = (typeof FILE_KINDS)[number];
 /** Documents that go with an invoice (not the invoice itself, nor the carrier's rate con with its pay). */
-export const forInvoice = (kind: FileKind) => ['ratecon', 'bol', 'pod', 'other'].includes(kind);
+export const forInvoice = (kind: FileKind) => ['ratecon', 'bol', 'pod', 'photos', 'other'].includes(kind);
 export interface CrmFile { id: number; loadId: number | null; carrierId?: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
 const FILE_COLS = 'id, load_id, carrier_id, kind, name, mime, size, created_at';
 const MAX_BOARD_BYTES = 300 * 1024 * 1024;
@@ -360,7 +362,7 @@ const toCarrier = (r: Record<string, unknown>): CrmCarrier => ({
 });
 const toTruck = (r: Record<string, unknown>): Truck => ({
   id: Number(r.id), carrierId: r.carrier_id == null ? null : Number(r.carrier_id), unit: String(r.unit), driver: String(r.driver), phone: String(r.phone),
-  payType: String(r.pay_type ?? '') as DriverPayType, payRate: Number(r.pay_rate ?? 0),
+  payType: String(r.pay_type ?? '') as DriverPayType, payRate: Number(r.pay_rate ?? 0), trailerSlots: Number(r.trailer_slots ?? 0),
 });
 const day = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
 const toLoad = (r: Record<string, unknown>): Load => ({
@@ -877,6 +879,17 @@ export class CrmStore {
     return token;
   }
 
+  /** The truck/board behind a driver link, for the no-login web upload page; null when unknown or expired. */
+  async driverLinkContext(token: string): Promise<DriverInfo | null> {
+    await this.ready;
+    const { rows } = await this.pool.query(
+      `SELECT l.workspace_id, l.truck_id, t.unit, t.driver, w.company_name
+         FROM crm_driver_links l JOIN crm_trucks t ON t.id = l.truck_id JOIN crm_workspaces w ON w.id = l.workspace_id
+        WHERE l.token_hash = $1 AND l.expires_at > now() AND NOT t.archived`, [hash(token)]);
+    const r = rows[0];
+    return r ? { ws: Number(r.workspace_id), truckId: Number(r.truck_id), unit: String(r.unit), driver: String(r.driver), company: String(r.company_name) } : null;
+  }
+
   /** Connects a Telegram chat to the truck of a driver link; null when the link is unknown or expired. */
   async connectDriver(token: string, tgUserId: number, chatId: number, name: string): Promise<DriverInfo | null> {
     await this.ready;
@@ -1095,17 +1108,18 @@ export class CrmStore {
 
   async addTruck(ws: number, t: TruckInput): Promise<Truck> {
     const { rows } = await this.pool.query(
-      `INSERT INTO crm_trucks (workspace_id, carrier_id, unit, driver, phone, pay_type, pay_rate) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING ${TRUCK_COLS}`,
-      [ws, await this.ownCarrier(ws, t.carrierId), t.unit, t.driver, t.phone, t.payType ?? '', t.payRate ?? 0],
+      `INSERT INTO crm_trucks (workspace_id, carrier_id, unit, driver, phone, pay_type, pay_rate, trailer_slots) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ${TRUCK_COLS}`,
+      [ws, await this.ownCarrier(ws, t.carrierId), t.unit, t.driver, t.phone, t.payType ?? '', t.payRate ?? 0, t.trailerSlots ?? 0],
     );
     return toTruck(rows[0]);
   }
 
   async updateTruck(ws: number, id: number, t: TruckInput): Promise<Truck | null> {
     const { rows } = await this.pool.query(
-      `UPDATE crm_trucks SET carrier_id = $3, unit = $4, driver = $5, phone = $6, pay_type = COALESCE($7, pay_type), pay_rate = COALESCE($8, pay_rate)
+      `UPDATE crm_trucks SET carrier_id = $3, unit = $4, driver = $5, phone = $6, pay_type = COALESCE($7, pay_type), pay_rate = COALESCE($8, pay_rate),
+         trailer_slots = COALESCE($9, trailer_slots)
         WHERE workspace_id = $1 AND id = $2 RETURNING ${TRUCK_COLS}`,
-      [ws, id, await this.ownCarrier(ws, t.carrierId), t.unit, t.driver, t.phone, t.payType ?? null, t.payRate ?? null],
+      [ws, id, await this.ownCarrier(ws, t.carrierId), t.unit, t.driver, t.phone, t.payType ?? null, t.payRate ?? null, t.trailerSlots ?? null],
     );
     return rows[0] ? toTruck(rows[0]) : null;
   }

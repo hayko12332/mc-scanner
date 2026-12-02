@@ -6,6 +6,7 @@ import { PARTNER_PAGE_PATHS, partnerSubPage } from './partner-pages.js';
 import { COVER, pricingLive, SITE } from './layout.js';
 import { pricingPage } from './pricing.js';
 import { HELP_PATHS, helpPage } from './help.js';
+import { isSuppressed } from '../fmcsa/suppression.js';
 
 // Which server-rendered public page answers a path: feature pages, the company directory and company pages,
 // and the sitemaps. Anything else falls through to the app.
@@ -83,7 +84,7 @@ export async function sitePage(path: string, query: Record<string, unknown>): Pr
   if (m) {
     const i = parseInt(m[1], 10) - 1;
     // Not kept in memory (40k addresses each): the database answers these in well under a second.
-    const mcs = await companiesStore.sitemapChunk(i, SITEMAP_SIZE);
+    const mcs = (await companiesStore.sitemapChunk(i, SITEMAP_SIZE)).filter((mc) => !isSuppressed(mc));
     if (!mcs.length) return { status: 404, type: 'xml', body: '' };
     return xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${mcs.map((mc) => `  <url><loc>${SITE}/mc/${mc}</loc></url>`).join('\n')}\n</urlset>`, 86_400);
   }
