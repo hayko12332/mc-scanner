@@ -281,6 +281,27 @@ export class CrmController {
     return this.carriers.newOn(date, kind);
   }
 
+  /** GET /api/crm/digest/off?u=123&t=token — one-click unsubscribe from the daily new-leads email. Public, no sign-in. */
+  @Get('digest/off')
+  async digestOff(@Query('u') u: string, @Query('t') t: string, @Res() res: Response) {
+    const pool = db();
+    const id = Number(u);
+    let ok = false;
+    if (pool && Number.isInteger(id) && id > 0 && t) {
+      ok = (await new CrmStore(pool).digestOff(id, String(t))) !== null;
+    }
+    const title = ok ? 'Unsubscribed' : 'Link not valid';
+    const msg = ok
+      ? 'You will no longer get the daily new-leads email. You can turn it back on any time from your HaulPanel account.'
+      : 'This unsubscribe link is invalid or was already used. If you still get the emails, just reply to one and the HaulPanel team will remove you.';
+    res.type('html').send(
+      `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HaulPanel email settings</title>` +
+      `<div style="font-family:system-ui,-apple-system,Arial,sans-serif;max-width:480px;margin:14vh auto;padding:0 20px;text-align:center">` +
+      `<h2 style="margin:0 0 10px">${title}</h2><p style="color:#444;line-height:1.6">${msg}</p>` +
+      `<p style="margin-top:22px"><a href="${config.publicUrl}/" style="color:#2563eb;text-decoration:none">← Back to HaulPanel</a></p></div>`,
+    );
+  }
+
   /** POST /api/crm/leads/trailers {carriers:[{dot,mc,legalName,dbaName,email}]} — open or enclosed car haulers (up to 300). */
   @Post('leads/trailers')
   @HttpCode(200)

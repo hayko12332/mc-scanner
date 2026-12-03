@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { CompanyCheckService } from './crm/company-check.service.js';
 import { InvoiceRemindersService } from './crm/invoice-reminders.service.js';
+import { LeadsDigestService } from './crm/leads-digest.service.js';
 import { EldSyncService } from './crm/integrations/eld-sync.service.js';
 import { QboService } from './crm/integrations/qbo.service.js';
 import { McpService } from './crm/integrations/mcp.service.js';
@@ -39,6 +40,6 @@ import { TelegramModule } from './telegram/telegram.module.js';
     TelegramModule,
   ],
   controllers: [HealthController, ExportController, CrmController, InboundController],
-  providers: [KeepAliveService, CompanyCheckService, InvoiceRemindersService, EldSyncService, QboService, InboxService, McpService],
+  providers: [KeepAliveService, CompanyCheckService, InvoiceRemindersService, LeadsDigestService, EldSyncService, QboService, InboxService, McpService],
 })
 export class AppModule {}

@@ -275,6 +275,12 @@ const SCHEMA = `
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
   );
   CREATE INDEX IF NOT EXISTS crm_flags_ws ON crm_flags (workspace_id);
+  -- Daily "new MC leads today" email digest (12-03): opt-out (default on), a per-user token for the one-click
+  -- unsubscribe link, and the last day a digest went out (so a user gets at most one per day).
+  ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS digest_leads BOOLEAN NOT NULL DEFAULT true;
+  ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS digest_token TEXT;
+  ALTER TABLE crm_users ADD COLUMN IF NOT EXISTS digest_last DATE;
+  UPDATE crm_users SET digest_token = md5(random()::text || id::text) WHERE digest_token IS NULL;
 `;
 
 const CARRIER_COLS = `id, name, mc, dot, phone, email, notes, fee_type, fee, factoring, factoring_email, fee_base, factoring_auto,
@@ -472,6 +478,33 @@ export class CrmStore {
 
   async markVerified(userId: number) {
     await this.pool.query('UPDATE crm_users SET email_verified = true WHERE id = $1', [userId]);
+  }
+
+  /** Verified users who want the daily "new leads" email and have not been sent today's one yet. */
+  async digestRecipients(today: string): Promise<{ id: number; email: string; name: string; token: string }[]> {
+    const { rows } = await this.pool.query(
+      `SELECT id, email, name, COALESCE(digest_token, md5(random()::text || id::text)) AS token
+         FROM crm_users
+        WHERE digest_leads AND email_verified AND email <> ''
+          AND (digest_last IS NULL OR digest_last < $1::date)
+        ORDER BY id`, [today]);
+    return rows.map((r) => ({ id: Number(r.id), email: String(r.email), name: String(r.name), token: String(r.token) }));
+  }
+
+  /** Persist the unsubscribe token (if the row had none) and record that today's digest went out. */
+  async digestSent(userId: number, token: string, day: string): Promise<void> {
+    await this.pool.query(
+      'UPDATE crm_users SET digest_token = COALESCE(digest_token, $2), digest_last = $3::date WHERE id = $1',
+      [userId, token, day]);
+  }
+
+  /** One-click unsubscribe: turn the daily email off when the token matches. Returns the email, or null. */
+  async digestOff(userId: number, token: string): Promise<string | null> {
+    const { rows } = await this.pool.query(
+      `UPDATE crm_users SET digest_leads = false
+        WHERE id = $1 AND digest_token IS NOT NULL AND digest_token = $2
+        RETURNING email`, [userId, token]);
+    return rows[0] ? String(rows[0].email) : null;
   }
 
   async setPassword(userId: number, passwordHash: string) {
