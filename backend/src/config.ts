@@ -18,6 +18,11 @@ export const config = {
   telegramBotToken: env('TELEGRAM_BOT_TOKEN'),
   // Invite link of the community group (https://t.me/...), shown in the bot and on the site.
   telegramGroupUrl: env('TELEGRAM_GROUP_URL'),
+  // Numeric chat id of the community group the bot posts announcements/changelogs to (e.g. -1004451074886).
+  telegramGroupId: Number(env('TELEGRAM_GROUP_ID')) || 0,
+  // Secret for POST /api/telegram/announce, so changelogs are posted from the server (the bot token never
+  // leaves it) instead of curling the Telegram API from a laptop. Empty = the endpoint is disabled.
+  announceKey: env('ANNOUNCE_KEY'),
   // The owner's Telegram user id: the bot messages them about new visitors, /start and suggestions.
   // They must have opened the bot once. Empty = no alerts.
   ownerTelegramId: Number(env('OWNER_TELEGRAM_ID')) || 0,

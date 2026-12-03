@@ -461,6 +461,17 @@ export class TelegramService implements OnApplicationBootstrap {
     return this.analytics.recordServer(event, props, tg);
   }
 
+  /**
+   * Post an announcement / changelog to the community group from the server, so the bot token never leaves it
+   * (no more curling api.telegram.org from a laptop, which endpoint-security tools flag as exfiltration). HTML.
+   */
+  async announce(html: string): Promise<number> {
+    if (!this.enabled) throw new Error('Telegram bot is not configured');
+    if (!config.telegramGroupId) throw new Error('No group configured (set TELEGRAM_GROUP_ID)');
+    const res = (await this.send(config.telegramGroupId, html)) as { message_id?: number } | undefined;
+    return res?.message_id ?? 0;
+  }
+
   private send(chatId: number, text: string, replyMarkup?: unknown) {
     return this.call('sendMessage', {
       chat_id: chatId,
