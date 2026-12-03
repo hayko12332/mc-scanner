@@ -43,7 +43,7 @@ export function CarrierDetails({ carrier: c }: { carrier: DetailsCarrier }) {
               ['Pending revocation', a.pendingRevocations.join(', ') || 'none'],
               ['Type', a.authorityTypes.join(', ')],
               ['Source', a.sources.join(' + ')],
-              ['Verify', <a href={api.saferPageUrl(c.dot)} target="_blank" rel="noopener">Open on SAFER</a>],
+              ['Verify', <a href={api.saferPageUrl(c.dot)} target="_blank" rel="nofollow noopener">Open on SAFER</a>],
             ]} />
           </DetailBox>
           <DetailBox title="Insurance on file (FMCSA)">
@@ -60,7 +60,7 @@ export function CarrierDetails({ carrier: c }: { carrier: DetailsCarrier }) {
           <p className="muted">
             {c.mc ? `No authority record for MC-${c.mc} in L&I or Motus.` : 'No MC number: no for-hire operating authority.'}
           </p>
-          <a href={api.saferPageUrl(c.dot)} target="_blank" rel="noopener">Open on SAFER</a>
+          <a href={api.saferPageUrl(c.dot)} target="_blank" rel="nofollow noopener">Open on SAFER</a>
         </DetailBox>
       )}
       <DetailBox title="Company">
