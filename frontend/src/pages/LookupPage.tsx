@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import { SignUpDialog } from '../components/SignUpGate'
+import { useMe } from '../lib/me'
 import { CarrierDetails } from '../components/CarrierDetails'
 import { PublicRecords } from '../components/PublicRecords'
 import { Icon, type IconName } from '../components/Icon'
@@ -121,6 +123,10 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
   const [result, setResult] = useState<LookupResult | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const me = useMe()
+  // Searching a company by email requires a free account; MC / USDOT / phone stay open.
+  const byEmail = type === 'email' || /@/.test(q)
+  const [gate, setGate] = useState(false)
   // FMCSA's open-data API sometimes takes 20–40 s; say so instead of a silent spinner.
   const [slow, setSlow] = useState(false)
   useEffect(() => {
@@ -137,10 +143,13 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
     setResult(null)
     setError('')
     setLoading(false)
+    setGate(false)
     if (!q) return
+    // Email search is gated behind a free account; show the sign-up dialog instead of searching.
+    if (byEmail && !me) { setGate(true); track('lookup_gate', { q, type }); return }
     const ctrl = new AbortController()
     setLoading(true)
-    api.lookup(q, type, ctrl.signal)
+    ;(byEmail ? api.lookupMember : api.lookup)(q, type, ctrl.signal)
       .then((r) => {
         setResult(r)
         track('lookup', { q, type, kinds: r.kinds.join('+'), results: r.profiles.length })
@@ -151,7 +160,7 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
       })
       .finally(() => !ctrl.signal.aborted && setLoading(false))
     return () => ctrl.abort()
-  }, [q, type])
+  }, [q, type, byEmail, me])
 
   const submit = (e: { preventDefault(): void }) => {
     e.preventDefault()
@@ -165,6 +174,7 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
 
   return (
     <>
+      {gate && <SignUpDialog mode="lookup" onClose={() => setGate(false)} />}
       <section className={`hero-band lookup-band ${embedded ? 'in-board' : ''}`}>
         <div className="wrap lookup-hero">
           <span className="hp3-chip"><i />FMCSA records + live SAFER check</span>

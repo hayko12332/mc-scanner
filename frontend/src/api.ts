@@ -38,6 +38,9 @@ export const api = {
   saferPageUrl: (dot: string) => `/api/safer/page/${encodeURIComponent(dot)}`,
   lookup: (q: string, type: LookupType, signal?: AbortSignal) =>
     get<LookupResult>(`/lookup?${new URLSearchParams({ q, type })}`, signal),
+  /** Signed-in lookup that also allows searching by email (the public one above blocks email). */
+  lookupMember: (q: string, type: LookupType, signal?: AbortSignal) =>
+    get<LookupResult>(`/crm/lookup?${new URLSearchParams({ q, type })}`, signal),
   registry: (state: string, name: string, signal?: AbortSignal) =>
     get<RegistryResult>(`/registry?${new URLSearchParams({ state, name })}`, signal),
   telegramLinks: () => get<{ bot: string; group: string; support?: string }>('/telegram/links'),

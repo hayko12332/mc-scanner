@@ -1451,6 +1451,19 @@ export class CrmController {
     return { ...t, lane };
   }
 
+  /**
+   * Company lookup for signed-in users, including by email — the public /api/lookup blocks email searches, so an
+   * email lookup requires an account. MC / USDOT / phone go through the public endpoint.
+   */
+  @Get('lookup')
+  async lookupMember(@Req() req: Request, @Query('q', new DefaultValuePipe('')) q: string, @Query('type', new DefaultValuePipe('auto')) type: string) {
+    await this.auth(req);
+    const t = (['auto', 'mc', 'dot', 'email', 'phone'] as const).find((x) => x === type) ?? 'auto';
+    const parsed = q.length <= 200 ? parseLookupQuery(q, t) : null;
+    if (!parsed) throw new BadRequestException(t === 'auto' ? 'Enter an MC number, USDOT number, email or 10-digit phone number' : `"${q.trim()}" is not a valid ${t === 'dot' ? 'USDOT number' : t === 'mc' ? 'MC number' : t}`);
+    return this.lookup.lookup(q, parsed);
+  }
+
   // Loads
 
   @Post('loads')
