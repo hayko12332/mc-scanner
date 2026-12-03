@@ -4,3 +4,6 @@ dist/
 coverage/
 *.tsbuildinfo
 backend/data/
+
+# Secrets — never commit (GSC key etc.)
+.secrets/
