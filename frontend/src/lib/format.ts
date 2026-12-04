@@ -1,3 +1,5 @@
+import { LANG, LOCALE } from '../i18n'
+
 export function formatPhone(phone: string): string {
   const d = phone.replace(/\D/g, '')
   if (d.length === 10) return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`
@@ -5,9 +7,9 @@ export function formatPhone(phone: string): string {
   return phone
 }
 
-export const formatMoney = (amount: number | null) => (amount ? '$' + amount.toLocaleString('en-US') : '—')
+export const formatMoney = (amount: number | null) => (amount ? '$' + amount.toLocaleString(LOCALE[LANG]) : '—')
 
-export const formatNumber = (n: number | null) => (n == null ? '' : n.toLocaleString('en-US'))
+export const formatNumber = (n: number | null) => (n == null ? '' : n.toLocaleString(LOCALE[LANG]))
 
 /** ISO date or timestamp -> YYYY-MM-DD. */
 export const formatDate = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '')

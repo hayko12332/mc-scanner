@@ -14,12 +14,14 @@ import { TrackPage } from './pages/TrackPage'
 import { DriverUploadPage } from './pages/DriverUploadPage'
 import { crm, type CrmUser } from './lib/crm'
 import { firstName, MeContext } from './lib/me'
+import { BASE_PATH } from './i18n'
 
 const isLookup = (hash: string) => hash.startsWith('#/lookup')
 
 // Search pages are real paths (the server gives each its own title and text); they open the matching tool.
+// In Spanish and Russian they sit under /es and /ru.
 const PATH_ROUTES: Record<string, string> = { '/new-mc-leads': '#/leads', '/mc-number-lookup': '#/lookup', '/mc-scanner': '#/scan' }
-const pathRoute = PATH_ROUTES[location.pathname.replace(/\/+$/, '')]
+const pathRoute = PATH_ROUTES[BASE_PATH.replace(/\/+$/, '')]
 if (pathRoute && (!location.hash || location.hash === '#')) history.replaceState(null, '', location.pathname + location.search + pathRoute)
 
 /** Current location hash, plus the last lookup hash so the Lookup tab keeps its search while you are away. */
