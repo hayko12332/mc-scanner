@@ -2,6 +2,28 @@ import type { PartnerCategory } from './partners.js';
 
 // The recommended services (partners.ts) in Russian: each partner's one-line blurb and who it is for, and each
 // category's name and why it matters. null = not translated yet (English is shown).
+// `for` is shown lower-cased after «Для кого:», so it starts with a plain noun.
 
-export const PARTNERS_RU: Record<string, { blurb: string; for: string }> | null = null;
-export const CATEGORIES_RU: Record<PartnerCategory, { name: string; why: string }> | null = null;
+export const PARTNERS_RU: Record<string, { blurb: string; for: string }> | null = {
+  otr: { blurb: 'Факторинг с быстрым финансированием, проверкой кредита брокеров и топливными авансами.', for: 'Овнер-операторы и небольшие флоты' },
+  ecapital: { blurb: 'Факторинг и финансирование для перевозчиков и брокеров любого размера.', for: 'Перевозчики и фрейт-брокеры' },
+  bobtail: { blurb: 'Факторинг для небольших перевозчиков, с программой для диспетчеров.', for: 'Новые авторити и диспетчеры' },
+  truckstop: { blurb: 'Лоадборд с кредитом брокеров и сроками оплаты (days-to-pay), аналитикой рейтов и размещением траков.', for: 'Перевозчики, диспетчеры и брокеры' },
+  '123lb': { blurb: 'Недорогой лоадборд с поиском грузов, кредитом брокеров и инструментами для расчёта миль.', for: 'Овнер-операторы и диспетчеры' },
+  dat: { blurb: 'Лоадборд с кредитом брокеров на любом тарифе и данными по рейтам на лейнах начиная с Enhanced.', for: 'Перевозчики, диспетчеры и брокеры' },
+  motive: { blurb: 'ELD, GPS-трекинг, видеорегистраторы (dash cam) и управление автопарком.', for: 'Автопарки любого размера' },
+  coast: { blurb: 'Топливная карта и карта для автопарка с лимитами расходов для каждого водителя и трака.', for: 'Небольшие и средние автопарки' },
+  nextins: { blurb: 'Бизнес-страховка онлайн — общая ответственность (general liability) и не только, для малого бизнеса.', for: 'Диспетчерские сервисы и малый бизнес' },
+  zenbusiness: { blurb: 'Регистрация LLC онлайн, с registered agent и помощью с комплаенсом.', for: 'Новые перевозчики и диспетчерские сервисы' },
+  northwest: { blurb: 'Регистрация LLC и услуга registered agent в любом штате.', for: 'Новые перевозчики и диспетчерские сервисы' },
+  quickbooks: { blurb: 'Бухгалтерия, инвойсы и налоги для малого бизнеса — подключается к HaulPanel.', for: 'Любой траковый бизнес' },
+};
+
+export const CATEGORIES_RU: Record<PartnerCategory, { name: string; why: string }> | null = {
+  factoring: { name: 'Факторинг', why: 'Получайте оплату за день, а не ждите денег от брокеров 30+ дней.' },
+  loadboards: { name: 'Лоадборды', why: 'Ищите грузы и проверяйте кредит брокера до того, как взять груз.' },
+  eld: { name: 'ELD и автопарк', why: 'Часы работы (HOS), GPS и данные автопарка в одном месте.' },
+  fuel: { name: 'Топливные карты', why: 'Скидки на заправке и контроль над каждым галлоном.' },
+  insurance: { name: 'Страховка', why: 'Покрытие, которое нужно для вашего авторити и ваших клиентов.' },
+  business: { name: 'Запуск и ведение бизнеса', why: 'LLC, registered agent и бухгалтерия для новых перевозчиков и диспетчеров.' },
+};

@@ -96,7 +96,8 @@ export function makeT(dict: Dict) {
       if (hit === undefined) MISSING.add(`${lang}: ${s}`);
       else out = hit;
     }
-    return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out;
+    // {name}, and {/b}-style closing markers.
+    return vars ? out.replace(/\{(\/?\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out;
   };
 }
 

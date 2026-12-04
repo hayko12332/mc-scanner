@@ -34,6 +34,44 @@ describe('site languages', () => {
     expect(en).toContain('<a href="/mc/5">x</a>');
   });
 
+  it('fills every placeholder, closing markers like {/b} too', async () => {
+    const { pricingPage } = await import('./pricing.js');
+    for (const lang of ['en', 'es', 'ru'] as Lang[]) {
+      const html = pricingPage({ preview: '1' }, lang)!;
+      expect(html).not.toMatch(/\{\/?\w+\}/);
+      expect(html).toMatch(/<b>[^<]+<\/b>/);
+    }
+  });
+
+  it('runs every free tool script in every language and it writes a result', async () => {
+    const { FREE, freePage } = await import('./free.js');
+    const { runInNewContext } = await import('node:vm');
+    for (const lang of ['en', 'es', 'ru'] as Lang[]) {
+      for (const p of Object.keys(FREE).filter((x) => FREE[x].kind === 'tool')) {
+        const html = freePage(p, lang)!;
+        const main = html.slice(html.indexOf('<main>'));
+        const js = /<script>([\s\S]*?)<\/script>/.exec(main)![1];
+        // A tiny page: the form's default values, and elements that remember what the script writes.
+        const values: Record<string, string> = {};
+        for (const m of main.matchAll(/data-k="([^"]+)"[^>]*?value="([^"]*)"/g)) values[m[1]] = m[2].replace(/&amp;/g, '&').replace(/&quot;/g, '"');
+        for (const m of main.matchAll(/<textarea data-k="([^"]+)"[^>]*>([^<]*)<\/textarea>/g)) values[m[1]] = m[2];
+        const written: string[] = [];
+        const el = (k?: string) => ({
+          get value() { return k ? values[k] ?? '' : ''; }, addEventListener() { /* static page */ }, setAttribute() { /* */ }, style: {}, dataset: {},
+          set innerHTML(v: string) { written.push(v); }, get innerHTML() { return ''; }, set textContent(v: string) { written.push(v); }, get textContent() { return ''; },
+          classList: { add() { /* */ }, remove() { /* */ }, toggle() { /* */ } },
+        });
+        const document = {
+          querySelector: (s: string) => el(/data-k="([^"]+)"/.exec(s)?.[1]),
+          querySelectorAll: (s: string) => (s === '[data-k]' ? Object.keys(values).map(el) : []),
+          getElementById: () => el(),
+        };
+        expect(() => runInNewContext(js, { document, window: { print() { /* */ } }, Date, Math, Number, String, isFinite, parseFloat, parseInt }), `${lang} ${p}`).not.toThrow();
+        expect(written.join('').length, `${lang} ${p} wrote nothing`).toBeGreaterThan(20);
+      }
+    }
+  });
+
   it('counts in Russian with three forms', () => {
     const w = (n: number) => plural('ru', n, { one: 'трак', few: 'трака', many: 'траков', other: 'трака' });
     expect([1, 2, 5, 11, 21, 22, 25].map(w)).toEqual(['трак', 'трака', 'траков', 'траков', 'трак', 'трака', 'траков']);
@@ -117,8 +155,15 @@ describe.each(['es', 'ru'] as Lang[])('translation completeness (%s)', (lang) =>
     ['factoring', 'FACTORING_PROFILES', 'FACTORING_COMPARISON'], ['loadboards', 'LOADBOARD_PROFILES', 'LOADBOARD_COMPARISON'],
     ['fleet', 'FLEET_PROFILES', 'FUEL_COMPARISON'], ['business', 'BUSINESS_PROFILES', 'START_GUIDE'],
   ])('partner content: %s', async (file, profilesName, comparisonName) => {
-    const en = await import(`./partner-content-${file}.js`) as Record<string, unknown>;
-    const tr = (await import(`./partner-content-${file}.${lang}.js`) as Record<string, { profiles: import('./partner-profiles.js').Profile[]; comparison: import('./partner-profiles.js').Comparison } | null>)[`${file.toUpperCase()}_${lang.toUpperCase()}`];
+    // Static imports: Vite cannot resolve a template-string import() to the .ts files.
+    const mods: Record<string, () => Promise<Record<string, unknown>>> = {
+      factoring: () => import('./partner-content-factoring.js'), 'factoring.es': () => import('./partner-content-factoring.es.js'), 'factoring.ru': () => import('./partner-content-factoring.ru.js'),
+      loadboards: () => import('./partner-content-loadboards.js'), 'loadboards.es': () => import('./partner-content-loadboards.es.js'), 'loadboards.ru': () => import('./partner-content-loadboards.ru.js'),
+      fleet: () => import('./partner-content-fleet.js'), 'fleet.es': () => import('./partner-content-fleet.es.js'), 'fleet.ru': () => import('./partner-content-fleet.ru.js'),
+      business: () => import('./partner-content-business.js'), 'business.es': () => import('./partner-content-business.es.js'), 'business.ru': () => import('./partner-content-business.ru.js'),
+    };
+    const en = await mods[file]();
+    const tr = (await mods[`${file}.${lang}`]() as Record<string, { profiles: import('./partner-profiles.js').Profile[]; comparison: import('./partner-profiles.js').Comparison } | null>)[`${file.toUpperCase()}_${lang.toUpperCase()}`];
     const enProfiles = en[profilesName] as import('./partner-profiles.js').Profile[];
     const enCmp = en[comparisonName] as import('./partner-profiles.js').Comparison;
     expect(tr).toBeTruthy();
