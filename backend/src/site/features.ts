@@ -1,9 +1,12 @@
-import { esc, FEATURE_LINKS, page, SITE } from './layout.js';
+import { esc, FEATURE_LINKS, page, SITE, T } from './layout.js';
+import { makeT, pick, type Lang } from './i18n.js';
+import { FEATURES_ES, UI_ES } from './features.es.js';
+import { FEATURES_RU, UI_RU } from './features.ru.js';
 
 // Feature pages, one per search intent ("freight broker TMS", "truck dispatch software", "rate confirmation AI",
 // "BOL POD software"). Plain, honest copy about what HaulPanel does today — no invented numbers or reviews.
 
-interface Feature {
+export interface Feature {
   title: string;
   description: string;
   kicker: string;
@@ -112,34 +115,38 @@ export const FEATURES: Record<string, Feature> = {
   },
 };
 
-/** A feature page, or null for other paths. */
-export function featurePage(path: string): string | null {
-  const f = FEATURES[path];
-  if (!f) return null;
+const FT = makeT({ es: UI_ES, ru: UI_RU });
+
+/** A feature page in a language, or null for other paths. */
+export function featurePage(path: string, lang: Lang = 'en'): string | null {
+  if (!FEATURES[path]) return null;
+  const f = pick(lang, { en: FEATURES, es: FEATURES_ES ?? undefined, ru: FEATURES_RU ?? undefined })[path] ?? FEATURES[path];
+  const t = (s: string) => esc(FT(lang, s));
+  const c = (s: string) => esc(T(lang, s));
   const others = FEATURE_LINKS.filter(([p]) => p !== path);
   const body = `<div class="wrap"><div class="hero">
 <div><span class="kicker">✦ ${esc(f.kicker)}</span><h1>${esc(f.h1)}</h1><p class="lead">${esc(f.lead)}</p>
-<div class="actions"><a class="btn primary big" href="/#/crm?signup">Start free</a><a class="btn big" href="/#/crm?demo=1">Open the demo board</a></div>
-<p class="note">Free during beta · No credit card · Set up in minutes</p></div>
+<div class="actions"><a class="btn primary big" href="/#/crm?signup">${c('Start free')}</a><a class="btn big" href="/#/crm?demo=1">${c('Open the demo board')}</a></div>
+<p class="note">${c('Free during beta · No credit card · Set up in minutes')}</p></div>
 <div class="shot"><img src="${esc(f.image)}" alt="${esc(f.imageAlt)}" width="${f.image === '/haulpanel-demo.jpg' ? 1280 : 1600}" height="${f.image === '/haulpanel-demo.jpg' ? 720 : 941}" loading="eager"></div>
 </div></div>
-<div class="band"><div class="wrap"><h2>What you get</h2><div class="grid3" style="margin-top:20px">
-${f.cards.map((c) => `<div class="card"><div class="ico" aria-hidden="true">${esc(c.icon)}</div><h3>${esc(c.h)}</h3><p class="muted">${esc(c.p)}</p></div>`).join('')}
+<div class="band"><div class="wrap"><h2>${t('What you get')}</h2><div class="grid3" style="margin-top:20px">
+${f.cards.map((x) => `<div class="card"><div class="ico" aria-hidden="true">${esc(x.icon)}</div><h3>${esc(x.h)}</h3><p class="muted">${esc(x.p)}</p></div>`).join('')}
 </div></div></div>
-<section class="pad"><div class="wrap"><h2>How it works</h2><ol class="steps" style="margin-top:20px">
+<section class="pad"><div class="wrap"><h2>${t('How it works')}</h2><ol class="steps" style="margin-top:20px">
 ${f.steps.map(([h, p]) => `<li><h3>${esc(h)}</h3><p class="muted">${esc(p)}</p></li>`).join('')}
 </ol></div></section>
-<div class="band"><div class="wrap" style="max-width:820px"><h2>Questions</h2>
+<div class="band"><div class="wrap" style="max-width:820px"><h2>${c('Questions')}</h2>
 ${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}
 </div></div>
-<section class="final"><div class="wrap"><h2>Try HaulPanel free</h2><p class="lead" style="margin:0 auto">The AI TMS for truck dispatchers and freight brokers.</p>
-<div class="actions"><a class="btn primary big" href="/#/crm?signup">Create a free account</a><a class="btn big" href="/#/crm?demo=1">Open the demo board</a></div>
-<p class="note">Also: ${others.map(([p, l]) => `<a href="${p}">${esc(l)}</a>`).join(' · ')} · <a href="/mc-number-lookup">MC number lookup</a></p></div></section>`;
+<section class="final"><div class="wrap"><h2>${c('Try HaulPanel free')}</h2><p class="lead" style="margin:0 auto">${t('The AI TMS for truck dispatchers and freight brokers.')}</p>
+<div class="actions"><a class="btn primary big" href="/#/crm?signup">${c('Create a free account')}</a><a class="btn big" href="/#/crm?demo=1">${c('Open the demo board')}</a></div>
+<p class="note">${t('Also:')} ${others.map(([p, l]) => `<a href="${p}">${c(l)}</a>`).join(' · ')} · <a href="/mc-number-lookup">${c('MC number lookup')}</a></p></div></section>`;
   return page({
-    path, title: f.title, description: f.description, body, image: SITE + f.image, imageSize: f.image === '/haulpanel-demo.jpg' ? [1280, 720] : [1600, 941],
+    lang, path, title: f.title, description: f.description, body, image: SITE + f.image, imageSize: f.image === '/haulpanel-demo.jpg' ? [1280, 720] : [1600, 941],
     jsonLd: [
       { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'HaulPanel', url: SITE + path, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser',
-        description: f.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: 'Free during beta' }, screenshot: SITE + f.image },
+        description: f.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: FT(lang, 'Free during beta') }, screenshot: SITE + f.image },
       { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: f.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
     ],
   });

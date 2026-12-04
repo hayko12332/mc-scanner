@@ -1,53 +1,18 @@
-import { esc, page, SITE } from './layout.js';
-import { goHref, PARTNER_CATEGORIES, partner, PARTNERS, type Partner } from './partners.js';
+import { esc, page, SITE, T } from './layout.js';
+import { categoryText, goHref, partner, PARTNER_CATEGORIES, PARTNERS, partnerText, type Partner } from './partners.js';
 import { icon, profilePath, SVC_CSS } from './partner-pages.js';
-import { COMPARISONS, PROFILES } from './partner-profiles.js';
+import { comparisonsIn, PROFILES } from './partner-profiles.js';
+import { area, BASE_JS, docTools, field, group, type FreePage } from './free.kit.js';
+import { makeT, monthYear, pick, type Lang } from './i18n.js';
+import { FREE_ES, UI_ES } from './free.es.js';
+import { FREE_RU, UI_RU } from './free.ru.js';
+
+export type { FreePage };
 
 // Free tools and guides for dispatchers, carriers and brokers: calculators and document templates that work right
 // in the page (nothing is sent anywhere), and plain guides. They answer what people search for and lead to the TMS.
 
-type Kind = 'tool' | 'guide';
-interface FreePage {
-  kind: Kind;
-  /** Short name for lists and the footer. */
-  name: string;
-  title: string;
-  description: string;
-  h1: string;
-  lead: string;
-  /** The tool (form + result) or the guide's text, as HTML. */
-  body: string;
-  /** Script for the tool (plain JS, runs in the page). */
-  script?: string;
-  faq: [string, string][];
-  /** How the TMS does the same thing for you. */
-  upsell: string;
-  /** Services that help with this (partner ids), shown under the tool. */
-  partners?: string[];
-}
-
 const PUBLISHED = '2026-11-26';
-
-// ---------- small HTML helpers for the forms ----------
-
-const field = (k: string, label: string, value = '', type = 'text', extra = '') =>
-  `<label class="fld"><span>${esc(label)}</span><input data-k="${k}" type="${type}" value="${esc(value)}"${type === 'number' ? ' inputmode="decimal" step="any"' : ''}${extra}></label>`;
-const area = (k: string, label: string, value = '') => `<label class="fld wide"><span>${esc(label)}</span><textarea data-k="${k}" rows="2">${esc(value)}</textarea></label>`;
-const group = (title: string, inner: string) => `<fieldset><legend>${esc(title)}</legend><div class="fgrid">${inner}</div></fieldset>`;
-
-/** Shared client code: read the form, money format, escaping, print. */
-const BASE_JS = `
-var $ = function (s) { return document.querySelector(s); };
-function val(k) { var el = document.querySelector('[data-k="' + k + '"]'); return el ? el.value.trim() : ''; }
-function num(k) { var v = parseFloat(val(k).replace(/[$,\\s]/g, '')); return isFinite(v) ? v : 0; }
-function usd(n) { return (n < 0 ? '-$' : '$') + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-function h(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-function br(s) { return h(s).replace(/\\n/g, '<br>'); }
-function on(fn) { document.querySelectorAll('[data-k]').forEach(function (el) { el.addEventListener('input', fn); }); fn(); }
-var pb = document.getElementById('print'); if (pb) pb.addEventListener('click', function () { window.print(); });
-`;
-
-const docTools = `<div class="doc-actions"><button class="btn primary" id="print" type="button">Download PDF / Print</button><span class="note">In the print window choose “Save as PDF”. Nothing you type leaves your browser.</span></div>`;
 
 // ---------- the pages ----------
 
@@ -483,62 +448,74 @@ fieldset{border:1px solid var(--line);border-radius:14px;padding:14px 16px 6px;m
 @media print{.top,.foot,.crumbs,.wrap>h1,.wrap>.lead,.tool-form,.doc-actions,.after,.pgrid,.free-faq{display:none!important}main .wrap{max-width:none;padding:0}.tool{display:block;margin:0}.tool-out{position:static}.doc{border:0;box-shadow:none;padding:0}}
 </style>`;
 
+const FT = makeT({ es: UI_ES, ru: UI_RU });
+/** All the free pages in a language (English when not translated yet; a page missing from a translation stays English). */
+const pagesIn = (lang: Lang): Record<string, FreePage> => {
+  const tr = pick(lang, { en: FREE, es: FREE_ES ?? undefined, ru: FREE_RU ?? undefined });
+  return tr === FREE ? FREE : Object.fromEntries(Object.keys(FREE).map((p) => [p, tr[p] ?? FREE[p]]));
+};
+
 const DISCLOSURE = 'Some links are referral links: HaulPanel may earn a fee if you sign up, at no cost to you. We only list services that are useful to truckers.';
-const catLabel = (p: Partner) => PARTNER_CATEGORIES.find((c) => c.id === p.category)?.name ?? '';
 /** A company card: logo, what it is, its page on HaulPanel and the way to the company itself. */
-const partnerCard = (p: Partner, from: string) => `<div class="pcard"><div class="pc-top"><img src="/logos/${p.id}.png" alt="" width="48" height="48" loading="lazy"><div>${PROFILES[p.id] ? `<a class="pname" href="${profilePath(p.id)}">${esc(p.name)}</a>` : `<b class="pname">${esc(p.name)}</b>`}<small>${esc(catLabel(p))}</small></div></div>
-<p>${esc(p.blurb)}</p><p class="pc-for">${icon('check', 15)}${esc(p.for)}</p>
-<div class="pc-act">${PROFILES[p.id] ? `<a class="btn sm" href="${profilePath(p.id)}">Overview</a>` : ''}<a class="btn sm primary" href="${goHref(p.id, from)}" target="_blank" rel="sponsored nofollow noopener">Visit ${icon('ext', 14)}</a></div></div>`;
+const partnerCard = (lang: Lang, p: Partner, from: string) => {
+  const pt = partnerText(lang, p);
+  return `<div class="pcard"><div class="pc-top"><img src="/logos/${p.id}.png" alt="" width="48" height="48" loading="lazy"><div>${PROFILES[p.id] ? `<a class="pname" href="${profilePath(p.id)}">${esc(p.name)}</a>` : `<b class="pname">${esc(p.name)}</b>`}<small>${esc(categoryText(lang, p.category).name)}</small></div></div>
+<p>${esc(pt.blurb)}</p><p class="pc-for">${icon('check', 15)}${esc(pt.for)}</p>
+<div class="pc-act">${PROFILES[p.id] ? `<a class="btn sm" href="${profilePath(p.id)}">${esc(FT(lang, 'Overview'))}</a>` : ''}<a class="btn sm primary" href="${goHref(p.id, from)}" target="_blank" rel="sponsored nofollow noopener">${esc(FT(lang, 'Visit'))} ${icon('ext', 14)}</a></div></div>`;
+};
 
 /** "Services that help" under a tool or guide. */
-function partnerSection(ids: string[], from: string): string {
+function partnerSection(lang: Lang, ids: string[], from: string): string {
   const ps = ids.map(partner).filter((p): p is Partner => !!p);
-  return `<h2 style="margin-top:36px">Services that help</h2><div class="pgrid">${ps.map((p) => partnerCard(p, from)).join('')}</div>
-<p class="note">${esc(DISCLOSURE)} <a href="/trucking-services">All trucking services →</a></p>`;
+  return `<h2 style="margin-top:36px">${esc(FT(lang, 'Services that help'))}</h2><div class="pgrid">${ps.map((p) => partnerCard(lang, p, from)).join('')}</div>
+<p class="note">${esc(FT(lang, DISCLOSURE))} <a href="/trucking-services">${esc(FT(lang, 'All trucking services →'))}</a></p>`;
 }
 
 /** /trucking-services: every recommended service by category. */
-function servicesPage(): string {
-  const cats = PARTNER_CATEGORIES.filter((c) => PARTNERS.some((p) => p.category === c.id));
+function servicesPage(lang: Lang): string {
+  const t = (s: string, v?: Record<string, string | number>) => esc(FT(lang, s, v));
+  const cats = PARTNER_CATEGORIES.filter((c) => PARTNERS.some((p) => p.category === c.id)).map((c) => ({ id: c.id, ...categoryText(lang, c.id) }));
   const cmpIcon: Record<string, string> = { factoring: 'bolt', loadboards: 'route', fuel: 'card', start: 'doc' };
   const body = `${SVC_CSS}${FREE_CSS}<div class="svc-hero"><div class="wrap" style="padding-top:12px;padding-bottom:48px">
-<nav class="crumbs"><a href="/free-trucking-tools">Free trucking tools</a> › Trucking services</nav>
-<div class="cmp-h" style="padding-bottom:20px"><div class="ph-brand"><span class="tag acc">${PARTNERS.length} services · ${cats.length} categories</span><span class="tag">Updated ${new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</span></div>
-<h1>Trucking services, checked for you</h1>
-<p class="lead">Factoring, load boards, ELDs, fuel cards, insurance and the paperwork to start a trucking or dispatch business — each with an honest overview built from the company’s own site.</p>
-<div class="trust"><span>${icon('check', 16)}Prices and terms from official sites</span><span>${icon('check', 16)}What each one is not for</span><span>${icon('check', 16)}No paid rankings</span></div></div>
+<nav class="crumbs"><a href="/free-trucking-tools">${esc(T(lang, 'Free trucking tools'))}</a> › ${esc(T(lang, 'Trucking services'))}</nav>
+<div class="cmp-h" style="padding-bottom:20px"><div class="ph-brand"><span class="tag acc">${t('{services} services · {categories} categories', { services: PARTNERS.length, categories: cats.length })}</span><span class="tag">${t('Updated {date}', { date: monthYear(lang, new Date().toISOString().slice(0, 10)) })}</span></div>
+<h1>${t('Trucking services, checked for you')}</h1>
+<p class="lead">${t('Factoring, load boards, ELDs, fuel cards, insurance and the paperwork to start a trucking or dispatch business — each with an honest overview built from the company’s own site.')}</p>
+<div class="trust"><span>${icon('check', 16)}${t('Prices and terms from official sites')}</span><span>${icon('check', 16)}${t('What each one is not for')}</span><span>${icon('check', 16)}${t('No paid rankings')}</span></div></div>
 <div class="catnav">${cats.map((c) => `<a href="#${c.id}">${esc(c.name)}</a>`).join('')}</div>
 </div></div>
 <div class="wrap" style="padding-bottom:40px">
-<section class="sec"><span class="eyebrow">Compare</span><h2>Compare before you choose</h2><p class="sec-sub">Side-by-side tables from each company’s own pricing and terms.</p>
-<div class="cmpcards">${Object.values(COMPARISONS).map((c) => `<a href="/trucking-services/${c.slug}"><i>${icon(cmpIcon[c.category] ?? 'chart', 22)}</i><b>${esc(c.h1)}</b><small>${esc(c.lead)}</small><em>Open ${icon('arrow', 15)}</em></a>`).join('')}</div></section>
-${cats.map((c) => `<section class="sec" id="${c.id}"><h2>${esc(c.name)}</h2><p class="sec-sub">${esc(c.why)}</p><div class="pgrid">${PARTNERS.filter((p) => p.category === c.id).map((p) => partnerCard(p, 'trucking-services')).join('')}</div></section>`).join('')}
-<section class="sec"><div class="hpband"><div><h3>Run it all from one board</h3><p>HaulPanel sends invoices to your factoring company, connects your ELD and keeps every load, carrier and payment in one place — free during beta.</p></div><a class="btn primary big" href="/#/crm?signup">Try HaulPanel free</a></div></section>
-<div class="foot-note"><p class="note">${esc(DISCLOSURE)}</p><p class="note">Also free: <a href="/free-trucking-tools">calculators, templates and guides</a> · <a href="/mc-number-lookup">MC number lookup</a> · <a href="/new-mc-leads">New MC leads</a></p></div>
+<section class="sec"><span class="eyebrow">${t('Compare')}</span><h2>${t('Compare before you choose')}</h2><p class="sec-sub">${t('Side-by-side tables from each company’s own pricing and terms.')}</p>
+<div class="cmpcards">${Object.values(comparisonsIn(lang)).map((c) => `<a href="/trucking-services/${c.slug}"><i>${icon(cmpIcon[c.category] ?? 'chart', 22)}</i><b>${esc(c.h1)}</b><small>${esc(c.lead)}</small><em>${t('Open')} ${icon('arrow', 15)}</em></a>`).join('')}</div></section>
+${cats.map((c) => `<section class="sec" id="${c.id}"><h2>${esc(c.name)}</h2><p class="sec-sub">${esc(c.why)}</p><div class="pgrid">${PARTNERS.filter((p) => p.category === c.id).map((p) => partnerCard(lang, p, 'trucking-services')).join('')}</div></section>`).join('')}
+<section class="sec"><div class="hpband"><div><h3>${t('Run it all from one board')}</h3><p>${t('HaulPanel sends invoices to your factoring company, connects your ELD and keeps every load, carrier and payment in one place — free during beta.')}</p></div><a class="btn primary big" href="/#/crm?signup">${esc(T(lang, 'Try HaulPanel free'))}</a></div></section>
+<div class="foot-note"><p class="note">${t(DISCLOSURE)}</p><p class="note">${t('Also free:')} <a href="/free-trucking-tools">${t('calculators, templates and guides')}</a> · <a href="/mc-number-lookup">${esc(T(lang, 'MC number lookup'))}</a> · <a href="/new-mc-leads">${esc(T(lang, 'New MC leads'))}</a></p></div>
 </div>`;
   return page({
-    path: '/trucking-services', title: 'Trucking Services for Carriers & Dispatchers — Factoring, Load Boards, ELD, Fuel Cards',
-    description: 'Services for owner-operators, small fleets and dispatchers: freight factoring, load boards, ELD, fuel cards, insurance, LLC formation and bookkeeping — honest overviews from each company’s own site.',
-    body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Trucking services', itemListElement: PARTNERS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, url: SITE + (PROFILES[p.id] ? profilePath(p.id) : '/trucking-services') })) }],
+    lang, path: '/trucking-services', title: FT(lang, 'Trucking Services for Carriers & Dispatchers — Factoring, Load Boards, ELD, Fuel Cards'),
+    description: FT(lang, 'Services for owner-operators, small fleets and dispatchers: freight factoring, load boards, ELD, fuel cards, insurance, LLC formation and bookkeeping — honest overviews from each company’s own site.'),
+    body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'ItemList', name: T(lang, 'Trucking services'), itemListElement: PARTNERS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, url: SITE + (PROFILES[p.id] ? profilePath(p.id) : '/trucking-services') })) }],
   });
 }
 
-/** A free tool or guide page, or null for other paths. */
-export function freePage(path: string): string | null {
-  if (path === '/free-trucking-tools') return hubPage();
-  if (path === '/trucking-services') return servicesPage();
-  const f = FREE[path];
-  if (!f) return null;
-  const others = Object.entries(FREE).filter(([p]) => p !== path).slice(0, 9);
+/** A free tool or guide page in a language, or null for other paths. */
+export function freePage(path: string, lang: Lang = 'en'): string | null {
+  if (path === '/free-trucking-tools') return hubPage(lang);
+  if (path === '/trucking-services') return servicesPage(lang);
+  if (!FREE[path]) return null;
+  const all = pagesIn(lang);
+  const f = all[path];
+  const t = (s: string) => esc(FT(lang, s));
+  const others = Object.entries(all).filter(([p]) => p !== path).slice(0, 9);
   const body = `${FREE_CSS}<div class="wrap">
-<nav class="crumbs"><a href="/free-trucking-tools">Free trucking tools</a> › ${esc(f.name)}</nav>
+<nav class="crumbs"><a href="/free-trucking-tools">${esc(T(lang, 'Free trucking tools'))}</a> › ${esc(f.name)}</nav>
 <h1>${esc(f.h1)}</h1><p class="lead">${esc(f.lead)}</p>
 ${f.body}
 <div class="after">
-${f.partners?.length ? partnerSection(f.partners, path.slice(1)) : ''}
-<div class="box upsell"><div><h3>Do this automatically</h3><p class="muted" style="margin:0">${esc(f.upsell)}</p></div><a class="btn primary" href="/#/crm?signup">Try HaulPanel free</a></div>
-<div class="free-faq"><h2 style="margin-top:36px">Questions</h2>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
-<h2 style="margin-top:36px">More free tools</h2>
+${f.partners?.length ? partnerSection(lang, f.partners, path.slice(1)) : ''}
+<div class="box upsell"><div><h3>${t('Do this automatically')}</h3><p class="muted" style="margin:0">${esc(f.upsell)}</p></div><a class="btn primary" href="/#/crm?signup">${esc(T(lang, 'Try HaulPanel free'))}</a></div>
+<div class="free-faq"><h2 style="margin-top:36px">${esc(T(lang, 'Questions'))}</h2>${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>
+<h2 style="margin-top:36px">${t('More free tools')}</h2>
 <div class="tools-grid">${others.map(([p, o]) => `<a href="${p}"><b>${esc(o.name)}</b><small>${esc(o.lead.slice(0, 110))}${o.lead.length > 110 ? '…' : ''}</small></a>`).join('')}</div>
 </div></div>${f.script ? `<script>${f.script}</script>` : ''}`;
   const ld: object[] = [
@@ -546,29 +523,31 @@ ${f.partners?.length ? partnerSection(f.partners, path.slice(1)) : ''}
       ? { '@context': 'https://schema.org', '@type': 'WebApplication', name: f.h1, url: SITE + path, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser', description: f.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, publisher: { '@type': 'Organization', name: 'HaulPanel', url: SITE } }
       : { '@context': 'https://schema.org', '@type': 'Article', headline: f.h1, description: f.description, url: SITE + path, datePublished: PUBLISHED, dateModified: PUBLISHED, author: { '@type': 'Organization', name: 'HaulPanel', url: SITE }, publisher: { '@type': 'Organization', name: 'HaulPanel', url: SITE, logo: { '@type': 'ImageObject', url: `${SITE}/logo.png` } } },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: f.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
-    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Free trucking tools', item: `${SITE}/free-trucking-tools` }, { '@type': 'ListItem', position: 2, name: f.name, item: SITE + path }] },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: T(lang, 'Free trucking tools'), item: `${SITE}/free-trucking-tools` }, { '@type': 'ListItem', position: 2, name: f.name, item: SITE + path }] },
   ];
-  return page({ path, title: f.title, description: f.description, body, jsonLd: ld });
+  return page({ lang, path, title: f.title, description: f.description, body, jsonLd: ld });
 }
 
-function hubPage(): string {
-  const tools = Object.entries(FREE).filter(([, f]) => f.kind === 'tool');
-  const guides = Object.entries(FREE).filter(([, f]) => f.kind === 'guide');
+function hubPage(lang: Lang): string {
+  const t = (s: string) => esc(FT(lang, s));
+  const all = pagesIn(lang);
+  const tools = Object.entries(all).filter(([, f]) => f.kind === 'tool');
+  const guides = Object.entries(all).filter(([, f]) => f.kind === 'guide');
   const card = ([p, f]: [string, FreePage]) => `<a href="${p}"><b>${esc(f.name)}</b><small>${esc(f.lead)}</small></a>`;
   const body = `${FREE_CSS}<div class="wrap" style="padding-bottom:48px">
-<h1>Free trucking tools</h1>
-<p class="lead">Calculators, document templates and guides for truck dispatchers, owner-operators and freight brokers. Free, no sign-up — everything you type stays in your browser.</p>
-<h2 style="margin-top:28px">Calculators and templates</h2><div class="tools-grid">${tools.map(card).join('')}
-<a href="/mc-number-lookup"><b>MC number lookup</b><small>Check any carrier or broker by MC, USDOT, phone or email: authority, insurance, fraud signs.</small></a>
-<a href="/new-mc-leads"><b>New MC leads</b><small>Carriers and brokers that just got their authority, with phone and email, every day.</small></a>
-<a href="/carriers"><b>Trucking company directory</b><small>Every active carrier and broker by state and city.</small></a></div>
-<h2>Guides</h2><div class="tools-grid">${guides.map(card).join('')}
-<a href="/trucking-services"><b>Trucking services we recommend</b><small>Factoring, load boards, ELD, fuel cards, insurance and LLC setup in one list.</small></a></div>
-<div class="box upsell"><div><h3>All of this in one TMS</h3><p class="muted" style="margin:0">HaulPanel: loads, rate cons read by AI, invoices with documents, carrier statements and FMCSA checks — free during beta.</p></div><a class="btn primary" href="/#/crm?signup">Start free</a></div>
+<h1>${esc(T(lang, 'Free trucking tools'))}</h1>
+<p class="lead">${t('Calculators, document templates and guides for truck dispatchers, owner-operators and freight brokers. Free, no sign-up — everything you type stays in your browser.')}</p>
+<h2 style="margin-top:28px">${t('Calculators and templates')}</h2><div class="tools-grid">${tools.map(card).join('')}
+<a href="/mc-number-lookup"><b>${esc(T(lang, 'MC number lookup'))}</b><small>${t('Check any carrier or broker by MC, USDOT, phone or email: authority, insurance, fraud signs.')}</small></a>
+<a href="/new-mc-leads"><b>${esc(T(lang, 'New MC leads'))}</b><small>${t('Carriers and brokers that just got their authority, with phone and email, every day.')}</small></a>
+<a href="/carriers"><b>${t('Trucking company directory')}</b><small>${t('Every active carrier and broker by state and city.')}</small></a></div>
+<h2>${t('Guides')}</h2><div class="tools-grid">${guides.map(card).join('')}
+<a href="/trucking-services"><b>${t('Trucking services we recommend')}</b><small>${t('Factoring, load boards, ELD, fuel cards, insurance and LLC setup in one list.')}</small></a></div>
+<div class="box upsell"><div><h3>${t('All of this in one TMS')}</h3><p class="muted" style="margin:0">${t('HaulPanel: loads, rate cons read by AI, invoices with documents, carrier statements and FMCSA checks — free during beta.')}</p></div><a class="btn primary" href="/#/crm?signup">${esc(T(lang, 'Start free'))}</a></div>
 </div>`;
   return page({
-    path: '/free-trucking-tools', title: 'Free Trucking Tools — Calculators, Templates & Guides for Dispatchers',
-    description: 'Free tools for truck dispatchers, carriers and brokers: rate per mile, fuel cost and detention calculators, invoice, rate confirmation, dispatch agreement and carrier packet templates, and practical guides.',
-    body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Free trucking tools', url: `${SITE}/free-trucking-tools`, hasPart: Object.keys(FREE).map((p) => ({ '@type': 'WebPage', url: SITE + p, name: FREE[p].name })) }],
+    lang, path: '/free-trucking-tools', title: FT(lang, 'Free Trucking Tools — Calculators, Templates & Guides for Dispatchers'),
+    description: FT(lang, 'Free tools for truck dispatchers, carriers and brokers: rate per mile, fuel cost and detention calculators, invoice, rate confirmation, dispatch agreement and carrier packet templates, and practical guides.'),
+    body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: T(lang, 'Free trucking tools'), url: `${SITE}/free-trucking-tools`, hasPart: Object.keys(all).map((p) => ({ '@type': 'WebPage', url: SITE + p, name: all[p].name })) }],
   });
 }

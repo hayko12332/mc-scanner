@@ -1,27 +1,14 @@
 import { esc, page, pricingLive, SITE } from './layout.js';
+import { fullDate, makeT, pick, type Lang } from './i18n.js';
+import { EXTRA_TRUCK, PAID_FROM, PAID_FROM_DAY, type Plan, type PricingCopy, type Row } from './pricing.kit.js';
+import { PRICING_ES, UI_ES } from './pricing.es.js';
+import { PRICING_RU, UI_RU } from './pricing.ru.js';
+
+export { EXTRA_TRUCK, PAID_FROM };
 
 // /pricing — the plans. Behind a flag until paid plans are announced: with PRICING_PAGE=1 on the server the page is
 // public (menu, footer, sitemap, IndexNow); without it only /pricing?preview=1 opens it, marked noindex, so the
 // team can look at it while every account stays free.
-
-/** When paid plans start; everyone who signs up before it keeps the founding price. */
-export const PAID_FROM = 'February 1, 2027';
-
-interface Plan {
-  id: 'free' | 'pro' | 'team' | 'broker';
-  name: string;
-  /** Per month, billed monthly. */
-  monthly: number;
-  /** Per month, billed yearly (about 20% off). */
-  yearly: number;
-  who: string;
-  cta: string;
-  features: string[];
-  popular?: boolean;
-}
-
-/** Each truck over the Team plan's 20, per month. */
-export const EXTRA_TRUCK = 10;
 
 export const PLANS: Plan[] = [
   {
@@ -42,9 +29,8 @@ export const PLANS: Plan[] = [
   },
 ];
 
-type Cell = string | boolean;
 /** Feature table: [feature, free, pro, team, broker]; true = included, a string = the limit. */
-const TABLE: [string, Cell, Cell, Cell, Cell][] = [
+const TABLE: Row[] = [
   ['Trucks', '2', '5', `20, then $${EXTRA_TRUCK} each`, 'Unlimited'],
   ['Users', '1', '3', 'Unlimited', 'Unlimited'],
   ['Loads a month', '20', 'Unlimited', 'Unlimited', 'Unlimited'],
@@ -108,16 +94,20 @@ const CSS = `<style>
 @media (max-width:1100px){.plans{grid-template-columns:repeat(2,1fr)}}@media (max-width:700px){.plans{grid-template-columns:1fr}.plan .who{min-height:0}.cmp{min-width:680px}}
 </style>`;
 
-const check = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
-const cell = (v: string | boolean) => (v === true ? `<span class="yes" aria-label="Included">${check}</span>` : v === false ? '<span class="no" aria-label="Not included">—</span>' : esc(v));
+const PT = makeT({ es: UI_ES, ru: UI_RU });
+const COPY: PricingCopy = { plans: PLANS, table: TABLE, faq: FAQ };
 
-function planCard(p: Plan): string {
+const check = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+function planCard(lang: Lang, p: Plan): string {
+  const t = (s: string) => esc(PT(lang, s));
   const paid = p.monthly > 0;
-  return `<div class="plan${p.popular ? ' pop' : ''}">${p.popular ? '<span class="badge">Most popular</span>' : ''}
+  const yearly = PT(lang, '{total} billed yearly', { total: `$${(p.yearly * 12).toLocaleString('en-US')}` });
+  return `<div class="plan${p.popular ? ' pop' : ''}">${p.popular ? `<span class="badge">${t('Most popular')}</span>` : ''}
 <h2>${esc(p.name)}</h2><p class="who">${esc(p.who)}</p>
-<div class="price"><b data-m="${p.monthly}" data-y="${p.yearly}">$${p.monthly}</b><span>/ month</span></div>
-<p class="billed" data-m="${paid ? 'Billed monthly' : 'Free forever'}" data-y="${paid ? `$${(p.yearly * 12).toLocaleString('en-US')} billed yearly` : 'Free forever'}">${paid ? 'Billed monthly' : 'Free forever'}</p>
-${paid ? `<p class="founding">Founding price: <b>$${Math.round(p.monthly / 2)}/month</b> for accounts created before ${esc(PAID_FROM)}</p>` : ''}
+<div class="price"><b data-m="${p.monthly}" data-y="${p.yearly}">$${p.monthly}</b><span>${t('/ month')}</span></div>
+<p class="billed" data-m="${paid ? t('Billed monthly') : t('Free forever')}" data-y="${paid ? esc(yearly) : t('Free forever')}">${paid ? t('Billed monthly') : t('Free forever')}</p>
+${paid ? `<p class="founding">${PT(lang, 'Founding price: {price} for accounts created before {date}', { price: `<b>$${Math.round(p.monthly / 2)}${t('/month')}</b>`, date: esc(fullDate(lang, PAID_FROM_DAY)) })}</p>` : ''}
 <a class="btn${p.popular ? ' primary' : ''}" href="/#/crm?signup" data-track="pricing_${p.id}">${esc(p.cta)}</a>
 <ul>${p.features.map((f) => `<li>${check}<span>${esc(f)}</span></li>`).join('')}</ul></div>`;
 }
@@ -130,33 +120,39 @@ const TOGGLE_JS = `document.querySelectorAll('.toggle button').forEach(function 
 }); });`;
 
 /** The pricing page, or null when it is not live and this is not a preview. */
-export function pricingPage(query: Record<string, unknown>): string | null {
+export function pricingPage(query: Record<string, unknown>, lang: Lang = 'en'): string | null {
   const live = pricingLive();
   if (!live && query.preview !== '1') return null;
+  const c = pick(lang, { en: COPY, es: PRICING_ES ?? undefined, ru: PRICING_RU ?? undefined });
+  const t = (s: string) => esc(PT(lang, s));
+  const date = esc(fullDate(lang, PAID_FROM_DAY));
+  const cell = (v: string | boolean) => (v === true ? `<span class="yes" aria-label="${t('Included')}">${check}</span>` : v === false ? `<span class="no" aria-label="${t('Not included')}">—</span>` : esc(v));
   const body = `${CSS}<div class="wrap" style="padding-bottom:56px">
-<div class="pr-hero"><h1>Simple pricing for dispatchers and brokers</h1>
-<p class="lead">A flat price for your company, with the AI included. Start free, and upgrade when your board gets busy.</p>
-<div class="beta"><b>Free during beta.</b> Every feature is free with no limits until ${esc(PAID_FROM)}. Sign up before then to keep half price on any paid plan.</div>
-<div class="toggle" role="group" aria-label="Billing period"><button type="button" data-p="m" aria-pressed="true">Monthly</button><button type="button" data-p="y" aria-pressed="false">Yearly <small>save 20%</small></button></div></div>
-<div class="plans">${PLANS.map(planCard).join('')}</div>
-<p class="fineprint" style="text-align:center">Prices in US dollars. Sales tax added where it applies. Cancel any time.</p>
-<section class="pad" style="padding-bottom:0"><h2>Compare plans</h2>
-<div class="tblwrap"><table class="cmp"><thead><tr><th scope="col">Feature</th>${PLANS.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr></thead>
-<tbody>${TABLE.map(([f, ...v]) => `<tr><td>${esc(f)}</td>${v.map((x) => `<td>${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-<p class="fineprint">* Normal use of the assistant is included. We only step in for automated or unusual volume, and we talk to you first.</p></section>
-<section class="pad" style="padding-bottom:0"><h2>Questions</h2>${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
-<div class="final"><h2>Try every feature free during beta</h2><p class="muted">No credit card. Bring your loads in from a spreadsheet or rate cons in minutes.</p><div class="actions"><a class="btn primary big" href="/#/crm?signup" data-track="pricing_final">Create your free account</a></div></div>
+<div class="pr-hero"><h1>${t('Simple pricing for dispatchers and brokers')}</h1>
+<p class="lead">${t('A flat price for your company, with the AI included. Start free, and upgrade when your board gets busy.')}</p>
+<div class="beta">${PT(lang, '{b}Free during beta.{/b} Every feature is free with no limits until {date}. Sign up before then to keep half price on any paid plan.', { b: '<b>', '/b': '</b>', date })}</div>
+<div class="toggle" role="group" aria-label="${t('Billing period')}"><button type="button" data-p="m" aria-pressed="true">${t('Monthly')}</button><button type="button" data-p="y" aria-pressed="false">${t('Yearly')} <small>${t('save 20%')}</small></button></div></div>
+<div class="plans">${c.plans.map((p) => planCard(lang, p)).join('')}</div>
+<p class="fineprint" style="text-align:center">${t('Prices in US dollars. Sales tax added where it applies. Cancel any time.')}</p>
+<section class="pad" style="padding-bottom:0"><h2>${t('Compare plans')}</h2>
+<div class="tblwrap"><table class="cmp"><thead><tr><th scope="col">${t('Feature')}</th>${c.plans.map((p) => `<th scope="col">${esc(p.name)}</th>`).join('')}</tr></thead>
+<tbody>${c.table.map(([f, ...v]) => `<tr><td>${esc(f)}</td>${v.map((x) => `<td>${cell(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+<p class="fineprint">${t('* Normal use of the assistant is included. We only step in for automated or unusual volume, and we talk to you first.')}</p></section>
+<section class="pad" style="padding-bottom:0"><h2>${t('Questions')}</h2>${c.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>
+<div class="final"><h2>${t('Try every feature free during beta')}</h2><p class="muted">${t('No credit card. Bring your loads in from a spreadsheet or rate cons in minutes.')}</p><div class="actions"><a class="btn primary big" href="/#/crm?signup" data-track="pricing_final">${t('Create your free account')}</a></div></div>
 </div><script>${TOGGLE_JS}</script>`;
-  const offers = PLANS.map((p) => ({ '@type': 'Offer', name: p.name, price: String(p.monthly), priceCurrency: 'USD', url: `${SITE}/pricing` }));
+  const offers = c.plans.map((p) => ({ '@type': 'Offer', name: p.name, price: String(p.monthly), priceCurrency: 'USD', url: `${SITE}/pricing` }));
   return page({
+    lang,
     path: '/pricing',
-    title: 'HaulPanel Pricing — Plans for Dispatch Companies and Freight Brokers',
-    description: `HaulPanel pricing for dispatch companies and freight brokers: Free, Pro $${PLANS[1].monthly}, Team $${PLANS[2].monthly} and Broker $${PLANS[3].monthly} a month, with the AI included. Free during beta until ${PAID_FROM}.`,
+    title: PT(lang, 'HaulPanel Pricing — Plans for Dispatch Companies and Freight Brokers'),
+    description: PT(lang, 'HaulPanel pricing for dispatch companies and freight brokers: Free, Pro {pro}, Team {team} and Broker {broker} a month, with the AI included. Free during beta until {date}.',
+      { pro: `$${c.plans[1].monthly}`, team: `$${c.plans[2].monthly}`, broker: `$${c.plans[3].monthly}`, date: fullDate(lang, PAID_FROM_DAY) }),
     body,
     noindex: !live,
     jsonLd: live ? [
       { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'HaulPanel', url: SITE, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser', offers },
-      { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: FAQ.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+      { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: c.faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
     ] : [],
   });
 }

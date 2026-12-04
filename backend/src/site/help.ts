@@ -1,10 +1,13 @@
-import { esc, page, SITE } from './layout.js';
+import { esc, page, SITE, T } from './layout.js';
+import { makeT, pick, type Lang } from './i18n.js';
+import { HELP_ES, UI_ES } from './help.es.js';
+import { HELP_RU, UI_RU } from './help.ru.js';
 
 // Help center: short, step-by-step articles on how to set things up in HaulPanel. Each article says where the setting
 // is, what the user needs from someone else (a factoring key, a COI…), and what happens after. The app links here.
 
-interface Step { title: string; text: string }
-interface Article {
+export interface Step { title: string; text: string }
+export interface Article {
   title: string;
   /** One line for the index and the meta description. */
   summary: string;
@@ -183,35 +186,40 @@ const CSS = `<style>
 @media (max-width:820px){.help{grid-template-columns:1fr;gap:18px}.help-nav{position:static;grid-auto-flow:column;overflow-x:auto;padding-bottom:6px}.help-nav b{display:none}.help-nav a{white-space:nowrap}}
 </style>`;
 
-const nav = (on: string) => `<nav class="help-nav" aria-label="Help articles"><b>Help</b><a href="/help"${on === '' ? ' class="on"' : ''}>All articles</a>${Object.entries(HELP).map(([s, a]) =>
-  `<a href="/help/${s}"${s === on ? ' class="on"' : ''}>${esc(a.title.split(/[:—(]/)[0].trim())}</a>`).join('')}</nav>`;
+const HT = makeT({ es: UI_ES, ru: UI_RU });
+const articles = (lang: Lang) => pick(lang, { en: HELP, es: HELP_ES ?? undefined, ru: HELP_RU ?? undefined });
+
+const nav = (lang: Lang, on: string) => `<nav class="help-nav" aria-label="${esc(HT(lang, 'Help articles'))}"><b>${esc(HT(lang, 'Help'))}</b><a href="/help"${on === '' ? ' class="on"' : ''}>${esc(HT(lang, 'All articles'))}</a>${Object.keys(HELP).map((s) =>
+  `<a href="/help/${s}"${s === on ? ' class="on"' : ''}>${esc((articles(lang)[s] ?? HELP[s]).title.split(/[:—(]/)[0].trim())}</a>`).join('')}</nav>`;
 const para = (t: string) => (t.includes('\n- ') || t.startsWith('- ')
   ? `${t.split('\n').filter((l) => !l.startsWith('- ')).map((l) => `<p>${esc(l)}</p>`).join('')}<ul>${t.split('\n').filter((l) => l.startsWith('- ')).map((l) => `<li>${esc(l.slice(2))}</li>`).join('')}</ul>`
   : `<p>${esc(t)}</p>`);
-const contact = '<div class="contact">Stuck? Write to <a href="mailto:support@haulpanel.com">support@haulpanel.com</a> — the HaulPanel team answers within a day.</div>';
+const contact = (lang: Lang) => `<div class="contact">${HT(lang, 'Stuck? Write to {email} — the HaulPanel team answers within a day.', { email: '<a href="mailto:support@haulpanel.com">support@haulpanel.com</a>' })}</div>`;
 
-export function helpPage(path: string): string | null {
+export function helpPage(path: string, lang: Lang = 'en'): string | null {
+  const t = (s: string) => esc(HT(lang, s));
+  const all = articles(lang);
   if (path === '/help') {
-    const body = `${CSS}<div class="wrap help">${nav('')}<article style="max-width:none">
-<h1>HaulPanel help</h1><p class="lead">Step-by-step guides: what to set up, where it is, and what you need from your carrier or factoring company.</p>
-<div class="help-cards">${Object.entries(HELP).map(([s, a]) => `<a href="/help/${s}"><b>${esc(a.title)}</b><small>${esc(a.summary)}</small></a>`).join('')}</div>${contact}</article></div>`;
-    return page({ path, title: 'HaulPanel Help — Setup Guides for Dispatchers', description: 'How to set up HaulPanel: broker credit checks with your factoring company, sending invoices to factoring, carrier papers, driver pay and trips, COD and accessorials, car hauler leads.', body });
+    const body = `${CSS}<div class="wrap help">${nav(lang, '')}<article style="max-width:none">
+<h1>${t('HaulPanel help')}</h1><p class="lead">${t('Step-by-step guides: what to set up, where it is, and what you need from your carrier or factoring company.')}</p>
+<div class="help-cards">${Object.keys(HELP).map((s) => { const a = all[s] ?? HELP[s]; return `<a href="/help/${s}"><b>${esc(a.title)}</b><small>${esc(a.summary)}</small></a>`; }).join('')}</div>${contact(lang)}</article></div>`;
+    return page({ lang, path, title: HT(lang, 'HaulPanel Help — Setup Guides for Dispatchers'), description: HT(lang, 'How to set up HaulPanel: broker credit checks with your factoring company, sending invoices to factoring, carrier papers, driver pay and trips, COD and accessorials, car hauler leads.'), body });
   }
   const slug = /^\/help\/([a-z0-9-]+)$/.exec(path)?.[1];
-  const a = slug ? HELP[slug] : undefined;
-  if (!a || !slug) return null;
-  const body = `${CSS}<div class="wrap help">${nav(slug)}<article>
-<nav class="crumbs"><a href="/help">Help</a> › ${esc(a.title.split(/[:—(]/)[0].trim())}</nav>
+  if (!slug || !HELP[slug]) return null;
+  const a = all[slug] ?? HELP[slug];
+  const body = `${CSS}<div class="wrap help">${nav(lang, slug)}<article>
+<nav class="crumbs"><a href="/help">${t('Help')}</a> › ${esc(a.title.split(/[:—(]/)[0].trim())}</nav>
 <h1>${esc(a.title)}</h1>
-<div class="where">Where: <b>${esc(a.where)}</b></div>
+<div class="where">${t('Where:')} <b>${esc(a.where)}</b></div>
 <p class="lead">${esc(a.intro)}</p>
-${a.need?.length ? `<div class="need"><h2>What you need</h2><ul>${a.need.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
+${a.need?.length ? `<div class="need"><h2>${t('What you need')}</h2><ul>${a.need.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}
 <ol class="help-steps">${a.steps.map((s) => `<li><b>${esc(s.title)}</b><p>${esc(s.text)}</p></li>`).join('')}</ol>
-${(a.more ?? []).map(([h, t]) => `<h2>${esc(h)}</h2>${para(t)}`).join('')}
-${a.faq?.length ? `<h2>Questions</h2>${a.faq.map(([q, t]) => `<details><summary>${esc(q)}</summary><p>${esc(t)}</p></details>`).join('')}` : ''}
-${contact}</article></div>`;
+${(a.more ?? []).map(([h, x]) => `<h2>${esc(h)}</h2>${para(x)}`).join('')}
+${a.faq?.length ? `<h2>${esc(T(lang, 'Questions'))}</h2>${a.faq.map(([q, x]) => `<details><summary>${esc(q)}</summary><p>${esc(x)}</p></details>`).join('')}` : ''}
+${contact(lang)}</article></div>`;
   return page({
-    path, title: `${a.title} — HaulPanel Help`, description: a.summary, body,
+    lang, path, title: `${a.title} — ${HT(lang, 'HaulPanel Help')}`, description: a.summary, body,
     jsonLd: [{ '@context': 'https://schema.org', '@type': 'HowTo', name: a.title, description: a.summary, url: SITE + path, dateModified: UPDATED, step: a.steps.map((s, i) => ({ '@type': 'HowToStep', position: i + 1, name: s.title, text: s.text })) }],
   });
 }

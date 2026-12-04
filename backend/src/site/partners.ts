@@ -2,6 +2,10 @@
 // the click and sends the person on — so a referral link can be swapped in (PARTNER_LINKS on the server, JSON
 // {"otr":"https://…"}) without touching the pages. Until then the link is the partner's own site.
 
+import type { Lang } from './i18n.js';
+import { CATEGORIES_ES, PARTNERS_ES } from './partners.es.js';
+import { CATEGORIES_RU, PARTNERS_RU } from './partners.ru.js';
+
 export type PartnerCategory = 'factoring' | 'loadboards' | 'eld' | 'fuel' | 'insurance' | 'business';
 
 export interface Partner {
@@ -41,6 +45,19 @@ export const PARTNERS: Partner[] = [
 ];
 
 export const partner = (id: string) => PARTNERS.find((p) => p.id === id);
+
+/** A partner's blurb and "who it is for" in a language (English when not translated). */
+export function partnerText(lang: Lang, p: Partner): { blurb: string; for: string } {
+  const tr = lang === 'es' ? PARTNERS_ES : lang === 'ru' ? PARTNERS_RU : null;
+  return tr?.[p.id] ?? { blurb: p.blurb, for: p.for };
+}
+
+/** A category's name and why it matters, in a language. */
+export function categoryText(lang: Lang, id: PartnerCategory): { name: string; why: string } {
+  const tr = lang === 'es' ? CATEGORIES_ES : lang === 'ru' ? CATEGORIES_RU : null;
+  const en = PARTNER_CATEGORIES.find((c) => c.id === id);
+  return tr?.[id] ?? { name: en?.name ?? id, why: en?.why ?? '' };
+}
 
 let overrides: Record<string, string> | null = null;
 /** Referral links set on the server (PARTNER_LINKS), checked to be https. */

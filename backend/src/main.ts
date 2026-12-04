@@ -5,8 +5,8 @@ import { AppModule } from './app.module.js';
 import { config } from './config.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { indexHtml, SEO_PAGES, seoHtml } from './seo.js';
-import { SITE_PATHS, sitePage } from './site/router.js';
+import { indexHtml, seoHtml, seoPageFor } from './seo.js';
+import { isSitePath, sitePage } from './site/router.js';
 
 const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
@@ -33,7 +33,8 @@ async function bootstrap() {
     status: (c: number) => { type: (t: string) => { send: (b: string) => void } }; redirect: (c: number, u: string) => void; setHeader: (k: string, v: string) => void
   }, next: (e?: unknown) => void) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/')) return next();
-    if (!/^\/(mc|usdot|dot|carriers)(\/|$)|^\/sitemap[\w-]*\.xml$/i.test(req.path) && !SITE_PATHS.has(req.path)) return next();
+    // Also /es/… and /ru/…: every site page exists in Spanish and Russian.
+    if (!isSitePath(req.path)) return next();
     sitePage(req.path, req.query).then((r) => {
       if (!r) return next();
       if (r.redirect) return res.redirect(r.status, r.redirect);
@@ -50,7 +51,7 @@ async function bootstrap() {
     if (req.path.length > 1 && req.path.endsWith('/')) {
       return res.redirect(301, req.path.replace(/\/+$/, '') + req.originalUrl.slice(req.path.length));
     }
-    if (SEO_PAGES[req.path] || /^\/google[0-9a-f]+\.html$/.test(req.path)) return next();
+    if (seoPageFor(req.path) || /^\/google[0-9a-f]+\.html$/.test(req.path)) return next();
     let file = req.path;
     try { file = decodeURIComponent(req.path); } catch { /* keep as typed */ }
     if (!file.includes('..') && existsSync(DIST + file)) return next();
@@ -58,12 +59,13 @@ async function bootstrap() {
     if (/\.[a-z0-9]{2,5}$/i.test(req.path) || !html) return res.status(404).type('text').send('Not found');
     res.status(404).type('html').send(html.replace(/<meta name="robots" content="[^"]*"/, '<meta name="robots" content="noindex"'));
   });
-  // Search pages (/new-mc-leads, /mc-number-lookup, /mc-scanner): the app with their own title and text.
+  // Search pages (/new-mc-leads, /mc-number-lookup, /mc-scanner) and the Spanish / Russian home pages (/es, /ru):
+  // the app with their own title, text and language.
   app.use((req: { method: string; path: string }, res: { type: (t: string) => { send: (b: string) => void } }, next: () => void) => {
-    const page = (req.method === 'GET' || req.method === 'HEAD') ? SEO_PAGES[req.path.replace(/\/+$/, '')] : undefined;
-    const html = page ? indexHtml() : null;
-    if (!page || !html) return next();
-    res.type('html').send(seoHtml(html, req.path.replace(/\/+$/, ''), page));
+    const hit = (req.method === 'GET' || req.method === 'HEAD') ? seoPageFor(req.path) : null;
+    const html = hit ? indexHtml() : null;
+    if (!hit || !html) return next();
+    res.type('html').send(seoHtml(html, hit.path, hit.page, hit.lang));
   });
   app.enableShutdownHooks();
   await app.listen(config.port);

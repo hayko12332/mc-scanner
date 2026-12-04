@@ -1,12 +1,15 @@
-import { esc, page, SITE } from './layout.js';
-import { goHref, PARTNER_CATEGORIES, partner, PARTNERS, type PartnerCategory } from './partners.js';
-import { COMPARISONS, PROFILES, type Comparison, type Profile } from './partner-profiles.js';
+import { esc, page, SITE, T } from './layout.js';
+import { categoryText, goHref, partner, PARTNERS, partnerText, type PartnerCategory } from './partners.js';
+import { COMPARISONS, comparisonsIn, PROFILES, profilesIn, type Comparison, type Profile } from './partner-profiles.js';
+import { fullDate, makeT, type Lang } from './i18n.js';
+import { UI_ES } from './partner-pages.es.js';
+import { UI_RU } from './partner-pages.ru.js';
 
 // A page for every recommended company (/trucking-services/<slug>) and comparison pages per category — facts from
 // the companies' own sites, checked on the date shown, with sources. No invented ratings or reviews.
 
 export const profilePath = (id: string) => `/trucking-services/${PROFILES[id]?.slug ?? id}`;
-const checked = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const PPT = makeT({ es: UI_ES, ru: UI_RU });
 const DISCLOSURE = 'Some links on this page are referral links: HaulPanel may earn a fee if you sign up, at no cost to you. It does not change what we write.';
 /** Line icons (24px grid, currentColor) — the same set across the service pages. */
 const SVG: Record<string, string> = {
@@ -99,82 +102,86 @@ export const SVC_CSS = `<style>
 .tl{grid-auto-flow:row}.tl::before{left:18px;right:auto;top:18px;bottom:18px;width:2px;height:auto}.tl li{display:flex;gap:14px;align-items:flex-start}.tl li::before{flex:none;margin:0}.tl li span{padding-top:8px}.hpband{padding:24px}}
 </style>`;
 
-const sources = (urls: string[], date: string) => urls.length ? `<details class="src"><summary>Sources · facts checked on ${esc(checked(date))}</summary><ol>${urls.map((u) => `<li><a href="${esc(u)}" rel="nofollow noopener" target="_blank">${esc(u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 90))}</a></li>`).join('')}</ol></details>` : '';
+const sources = (lang: Lang, urls: string[], date: string) => urls.length ? `<details class="src"><summary>${esc(PPT(lang, 'Sources · facts checked on {date}', { date: fullDate(lang, date) }))}</summary><ol>${urls.map((u) => `<li><a href="${esc(u)}" rel="nofollow noopener" target="_blank">${esc(u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 90))}</a></li>`).join('')}</ol></details>` : '';
 const faqHtml = (faq: [string, string][]) => `<div class="faq">${faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div>`;
 const faqLd = (faq: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
 const crumbsLd = (items: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map(([n, p], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item: SITE + p })) });
-const catName = (c: PartnerCategory) => PARTNER_CATEGORIES.find((x) => x.id === c)?.name ?? c;
-const comparisonFor = (c: PartnerCategory) => Object.values(COMPARISONS).find((x) => x.category === c || (c === 'business' && x.category === 'start'));
+const comparisonFor = (lang: Lang, c: PartnerCategory) => Object.values(comparisonsIn(lang)).find((x) => x.category === c || (c === 'business' && x.category === 'start'));
 const domainOf = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
 const ext = (href: string, cls: string, label: string) => `<a class="${cls}" href="${href}" target="_blank" rel="sponsored nofollow noopener">${label} ${icon('ext', 16)}</a>`;
-const altCard = (id: string, from: string) => {
+const altCard = (lang: Lang, id: string, from: string) => {
   const a = partner(id)!;
-  return `<a href="${PROFILES[a.id] ? profilePath(a.id) : goHref(a.id, from)}"><img src="/logos/${a.id}.png" alt="" width="44" height="44" loading="lazy"><span><b>${esc(a.name)}</b><small>${esc(a.blurb)}</small></span>${icon('arrow', 18)}</a>`;
+  return `<a href="${PROFILES[a.id] ? profilePath(a.id) : goHref(a.id, from)}"><img src="/logos/${a.id}.png" alt="" width="44" height="44" loading="lazy"><span><b>${esc(a.name)}</b><small>${esc(partnerText(lang, a).blurb)}</small></span>${icon('arrow', 18)}</a>`;
 };
-const haulBand = (title: string, text: string, logoId?: string) => `<div class="hpband"><div>${logoId ? `<div class="pair"><img src="/logos/${logoId}.png" alt="" width="40" height="40">+<img src="/logo.svg" alt="" width="40" height="40"></div>` : ''}<h3>${esc(title)}</h3><p>${esc(text)}</p></div><a class="btn primary big" href="/#/crm?signup">Try HaulPanel free</a></div>`;
+const haulBand = (lang: Lang, title: string, text: string, logoId?: string) => `<div class="hpband"><div>${logoId ? `<div class="pair"><img src="/logos/${logoId}.png" alt="" width="40" height="40">+<img src="/logo.svg" alt="" width="40" height="40"></div>` : ''}<h3>${esc(title)}</h3><p>${esc(text)}</p></div><a class="btn primary big" href="/#/crm?signup">${esc(T(lang, 'Try HaulPanel free'))}</a></div>`;
 
 /** /trucking-services/<company> */
-export function profilePage(slug: string): string | null {
-  const pr = Object.values(PROFILES).find((x) => x.slug === slug);
-  if (!pr) return null;
+export function profilePage(slug: string, lang: Lang = 'en'): string | null {
+  const en = Object.values(PROFILES).find((x) => x.slug === slug);
+  if (!en) return null;
+  const pr = profilesIn(lang)[en.id] ?? en;
+  const t = (s: string, v?: Record<string, string | number>) => esc(PPT(lang, s, v));
   const p = partner(pr.id)!;
+  const pt = partnerText(lang, p);
+  const cat = categoryText(lang, p.category).name;
   const path = profilePath(pr.id);
   const go = (where: string) => goHref(p.id, `${pr.slug}-${where}`);
   const alts = PARTNERS.filter((x) => x.category === p.category && x.id !== p.id);
-  const cmp = comparisonFor(p.category);
+  const cmp = comparisonFor(lang, p.category);
   const nav: [string, string][] = [['offers', 'Overview'], ['pricing', 'Pricing'], ['signup', 'How to sign up'], ...(pr.goodToKnow.length ? [['know', 'Good to know'] as [string, string]] : []), ['faq', 'FAQ'], ...(alts.length ? [['alternatives', 'Alternatives'] as [string, string]] : [])];
   const body = `${SVC_CSS}<div class="svc-hero"><div class="wrap">
-<nav class="crumbs"><a href="/trucking-services">Trucking services</a> › ${esc(catName(p.category))} › ${esc(p.name)}</nav>
+<nav class="crumbs"><a href="/trucking-services">${esc(T(lang, 'Trucking services'))}</a> › ${esc(cat)} › ${esc(p.name)}</nav>
 <div class="ph"><div>
-<div class="ph-brand"><span class="ph-logo"><img src="/logos/${p.id}.png" alt="${esc(p.name)} logo" width="54" height="54"></span><span class="tag acc">${esc(catName(p.category))}</span><span class="tag">Independent overview</span></div>
+<div class="ph-brand"><span class="ph-logo"><img src="/logos/${p.id}.png" alt="${t('{name} logo', { name: p.name })}" width="54" height="54"></span><span class="tag acc">${esc(cat)}</span><span class="tag">${t('Independent overview')}</span></div>
 <h1>${esc(pr.h1)}</h1>
 <p class="lead">${esc(pr.lead)}</p>
-<div class="actions">${ext(go('hero'), 'btn primary big', `Visit ${esc(p.name)}`)}${cmp ? `<a class="btn big" href="/trucking-services/${cmp.slug}">${esc(cmp.crumb)}</a>` : ''}</div>
-<div class="trust"><span>${icon('check', 16)}Facts from ${esc(domainOf(p.url))}</span><span>${icon('check', 16)}Checked ${esc(checked(pr.updated))}</span><span>${icon('check', 16)}Sources listed</span></div>
+<div class="actions">${ext(go('hero'), 'btn primary big', t('Visit {name}', { name: p.name }))}${cmp ? `<a class="btn big" href="/trucking-services/${cmp.slug}">${esc(cmp.crumb)}</a>` : ''}</div>
+<div class="trust"><span>${icon('check', 16)}${t('Facts from {site}', { site: domainOf(p.url) })}</span><span>${icon('check', 16)}${t('Checked {date}', { date: fullDate(lang, pr.updated) })}</span><span>${icon('check', 16)}${t('Sources listed')}</span></div>
 </div>
-<aside class="glance"><div class="glance-h"><img src="/logos/${p.id}.png" alt="" width="34" height="34"><span><small>At a glance</small><b>${esc(p.name)}</b></span></div>
+<aside class="glance"><div class="glance-h"><img src="/logos/${p.id}.png" alt="" width="34" height="34"><span><small>${t('At a glance')}</small><b>${esc(p.name)}</b></span></div>
 <dl>${pr.glance.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-${ext(go('glance'), 'btn primary', 'Get started')}<p class="note">Opens ${esc(domainOf(p.url))}</p></aside>
+${ext(go('glance'), 'btn primary', t('Get started'))}<p class="note">${t('Opens {site}', { site: domainOf(p.url) })}</p></aside>
 </div></div></div>
-<nav class="subnav" aria-label="On this page"><div class="wrap">${nav.map(([id, l]) => `<a href="#${id}">${esc(l)}</a>`).join('')}</div></nav>
+<nav class="subnav" aria-label="${t('On this page')}"><div class="wrap">${nav.map(([id, l]) => `<a href="#${id}">${t(l)}</a>`).join('')}</div></nav>
 <div class="wrap">
-<section class="sec" id="offers"><span class="eyebrow">Overview</span><h2>What ${esc(p.name)} offers</h2><p class="sec-sub">${esc(p.blurb)} For ${esc(p.for.toLowerCase())}.</p>
-<div class="feat">${pr.features.map((f) => `<div><i>${icon(iconFor(f.h), 21)}</i><h3>${esc(f.h)}</h3><p>${esc(f.p)}</p></div>`).join('')}</div></section>
-<section class="sec" id="pricing"><span class="eyebrow">Pricing</span><h2>${esc(pr.pricingTitle ?? 'Pricing and terms')}</h2>
+<section class="sec" id="offers"><span class="eyebrow">${t('Overview')}</span><h2>${t('What {name} offers', { name: p.name })}</h2><p class="sec-sub">${t('{blurb} For {who}.', { blurb: pt.blurb, who: pt.for.toLowerCase() })}</p>
+<div class="feat">${pr.features.map((f, i) => `<div><i>${icon(iconFor(en.features[i]?.h ?? f.h), 21)}</i><h3>${esc(f.h)}</h3><p>${esc(f.p)}</p></div>`).join('')}</div></section>
+<section class="sec" id="pricing"><span class="eyebrow">${t('Pricing')}</span><h2>${pr.pricingTitle ? esc(pr.pricingTitle) : t('Pricing and terms')}</h2>
 <div class="pricing-note">${icon('info', 18)}<span>${esc(pr.pricing)}</span></div>
 ${pr.plans?.length ? `<div class="plans">${pr.plans.map((x) => `<div><small>${esc(x.name)}</small><strong>${esc(x.price)}</strong><p>${esc(x.what)}</p></div>`).join('')}</div>` : ''}</section>
-<section class="sec" id="signup"><span class="eyebrow">Getting started</span><h2>How to sign up</h2><p class="sec-sub">${pr.signup.length} steps from application to your first payment or load.</p>
+<section class="sec" id="signup"><span class="eyebrow">${t('Getting started')}</span><h2>${t('How to sign up')}</h2><p class="sec-sub">${t('{n} steps from application to your first payment or load.', { n: pr.signup.length })}</p>
 <ol class="tl">${pr.signup.map((x) => `<li><span>${esc(x)}</span></li>`).join('')}</ol>
-<div class="actions" style="margin-top:28px">${ext(go('signup'), 'btn primary', `Go to ${esc(p.name)}`)}</div></section>
-<section class="sec">${haulBand(`${p.name} + HaulPanel`, pr.withHaulPanel, p.id)}</section>
-${pr.goodToKnow.length ? `<section class="sec" id="know"><span class="eyebrow">Before you sign</span><h2>Good to know</h2><p class="sec-sub">Things worth confirming with ${esc(p.name)} in writing.</p><div class="gtk">${pr.goodToKnow.map((g) => `<div>${icon('info', 18)}<span>${esc(g)}</span></div>`).join('')}</div></section>` : ''}
-<section class="sec" id="faq"><span class="eyebrow">FAQ</span><h2>Questions about ${esc(p.name)}</h2>${faqHtml(pr.faq)}</section>
-${alts.length ? `<section class="sec" id="alternatives"><span class="eyebrow">Compare</span><h2>Alternatives to ${esc(p.name)}</h2><p class="sec-sub">Other ${esc(catName(p.category).toLowerCase())} our users look at.${cmp ? ` <a href="/trucking-services/${cmp.slug}">${esc(cmp.h1)} →</a>` : ''}</p><div class="alts">${alts.map((a) => altCard(a.id, pr.slug)).join('')}</div></section>` : ''}
-<div class="foot-note"><p class="note">${esc(DISCLOSURE)} ${esc(p.name)} is a trademark of its owner; this page is not written or endorsed by ${esc(p.name)}.</p>${sources(pr.sources, pr.updated)}</div>
+<div class="actions" style="margin-top:28px">${ext(go('signup'), 'btn primary', t('Go to {name}', { name: p.name }))}</div></section>
+<section class="sec">${haulBand(lang, `${p.name} + HaulPanel`, pr.withHaulPanel, p.id)}</section>
+${pr.goodToKnow.length ? `<section class="sec" id="know"><span class="eyebrow">${t('Before you sign')}</span><h2>${t('Good to know')}</h2><p class="sec-sub">${t('Things worth confirming with {name} in writing.', { name: p.name })}</p><div class="gtk">${pr.goodToKnow.map((g) => `<div>${icon('info', 18)}<span>${esc(g)}</span></div>`).join('')}</div></section>` : ''}
+<section class="sec" id="faq"><span class="eyebrow">${t('FAQ')}</span><h2>${t('Questions about {name}', { name: p.name })}</h2>${faqHtml(pr.faq)}</section>
+${alts.length ? `<section class="sec" id="alternatives"><span class="eyebrow">${t('Compare')}</span><h2>${t('Alternatives to {name}', { name: p.name })}</h2><p class="sec-sub">${t('Other {category} our users look at.', { category: cat.toLowerCase() })}${cmp ? ` <a href="/trucking-services/${cmp.slug}">${esc(cmp.h1)} →</a>` : ''}</p><div class="alts">${alts.map((a) => altCard(lang, a.id, pr.slug)).join('')}</div></section>` : ''}
+<div class="foot-note"><p class="note">${t(DISCLOSURE)} ${t('{name} is a trademark of its owner; this page is not written or endorsed by {name}.', { name: p.name })}</p>${sources(lang, pr.sources, pr.updated)}</div>
 </div>`;
   return page({
-    path, title: pr.title, description: pr.description, body, image: undefined,
+    lang, path, title: pr.title, description: pr.description, body, image: undefined,
     jsonLd: [
       { '@context': 'https://schema.org', '@type': 'WebPage', name: pr.title, url: SITE + path, dateModified: pr.updated, about: { '@type': 'Organization', name: p.name, url: p.url } },
       faqLd(pr.faq),
-      crumbsLd([['Trucking services', '/trucking-services'], [p.name, path]]),
+      crumbsLd([[T(lang, 'Trucking services'), '/trucking-services'], [p.name, path]]),
     ],
   });
 }
 
 /** /trucking-services/<comparison> */
-export function comparisonPage(slug: string): string | null {
-  const c = Object.values(COMPARISONS).find((x) => x.slug === slug);
-  if (!c) return null;
+export function comparisonPage(slug: string, lang: Lang = 'en'): string | null {
+  if (!Object.values(COMPARISONS).some((x) => x.slug === slug)) return null;
+  const c = comparisonsIn(lang)[slug] ?? COMPARISONS[slug];
+  const t = (s: string, v?: Record<string, string | number>) => esc(PPT(lang, s, v));
   const rows = c.rows;
   const profiled = rows.filter((r) => r.id && PROFILES[r.id]);
   const body = `${SVC_CSS}<div class="svc-hero"><div class="wrap">
-<nav class="crumbs"><a href="/trucking-services">Trucking services</a> › ${esc(c.crumb)}</nav>
-<div class="cmp-h"><div class="ph-brand"><span class="tag acc">${esc(c.crumb)}</span><span class="tag">Updated ${esc(checked(c.updated))}</span></div><h1>${esc(c.h1)}</h1><p class="lead">${esc(c.lead)}</p>
-<div class="trust"><span>${icon('check', 16)}From the companies’ own sites</span><span>${icon('check', 16)}No paid rankings</span><span>${icon('check', 16)}Sources listed</span></div></div>
+<nav class="crumbs"><a href="/trucking-services">${esc(T(lang, 'Trucking services'))}</a> › ${esc(c.crumb)}</nav>
+<div class="cmp-h"><div class="ph-brand"><span class="tag acc">${esc(c.crumb)}</span><span class="tag">${t('Updated {date}', { date: fullDate(lang, c.updated) })}</span></div><h1>${esc(c.h1)}</h1><p class="lead">${esc(c.lead)}</p>
+<div class="trust"><span>${icon('check', 16)}${t('From the companies’ own sites')}</span><span>${icon('check', 16)}${t('No paid rankings')}</span><span>${icon('check', 16)}${t('Sources listed')}</span></div></div>
 </div></div>
 <div class="wrap">
-<section class="sec" style="padding-top:40px"><div class="cmp2wrap"><table class="cmp2"><thead><tr><th>${c.category === 'start' ? 'Step' : 'Company'}</th>${c.columns.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>
+<section class="sec" style="padding-top:40px"><div class="cmp2wrap"><table class="cmp2"><thead><tr><th>${c.category === 'start' ? t('Step') : t('Company')}</th>${c.columns.map((x) => `<th>${esc(x)}</th>`).join('')}</tr></thead><tbody>
 ${rows.map((r) => {
     const pt = r.id ? partner(r.id) : undefined;
     const name = pt ? `<img src="/logos/${pt.id}.png" alt="" width="26" height="26">${PROFILES[pt.id] ? `<a href="${profilePath(pt.id)}">${esc(r.name)}</a>` : esc(r.name)}` : r.url ? `<a href="${esc(r.url)}" rel="nofollow noopener" target="_blank">${esc(r.name)}</a>` : esc(r.name);
@@ -182,14 +189,14 @@ ${rows.map((r) => {
   }).join('')}
 </tbody></table></div></section>
 ${c.sections.map((s) => `<section class="sec prose"><h2>${esc(s.h)}</h2>${s.p.map((x) => `<p>${esc(x)}</p>`).join('')}</section>`).join('')}
-${profiled.length ? `<section class="sec"><span class="eyebrow">Read more</span><h2>Company overviews</h2><div class="alts" style="margin-top:18px">${profiled.map((r) => altCard(r.id!, c.slug)).join('')}</div></section>` : ''}
-<section class="sec">${haulBand('Keep every load, invoice and payment in one place', c.withHaulPanel)}</section>
-<section class="sec"><span class="eyebrow">FAQ</span><h2>Questions</h2>${faqHtml(c.faq)}</section>
-<div class="foot-note"><p class="note">${esc(DISCLOSURE)} Company names are trademarks of their owners.</p>${sources(c.sources, c.updated)}</div>
+${profiled.length ? `<section class="sec"><span class="eyebrow">${t('Read more')}</span><h2>${t('Company overviews')}</h2><div class="alts" style="margin-top:18px">${profiled.map((r) => altCard(lang, r.id!, c.slug)).join('')}</div></section>` : ''}
+<section class="sec">${haulBand(lang, PPT(lang, 'Keep every load, invoice and payment in one place'), c.withHaulPanel)}</section>
+<section class="sec"><span class="eyebrow">${t('FAQ')}</span><h2>${esc(T(lang, 'Questions'))}</h2>${faqHtml(c.faq)}</section>
+<div class="foot-note"><p class="note">${t(DISCLOSURE)} ${t('Company names are trademarks of their owners.')}</p>${sources(lang, c.sources, c.updated)}</div>
 </div>`;
   return page({
-    path: `/trucking-services/${c.slug}`, title: c.title, description: c.description, body,
-    jsonLd: [faqLd(c.faq), crumbsLd([['Trucking services', '/trucking-services'], [c.crumb, `/trucking-services/${c.slug}`]]),
+    lang, path: `/trucking-services/${c.slug}`, title: c.title, description: c.description, body,
+    jsonLd: [faqLd(c.faq), crumbsLd([[T(lang, 'Trucking services'), '/trucking-services'], [c.crumb, `/trucking-services/${c.slug}`]]),
       { '@context': 'https://schema.org', '@type': 'Article', headline: c.h1, description: c.description, url: `${SITE}/trucking-services/${c.slug}`, dateModified: c.updated, datePublished: c.updated, author: { '@type': 'Organization', name: 'HaulPanel', url: SITE } }],
   });
 }
@@ -198,10 +205,10 @@ ${profiled.length ? `<section class="sec"><span class="eyebrow">Read more</span>
 export const PARTNER_PAGE_PATHS = [...Object.keys(PROFILES).map(profilePath), ...Object.values(COMPARISONS).map((c) => `/trucking-services/${c.slug}`)];
 
 /** A page under /trucking-services/, or null. */
-export function partnerSubPage(path: string): string | null {
+export function partnerSubPage(path: string, lang: Lang = 'en'): string | null {
   const m = /^\/trucking-services\/([a-z0-9-]+)$/.exec(path);
   if (!m) return null;
-  return profilePage(m[1]) ?? comparisonPage(m[1]);
+  return profilePage(m[1], lang) ?? comparisonPage(m[1], lang);
 }
 
 export type { Comparison, Profile };

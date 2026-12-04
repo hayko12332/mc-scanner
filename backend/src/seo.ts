@@ -1,5 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { HREFLANG, HTML_LANG, LANG_NAMES, LANGS, localPath, OG_LOCALE, splitLang, type Lang } from './site/i18n.js';
 
 // Search pages: the app is one page with #/routes, which search engines treat as a single URL. These real paths
 // serve the same app with their own title, description, canonical link and readable text, so each can rank for
@@ -51,27 +52,155 @@ export const SEO_PAGES: Record<string, SeoPage> = {
   },
 };
 
+/** The app's pages in Spanish and Russian, including the home page ('/'), whose English text lives in index.html. */
+const SEO_ES: Record<string, SeoPage> = {
+  '/': {
+    title: 'HaulPanel — TMS gratis con IA para despachadores de camiones y brókers de carga',
+    description: 'TMS gratuito con asistente de IA para despachadores de camiones y brókers de carga: rate cons a cargas, BOL/POD, facturas, estados de cuenta de transportistas, pago y margen. Además, búsqueda de MC y nuevos leads MC.',
+    h1: 'HaulPanel — el TMS con IA para despachadores de camiones y brókers de carga',
+    intro: 'El TMS que hace el papeleo por ti. Gratis durante la beta.',
+    points: [
+      'Asistente de IA: sube una rate confirmation y la carga aparece en el tablero; sube BOL y POD y cada uno se archiva en su carga; pídele que facture todo lo entregado esta semana.',
+      'Para brókers de carga: clientes, pago al transportista y margen en cada carga, rate confirmations por correo a los transportistas y facturas a los clientes.',
+      'Tablero de despacho: cada carga desde la reserva hasta el pago, con millas cargadas y vacías, camión y conductor, tarifa por milla, facturas y pagos atrasados.',
+      'Búsqueda de empresas por MC, USDOT, correo o teléfono, y nuevos leads MC con teléfono y correo cada día.',
+    ],
+  },
+  '/new-mc-leads': {
+    title: 'Nuevos leads MC cada día — Transportistas con teléfono y correo | HaulPanel',
+    description: 'Nuevos leads MC cada día: transportistas y brókers que acaban de obtener su autoridad de la FMCSA, con teléfono y correo. Exporta a Excel, Sheets o CSV. Gratis.',
+    h1: 'Nuevos leads MC — transportistas que acaban de obtener su autoridad',
+    intro: 'Cada día más de 150 transportistas obtienen su autoridad operativa de la FMCSA, y la mayoría todavía no tiene despachador. HaulPanel los muestra con teléfono y correo para que los llames primero.',
+    points: [
+      'Números MC otorgados hoy, ayer o en los últimos 7, 14 o 30 días',
+      'Teléfono y correo de cada transportista, autoridad verificada en vivo en SAFER',
+      'También nuevos brókers de carga: cambia entre Transportistas y Brókers',
+      'Exporta a Excel, Google Sheets, CSV o los contactos de tu teléfono',
+    ],
+  },
+  '/mc-number-lookup': {
+    title: 'Búsqueda de número MC — Verifica cualquier transportista por MC o USDOT | HaulPanel',
+    description: 'Búsqueda gratuita de MC y USDOT: autoridad, historial de seguros, estado en vivo en SAFER, flota, registro estatal y empresas que comparten el mismo teléfono o correo.',
+    h1: 'Búsqueda de número MC y USDOT',
+    intro: 'Verifica cualquier empresa de transporte o bróker de carga antes de trabajar con ella. Busca por número MC, número USDOT, correo o teléfono.',
+    points: [
+      'Estado e historial de la autoridad operativa, verificado en vivo en SAFER',
+      'Seguro registrado: BIPD, carga, fianza — e historial de pólizas',
+      'Tamaño de flota, tipos de carga, registro estatal de la empresa, gravámenes y tribunales',
+      'Otras empresas que usan el mismo teléfono o correo',
+    ],
+  },
+  '/mc-scanner': {
+    title: 'Escáner de MC — Transportistas autorizados con teléfono y correo | HaulPanel',
+    description: 'Escanea cualquier rango de números MC y reúne transportistas o brókers autorizados con teléfono y correo, verificados en vivo en SAFER. Exporta a CSV o Excel. Gratis.',
+    h1: 'Escáner de MC — transportistas autorizados con teléfono y correo',
+    intro: 'Elige un número MC inicial y el escáner recorre el rango, quedándose solo con las empresas con autoridad activa, teléfono y correo.',
+    points: [
+      'Transportistas o brókers de carga, solo con USDOT activo',
+      'Cada empresa se verifica de nuevo en vivo en FMCSA SAFER',
+      'Copia todos los teléfonos o correos en un clic',
+      'Exporta a CSV, Excel o los contactos de tu teléfono',
+    ],
+  },
+};
+
+const SEO_RU: Record<string, SeoPage> = {
+  '/': {
+    title: 'HaulPanel — бесплатная TMS с ИИ для диспетчеров траков и фрейт-брокеров',
+    description: 'Бесплатная TMS с ИИ-ассистентом для траковых диспетчеров и фрейт-брокеров: рейт-коны в грузы, BOL/POD, инвойсы, стейтменты перевозчикам, оплата и маржа. Плюс проверка MC и новые MC-лиды.',
+    h1: 'HaulPanel — TMS с ИИ для траковых диспетчеров и фрейт-брокеров',
+    intro: 'TMS, которая делает бумажную работу за вас. Бесплатно на время беты.',
+    points: [
+      'ИИ-ассистент: загрузите рейт-конфирмейшен — и груз уже на доске; загрузите BOL и POD — каждый ляжет к своему грузу; попросите выставить инвойсы за всё доставленное на этой неделе.',
+      'Для фрейт-брокеров: клиенты, оплата перевозчику и маржа по каждому грузу, рейт-коны перевозчикам на email, инвойсы клиентам.',
+      'Диспетчерская доска: каждый груз от букинга до оплаты — гружёные и пустые мили, трак и водитель, ставка за милю, инвойсы и просроченные оплаты.',
+      'Проверка компаний по MC, USDOT, email или телефону и новые MC-лиды с телефоном и email каждый день.',
+    ],
+  },
+  '/new-mc-leads': {
+    title: 'Новые MC-лиды каждый день — перевозчики с телефоном и email | HaulPanel',
+    description: 'Новые MC-лиды каждый день: перевозчики и брокеры, только что получившие авторити FMCSA, с телефоном и email. Выгрузка в Excel, Sheets или CSV. Бесплатно.',
+    h1: 'Новые MC-лиды — перевозчики, только что получившие авторити',
+    intro: 'Каждый день 150+ перевозчиков получают operating authority в FMCSA, и у большинства ещё нет диспетчера. HaulPanel показывает их с телефоном и email, чтобы вы позвонили первыми.',
+    points: [
+      'MC-номера, выданные сегодня, вчера или за последние 7, 14 или 30 дней',
+      'Телефон и email каждого перевозчика, авторити проверено онлайн в SAFER',
+      'И новые фрейт-брокеры — переключайтесь между «Перевозчики» и «Брокеры»',
+      'Выгрузка в Excel, Google Sheets, CSV или контакты телефона',
+    ],
+  },
+  '/mc-number-lookup': {
+    title: 'Проверка MC-номера — любой перевозчик по MC или USDOT | HaulPanel',
+    description: 'Бесплатная проверка MC и USDOT: авторити, история страховок, статус в SAFER онлайн, флот, регистрация в штате и компании с тем же телефоном или email.',
+    h1: 'Проверка MC и USDOT',
+    intro: 'Проверьте любую траковую компанию или фрейт-брокера перед работой. Поиск по MC, USDOT, email или телефону.',
+    points: [
+      'Статус и история авторити, проверка онлайн в SAFER',
+      'Страховка: BIPD, cargo, bond — и история полисов',
+      'Размер флота, виды грузов, регистрация компании в штате, залоги и суды',
+      'Другие компании с тем же телефоном или email',
+    ],
+  },
+  '/mc-scanner': {
+    title: 'MC-сканер — перевозчики с авторити, телефоном и email | HaulPanel',
+    description: 'Сканируйте любой диапазон MC-номеров и собирайте перевозчиков или брокеров с активным авторити, телефоном и email, проверенных онлайн в SAFER. Выгрузка в CSV или Excel. Бесплатно.',
+    h1: 'MC-сканер — перевозчики с авторити, телефоном и email',
+    intro: 'Выберите стартовый MC-номер — сканер пройдёт по диапазону и оставит только компании с активным авторити, телефоном и email.',
+    points: [
+      'Перевозчики или фрейт-брокеры, только с активным USDOT',
+      'Каждая компания перепроверяется онлайн в FMCSA SAFER',
+      'Все телефоны или email копируются в один клик',
+      'Выгрузка в CSV, Excel или контакты телефона',
+    ],
+  },
+};
+
+const FALLBACK_WORDS: Record<Lang, { partOf: string; tms: string; more: string }> = {
+  en: { partOf: 'Part of {link} — the AI TMS for truck dispatchers and freight brokers. Data: official FMCSA open data and SAFER.', tms: 'HaulPanel TMS', more: 'More tools:' },
+  es: { partOf: 'Parte de {link} — el TMS con IA para despachadores de camiones y brókers de carga. Datos: datos abiertos oficiales de la FMCSA y SAFER.', tms: 'HaulPanel TMS', more: 'Más herramientas:' },
+  ru: { partOf: 'Часть {link} — TMS с ИИ для траковых диспетчеров и фрейт-брокеров. Данные: официальные открытые данные FMCSA и SAFER.', tms: 'HaulPanel TMS', more: 'Другие инструменты:' },
+};
+
+/**
+ * Which app page an address is, in which language: the search pages in all three languages, and the home page in
+ * Spanish and Russian (/es, /ru). The English home page is index.html as built. Null for anything else.
+ */
+export function seoPageFor(fullPath: string): { lang: Lang; path: string; page: SeoPage } | null {
+  const { lang, path } = splitLang(fullPath.replace(/\/+$/, '') || '/');
+  const page = lang === 'es' ? SEO_ES[path] : lang === 'ru' ? SEO_RU[path] : path === '/' ? undefined : SEO_PAGES[path];
+  return page ? { lang, path, page } : null;
+}
+
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The app's index.html with a search page's own title, description, canonical URL and readable text. */
-export function seoHtml(html: string, path: string, page: SeoPage): string {
-  const url = SITE + path;
+/** The app's index.html with a search page's own title, description, canonical URL, language links and readable text. */
+export function seoHtml(html: string, path: string, page: SeoPage, lang: Lang = 'en'): string {
+  const url = SITE + (lang === 'en' && path === '/' ? '/' : localPath(lang, path));
+  const w = FALLBACK_WORDS[lang];
+  const pages = lang === 'es' ? SEO_ES : lang === 'ru' ? SEO_RU : SEO_PAGES;
+  const home = SITE + (lang === 'en' ? '/' : localPath(lang, '/'));
   const fallback = `<main class="boot-text" style="max-width: 760px; margin: 0 auto; padding: 24px 16px; font: 15px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
         <h1>${esc(page.h1)}</h1>
         <p>${esc(page.intro)}</p>
         <ul>${page.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
-        <p>Part of <a href="${SITE}/">HaulPanel</a> — the AI TMS for truck dispatchers and freight brokers. Data: official FMCSA open data and SAFER.</p>
-        <p>More tools: ${Object.entries(SEO_PAGES).filter(([p]) => p !== path).map(([p, x]) => `<a href="${SITE}${p}">${esc(x.h1.split(' — ')[0])}</a>`).join(' · ')} · <a href="${SITE}/">HaulPanel TMS</a></p>
+        <p>${esc(w.partOf).replace('{link}', `<a href="${home}">HaulPanel</a>`)}</p>
+        <p>${esc(w.more)} ${Object.entries(pages).filter(([p]) => p !== path && p !== '/').map(([p, x]) => `<a href="${SITE}${localPath(lang, p)}">${esc(x.h1.split(' — ')[0])}</a>`).join(' · ')} · <a href="${home}">${esc(w.tms)}</a></p>
+        <p>${LANGS.map((l) => `<a href="${SITE}${l === 'en' && path === '/' ? '/' : localPath(l, path)}" hreflang="${HREFLANG[l]}">${LANG_NAMES[l]}</a>`).join(' · ')}</p>
       </main>`;
   const img = SITE + SEO_IMAGE.path;
-  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', url, name: page.title,
+  const ld = JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', url, name: page.title, inLanguage: HTML_LANG[lang],
     primaryImageOfPage: { '@type': 'ImageObject', url: img, width: SEO_IMAGE.width, height: SEO_IMAGE.height }, image: img, isPartOf: { '@id': `${SITE}/#site` } }).replace(/</g, '\\u003c');
+  const alternates = LANGS.map((l) => `<link rel="alternate" hreflang="${HREFLANG[l]}" href="${SITE}${l === 'en' && path === '/' ? '/' : localPath(l, path)}" />`).join('\n    ')
+    + `\n    <link rel="alternate" hreflang="x-default" href="${SITE}${path}" />`;
   return html
+    .replace(/<html lang="[^"]*"/, `<html lang="${HTML_LANG[lang]}"`)
     .replace(/<script type="application\/ld\+json" id="ld-page">[\s\S]*?<\/script>/, `<script type="application/ld+json" id="ld-page">${ld}</script>`)
     .replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`)
     .replace(/(<meta name="description" content=")[^"]*(")/, `$1${esc(page.description)}$2`)
-    .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${url}$2`)
+    .replace(/\s*<link rel="alternate" hreflang="[^"]*" href="[^"]*" \/>/g, '')
+    .replace(/(<link rel="canonical" href=")[^"]*(" \/>)/, `$1${url}$2\n    ${alternates}`)
     .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${url}$2`)
+    .replace(/(<meta property="og:locale" content=")[^"]*(")/, `$1${OG_LOCALE[lang]}$2`)
     .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${esc(page.title)}$2`)
     .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${esc(page.description)}$2`)
     .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${esc(page.title)}$2`)

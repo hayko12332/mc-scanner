@@ -1,5 +1,9 @@
 // The shared frame of the server-rendered public pages (company pages, state and city lists, feature pages):
-// light, fast, readable without JavaScript, with the same brand as the app.
+// light, fast, readable without JavaScript, with the same brand as the app. In English, Spanish and Russian.
+
+import {
+  HREFLANG, HTML_LANG, LANG_NAMES, LANG_SHORT, LANGS, localizeLinks, localizeUrl, localPath, makeT, OG_LOCALE, stateIn, type Lang,
+} from './i18n.js';
 
 export const SITE = 'https://haulpanel.com';
 
@@ -18,7 +22,37 @@ export const STATES: Record<string, string> = {
   AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador', NS: 'Nova Scotia', ON: 'Ontario', PE: 'Prince Edward Island',
   QC: 'Quebec', SK: 'Saskatchewan',
 };
-export const stateName = (st: string) => STATES[st] ?? st;
+export const stateName = (st: string, lang: Lang = 'en') => stateIn(lang, st, STATES[st] ?? st);
+
+/** The site frame's words, and phrases many pages share (buttons, "Questions", "Free during beta"…). */
+export const T = makeT({
+  es: {
+    Dispatchers: 'Despachadores', Brokers: 'Brókers', 'MC lookup': 'Buscar MC', 'New MC leads': 'Nuevos leads MC', 'Free tools': 'Herramientas gratis',
+    Pricing: 'Precios', 'Log in': 'Iniciar sesión', 'Start free': 'Empieza gratis', Product: 'Producto', 'Truck dispatch software': 'Software de despacho de camiones',
+    'Freight broker TMS': 'TMS para brókers de carga', 'Rate confirmation AI': 'IA para confirmaciones de tarifa', 'BOL & POD software': 'Software de BOL y POD',
+    'HaulPanel TMS': 'HaulPanel TMS', Tools: 'Herramientas', 'MC number lookup': 'Búsqueda de número MC', 'MC scanner': 'Escáner de MC',
+    'Carrier directory': 'Directorio de transportistas', 'Free trucking tools': 'Herramientas gratis para transporte', 'Rate per mile calculator': 'Calculadora de tarifa por milla',
+    'Freight invoice template': 'Plantilla de factura de flete', 'How to become a dispatcher': 'Cómo ser despachador', 'Trucking services': 'Servicios para transportistas',
+    'Carriers by state': 'Transportistas por estado', Company: 'Empresa', 'Help & setup guides': 'Ayuda y guías', 'Privacy Policy': 'Política de privacidad (en inglés)',
+    'Terms of Service': 'Términos del servicio (en inglés)', 'Telegram bot': 'Bot de Telegram', 'HaulPanel on G2': 'HaulPanel en G2', Language: 'Idioma',
+    'Company data from FMCSA public records; HaulPanel is not affiliated with FMCSA or USDOT.': 'Datos de empresas de los registros públicos de la FMCSA; HaulPanel no está afiliado a la FMCSA ni al USDOT.',
+    Questions: 'Preguntas frecuentes', 'Open the demo board': 'Abrir el tablero demo', 'Create a free account': 'Crear una cuenta gratis', 'Try HaulPanel free': 'Prueba HaulPanel gratis',
+    'Free during beta · No credit card · Set up in minutes': 'Gratis durante la beta · Sin tarjeta de crédito · Listo en minutos', 'Free during beta · no credit card': 'Gratis durante la beta · sin tarjeta de crédito',
+  },
+  ru: {
+    Dispatchers: 'Диспетчерам', Brokers: 'Брокерам', 'MC lookup': 'Проверка MC', 'New MC leads': 'Новые MC-лиды', 'Free tools': 'Бесплатные инструменты',
+    Pricing: 'Цены', 'Log in': 'Войти', 'Start free': 'Начать бесплатно', Product: 'Продукт', 'Truck dispatch software': 'Программа для диспетчеров траков',
+    'Freight broker TMS': 'TMS для фрейт-брокеров', 'Rate confirmation AI': 'ИИ для рейт-конфирмейшенов', 'BOL & POD software': 'Программа для BOL и POD',
+    'HaulPanel TMS': 'HaulPanel TMS', Tools: 'Инструменты', 'MC number lookup': 'Проверка MC-номера', 'MC scanner': 'MC-сканер',
+    'Carrier directory': 'Каталог перевозчиков', 'Free trucking tools': 'Бесплатные инструменты для траков', 'Rate per mile calculator': 'Калькулятор ставки за милю',
+    'Freight invoice template': 'Шаблон инвойса за перевозку', 'How to become a dispatcher': 'Как стать диспетчером', 'Trucking services': 'Сервисы для траковых компаний',
+    'Carriers by state': 'Перевозчики по штатам', Company: 'Компания', 'Help & setup guides': 'Помощь и инструкции', 'Privacy Policy': 'Политика конфиденциальности (англ.)',
+    'Terms of Service': 'Условия использования (англ.)', 'Telegram bot': 'Telegram-бот', 'HaulPanel on G2': 'HaulPanel на G2', Language: 'Язык',
+    'Company data from FMCSA public records; HaulPanel is not affiliated with FMCSA or USDOT.': 'Данные о компаниях — из открытых реестров FMCSA; HaulPanel не связан с FMCSA и USDOT.',
+    Questions: 'Вопросы и ответы', 'Open the demo board': 'Открыть демо-доску', 'Create a free account': 'Создать бесплатный аккаунт', 'Try HaulPanel free': 'Попробовать HaulPanel бесплатно',
+    'Free during beta · No credit card · Set up in minutes': 'Бесплатно на время беты · Без карты · Настройка за минуты', 'Free during beta · no credit card': 'Бесплатно на время беты · без карты',
+  },
+});
 
 /** The feature pages, for the menu, the footer and the sitemap. */
 export const FEATURE_LINKS: [string, string][] = [
@@ -85,6 +119,8 @@ summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0;color:var(--mut
 .own-link{font-size:14.5px;font-weight:600;margin-left:8px;white-space:nowrap}.own{border-color:#c7d7fe}.ticks{margin:10px 0 16px;padding-left:18px;color:var(--muted);font-size:14.5px}.ticks li{margin:5px 0}
 .watch{margin:18px 0 8px;background:var(--accent-soft);border-color:#c7d7fe}.watch>b{font-size:17px}.watch p{margin:6px 0 0}.watch .actions{margin-top:14px}
 @media (max-width:480px){.cta .btn:not(.primary){display:none}.cityl{columns:1}.watch .btn{width:100%;justify-content:center}}
+.langs{display:flex;gap:2px;font-size:12.5px;font-weight:700}.langs a{color:var(--muted);padding:4px 6px;border-radius:6px}.langs a:hover{background:var(--soft);text-decoration:none}.langs a.on{color:var(--text);background:var(--soft)}
+.foot .langl a{display:inline;margin-right:12px}
 `;
 
 export interface PageOpts {
@@ -98,6 +134,19 @@ export interface PageOpts {
   /** Full URL of the page's main picture (search thumbnail, link previews); the HaulPanel cover by default. */
   image?: string;
   imageSize?: [number, number];
+  /**
+   * The page's language (English by default). `path` stays the English path: the page's own address, canonical link,
+   * hreflang alternates and every internal link in `body` are moved into the language here.
+   */
+  lang?: Lang;
+}
+
+/** Turns every absolute link to our own site inside a structured-data object into the language. */
+function localizeLd(lang: Lang, x: unknown): unknown {
+  if (typeof x === 'string') return localizeUrl(lang, x, SITE);
+  if (Array.isArray(x)) return x.map((v) => localizeLd(lang, v));
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, localizeLd(lang, v)]));
+  return x;
 }
 
 export const COVER = { url: `${SITE}/haulpanel-cover.jpg`, size: [1600, 900] as [number, number] };
@@ -126,18 +175,28 @@ addEventListener('pagehide',leave);document.addEventListener('visibilitychange',
 
 /** A full HTML page in the site frame. */
 export function page(o: PageOpts): string {
-  const url = SITE + o.path;
+  const lang = o.lang ?? 'en';
+  const t = (s: string) => esc(T(lang, s));
+  /** An internal link in this page's language. */
+  const L = (href: string) => esc(localPath(lang, href));
+  const url = SITE + localPath(lang, o.path);
   const image = o.image ?? COVER.url;
   const [w, h] = o.image ? (o.imageSize ?? [0, 0]) : COVER.size;
   // The page's preferred picture for search results.
-  const pageLd = o.noindex ? [] : [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: o.title, image,
+  const pageLd = o.noindex ? [] : [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: o.title, image, inLanguage: HTML_LANG[lang],
     primaryImageOfPage: { '@type': 'ImageObject', url: image, ...(w ? { width: w, height: h } : {}) } }];
-  const ld = [...pageLd, ...(o.jsonLd ?? [])].map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
+  const ld = [...pageLd, ...(o.jsonLd ?? []).map((x) => localizeLd(lang, x))]
+    .map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`).join('');
+  // The same page in every language, for search engines (hreflang) and for people (the switcher).
+  const alternates = o.noindex ? '' : LANGS.map((l) => `<link rel="alternate" hreflang="${HREFLANG[l]}" href="${esc(SITE + localPath(l, o.path))}">`).join('')
+    + `<link rel="alternate" hreflang="x-default" href="${esc(SITE + o.path)}">`;
+  const switcher = (cls: string) => `<nav class="${cls}" aria-label="${t('Language')}">${LANGS.map((l) =>
+    `<a href="${esc(localPath(l, o.path))}" hreflang="${HREFLANG[l]}" lang="${HTML_LANG[l]}"${l === lang ? ' class="on" aria-current="true"' : ''} title="${LANG_NAMES[l]}">${cls === 'langs' ? LANG_SHORT[l] : LANG_NAMES[l]}</a>`).join('')}</nav>`;
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="${HTML_LANG[lang]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(o.title)}</title><meta name="description" content="${esc(o.description)}">
-${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" content="index, follow, max-image-preview:large"><link rel="canonical" href="${esc(url)}">`}
-<meta property="og:type" content="website"><meta property="og:site_name" content="HaulPanel"><meta property="og:url" content="${esc(url)}">
+${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" content="index, follow, max-image-preview:large"><link rel="canonical" href="${esc(url)}">`}${alternates}
+<meta property="og:type" content="website"><meta property="og:site_name" content="HaulPanel"><meta property="og:url" content="${esc(url)}"><meta property="og:locale" content="${OG_LOCALE[lang]}">
 <meta property="og:title" content="${esc(o.title)}"><meta property="og:description" content="${esc(o.description)}"><meta property="og:image" content="${esc(image)}">${w ? `<meta property="og:image:width" content="${w}"><meta property="og:image:height" content="${h}">` : ''}
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${esc(image)}">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="apple-touch-icon" href="/logo.png">
@@ -146,19 +205,20 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" co
 <style>${CSS}</style>${ld}
 </head><body>
 <header class="top"><div class="wrap">
-<a class="brand" href="/"><img src="/logo.svg" alt="" width="28" height="28">HaulPanel</a>
-<nav class="nav"><a href="/truck-dispatch-software">Dispatchers</a><a href="/freight-broker-tms">Brokers</a><a href="/mc-number-lookup">MC lookup</a><a href="/new-mc-leads">New MC leads</a><a href="/free-trucking-tools">Free tools</a>${pricingLive() ? '<a href="/pricing">Pricing</a>' : ''}</nav>
-<div class="cta"><a class="btn" href="/#/crm?login">Log in</a><a class="btn primary" href="/#/crm?signup" data-t="signup">Start free</a></div>
+<a class="brand" href="${L('/')}"><img src="/logo.svg" alt="" width="28" height="28">HaulPanel</a>
+<nav class="nav"><a href="${L('/truck-dispatch-software')}">${t('Dispatchers')}</a><a href="${L('/freight-broker-tms')}">${t('Brokers')}</a><a href="${L('/mc-number-lookup')}">${t('MC lookup')}</a><a href="${L('/new-mc-leads')}">${t('New MC leads')}</a><a href="${L('/free-trucking-tools')}">${t('Free tools')}</a>${pricingLive() ? `<a href="${L('/pricing')}">${t('Pricing')}</a>` : ''}</nav>
+<div class="cta">${switcher('langs')}<a class="btn" href="${L('/#/crm?login')}">${t('Log in')}</a><a class="btn primary" href="${L('/#/crm?signup')}" data-t="signup">${t('Start free')}</a></div>
 </div></header>
-<main>${o.body}</main>
+<main>${localizeLinks(lang, o.body)}</main>
 <footer class="foot"><div class="wrap">
 <div class="cols4">
-<div><b>Product</b>${FEATURE_LINKS.map(([href, label]) => `<a href="${href}">${label}</a>`).join('')}<a href="/">HaulPanel TMS</a>${pricingLive() ? '<a href="/pricing">Pricing</a>' : ''}</div>
-<div><b>Tools</b><a href="/mc-number-lookup">MC number lookup</a><a href="/new-mc-leads">New MC leads</a><a href="/mc-scanner">MC scanner</a><a href="/carriers">Carrier directory</a><a href="/free-trucking-tools">Free trucking tools</a><a href="/rate-per-mile-calculator">Rate per mile calculator</a><a href="/freight-invoice-template">Freight invoice template</a><a href="/how-to-become-a-truck-dispatcher">How to become a dispatcher</a><a href="/trucking-services">Trucking services</a></div>
-<div><b>Carriers by state</b>${['TX', 'CA', 'FL', 'IL', 'GA', 'NJ', 'NY', 'PA'].map((s) => `<a href="/carriers/${s.toLowerCase()}">${stateName(s)}</a>`).join('')}</div>
-<div><b>Company</b><a href="/help">Help &amp; setup guides</a><a href="mailto:support@haulpanel.com">support@haulpanel.com</a><a href="/privacy.html">Privacy Policy</a><a href="/terms.html">Terms of Service</a><a href="https://t.me/MCUSDOTScannerbot">Telegram bot</a><a href="https://www.g2.com/products/haulpanel/reviews" rel="noopener">HaulPanel on G2</a></div>
+<div><b>${t('Product')}</b>${FEATURE_LINKS.map(([href, label]) => `<a href="${L(href)}">${t(label)}</a>`).join('')}<a href="${L('/')}">${t('HaulPanel TMS')}</a>${pricingLive() ? `<a href="${L('/pricing')}">${t('Pricing')}</a>` : ''}</div>
+<div><b>${t('Tools')}</b><a href="${L('/mc-number-lookup')}">${t('MC number lookup')}</a><a href="${L('/new-mc-leads')}">${t('New MC leads')}</a><a href="${L('/mc-scanner')}">${t('MC scanner')}</a><a href="${L('/carriers')}">${t('Carrier directory')}</a><a href="${L('/free-trucking-tools')}">${t('Free trucking tools')}</a><a href="${L('/rate-per-mile-calculator')}">${t('Rate per mile calculator')}</a><a href="${L('/freight-invoice-template')}">${t('Freight invoice template')}</a><a href="${L('/how-to-become-a-truck-dispatcher')}">${t('How to become a dispatcher')}</a><a href="${L('/trucking-services')}">${t('Trucking services')}</a></div>
+<div><b>${t('Carriers by state')}</b>${['TX', 'CA', 'FL', 'IL', 'GA', 'NJ', 'NY', 'PA'].map((s) => `<a href="${L(`/carriers/${s.toLowerCase()}`)}">${esc(stateName(s, lang))}</a>`).join('')}</div>
+<div><b>${t('Company')}</b><a href="${L('/help')}">${t('Help & setup guides')}</a><a href="mailto:support@haulpanel.com">support@haulpanel.com</a><a href="/privacy.html">${t('Privacy Policy')}</a><a href="/terms.html">${t('Terms of Service')}</a><a href="https://t.me/MCUSDOTScannerbot">${t('Telegram bot')}</a><a href="https://www.g2.com/products/haulpanel/reviews" rel="noopener">${t('HaulPanel on G2')}</a></div>
 </div>
-<div>© ${new Date().getFullYear()} HaulPanel. Company data from FMCSA public records; HaulPanel is not affiliated with FMCSA or USDOT.</div>
+<div class="langl" style="margin-bottom:12px"><b style="display:inline;margin-right:10px">${t('Language')}:</b>${switcher('langl-links').replace(/^<nav class="langl-links"[^>]*>|<\/nav>$/g, '')}</div>
+<div>© ${new Date().getFullYear()} HaulPanel. ${t('Company data from FMCSA public records; HaulPanel is not affiliated with FMCSA or USDOT.')}</div>
 </div></footer>
 ${TRACKER}
 </body></html>`;
