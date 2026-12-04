@@ -1,6 +1,7 @@
 // Demo mode of the dispatch board: the same calls as the server API, kept in this browser only (localStorage),
 // seeded with a realistic small dispatch operation so visitors can try everything without an account.
 
+import { t } from '../i18n'
 import {
   addDays, crm, CrmError, LOAD_EXTRAS, today, weekStart,
   type CarrierInput, type CrmFile, type CrmCarrier, type CrmState, type Dispatcher, type ImportRow, type Load, type LoadInput, type LoadStatus, type Truck,
@@ -134,12 +135,12 @@ export const crmDemo = {
   miles: crm.miles,
   lane: crm.lane,
   // Documents and invoices need an account (files are kept on the server).
-  uploadFile: (): Promise<CrmFile> => Promise.reject(new CrmError('Sign in to attach documents — the demo keeps data only in this browser', 0)),
+  uploadFile: (): Promise<CrmFile> => Promise.reject(new CrmError(t('Sign in to attach documents — the demo keeps data only in this browser'), 0)),
   fileUrl: crm.fileUrl,
   setFileKind: () => Promise.resolve({}),
   removeFile: () => Promise.resolve({}),
   invoicePdfUrl: () => '',
-  sendInvoice: (): Promise<{ ok: true; number: string }> => Promise.reject(new CrmError('Sign in to email invoices to brokers', 0)),
+  sendInvoice: (): Promise<{ ok: true; number: string }> => Promise.reject(new CrmError(t('Sign in to email invoices to brokers'), 0)),
   setInvoiceReminders: () => Promise.resolve({}),
   check: crm.check,
   points: crm.points,

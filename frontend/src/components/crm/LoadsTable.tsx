@@ -8,6 +8,7 @@ import {
 import { track } from '../../lib/analytics'
 import { buildXlsx } from '../../lib/xlsx'
 import { Icon } from '../Icon'
+import { LANG, LOCALE, t, tn } from '../../i18n'
 import { ImportDialog } from './ImportDialog'
 import { KpiDrawer, type KpiKind } from './KpiDrawer'
 
@@ -17,7 +18,7 @@ type Tab = LoadStatus | 'all' | 'overdue'
 
 const PERIODS: [Period, string][] = [['week', 'This week'], ['last', 'Last week'], ['month', 'This month'], ['all', 'All time']]
 const statusLabel = (s: LoadStatus) => STATUSES.find((x) => x.id === s)?.label ?? s
-const weekday = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
+const weekday = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString(LOCALE[LANG], { weekday: 'short', timeZone: 'UTC' })
 
 /** "SHOW LOW, AZ 85901" → "Show Low, AZ 85901"; text typed in mixed case is left alone. */
 export function place(s: string) {
@@ -100,13 +101,15 @@ interface Props {
 /** A red or amber flag before the broker when the team marked it (or the lane) "do not book" / "careful". */
 function flagMark(state: Props['state'], l: Props['state']['loads'][number]) {
   const f = flagsFor(state.flags, l).find((x) => x.kind !== 'credit' && x.level !== 'ok')
-  return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? 'Do not book' : 'Careful'}: ${f.note}`}><Icon name="flag" size={13} /></span> : null
+  return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? t('Do not book') : t('Careful')}: ${f.note}`}><Icon name="flag" size={13} /></span> : null
 }
 
 export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLoads, openLoad, newLoad, goTab, addDocs }: Props) {
   const { carriers, dispatchers, trucks } = state
   const broker = isBroker(state)
   const wd = words(broker)
+  const dispLabel = broker ? t('Agent') : t('Dispatcher')
+  const periodName = (p: Period) => t(PERIODS.find(([id]) => id === p)![1])
   const [tab, setTab] = useState<Tab>('all')
   const [period, setPeriod] = useState<Period>('all')
   const [carrierId, setCarrierId] = useState('')
@@ -252,18 +255,18 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
   const COLS = 8
 
   /** Subtotal row (a week, or everything shown): each number sits in its own column, two lines like the loads. */
-  const sumRow = (cls: string, label: string, t: { count: number; miles: number; milesGross: number; gross: number; pay: Map<number, number> }) => {
-    const payTotal = [...t.pay.values()].reduce((a, b) => a + b, 0)
-    const payBy = [...t.pay].sort((a, b) => b[1] - a[1]).map(([id, p]) => `${dispatcherName.get(id) ?? '—'} ${usd(Math.round(p))}`).join(' · ')
+  const sumRow = (cls: string, label: string, x: { count: number; miles: number; milesGross: number; gross: number; pay: Map<number, number> }) => {
+    const payTotal = [...x.pay.values()].reduce((a, b) => a + b, 0)
+    const payBy = [...x.pay].sort((a, b) => b[1] - a[1]).map(([id, p]) => `${dispatcherName.get(id) ?? '—'} ${usd(Math.round(p))}`).join(' · ')
     return (
       <tr className={cls}>
         <td className="lb-check" />
-        <td colSpan={2}><b>{label}</b><small>{t.count} {t.count === 1 ? 'load' : 'loads'}</small></td>
-        <td><b>{t.miles ? `${fmtMiles(t.miles)} mi` : ''}</b><small>{t.miles ? 'loaded' : ''}</small></td>
+        <td colSpan={2}><b>{label}</b><small>{tn(x.count, '{n} load', '{n} loads')}</small></td>
+        <td><b>{x.miles ? `${fmtMiles(x.miles)} mi` : ''}</b><small>{x.miles ? t('loaded') : ''}</small></td>
         <td />
-        <td className="lb-num lb-rate"><b className="wk-gross">{usd(t.gross)}</b><small>{t.miles ? `${fmtRpm(rpm(t.milesGross, t.miles))}/mi` : ''}</small></td>
-        <td className="lb-disp" title={payBy ? `${wd.dispatcher} pay: ${payBy}` : undefined}>
-          {payTotal > 0 && <><b>{usd(Math.round(payTotal))}</b><small>{wd.dispatcher.toLowerCase()} pay</small></>}
+        <td className="lb-num lb-rate"><b className="wk-gross">{usd(x.gross)}</b><small>{x.miles ? `${fmtRpm(rpm(x.milesGross, x.miles))}/mi` : ''}</small></td>
+        <td className="lb-disp" title={payBy ? (broker ? t('Agent pay: {list}', { list: payBy }) : t('Dispatcher pay: {list}', { list: payBy })) : undefined}>
+          {payTotal > 0 && <><b>{usd(Math.round(payTotal))}</b><small>{broker ? t('agent pay') : t('dispatcher pay')}</small></>}
         </td>
         <td />
       </tr>
@@ -288,79 +291,79 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
   return (
     <div className="lt">
       <div className="lt-top">
-        <div className="lt-status" role="tablist" aria-label="Status">
-          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>All <span>{base.length}</span></button>
+        <div className="lt-status" role="tablist" aria-label={t('Status')}>
+          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>{t('All')} <span>{base.length}</span></button>
           {STATUSES.map((s) => (
             <button key={s.id} className={tab === s.id ? 'on' : ''} onClick={() => setTab(s.id)}>
-              <i className={`dot st-${s.id}`} />{s.label} <span>{counts.get(s.id) ?? 0}</span>
+              <i className={`dot st-${s.id}`} />{t(s.label)} <span>{counts.get(s.id) ?? 0}</span>
             </button>
           ))}
           {overdueCount > 0 && (
-            <button className={`overdue-tab ${tab === 'overdue' ? 'on' : ''}`} onClick={() => setTab('overdue')} title="Invoiced more than 30 days ago and not paid">
-              Overdue <span>{overdueCount}</span>
+            <button className={`overdue-tab ${tab === 'overdue' ? 'on' : ''}`} onClick={() => setTab('overdue')} title={t('Invoiced more than 30 days ago and not paid')}>
+              {t('Overdue')} <span>{overdueCount}</span>
             </button>
           )}
         </div>
         <div className="lt-actions">
-          {addDocs && <button className="ghost" onClick={addDocs} title="Drop BOLs and PODs — AI finds each one’s load"><Icon name="file" size={14} />BOL / POD</button>}
-          <button className="ghost" onClick={() => setImporting(true)}><Icon name="database" size={14} />Import</button>
-          <button className="ghost" onClick={() => { track('loads_export', { rows: rows.length }); exportXlsx() }} disabled={!rows.length}><Icon name="download" size={14} />Export</button>
-          <button className="primary" onClick={add} title="New load (N)">+ New load</button>
+          {addDocs && <button className="ghost" onClick={addDocs} title={t('Drop BOLs and PODs — AI finds each one’s load')}><Icon name="file" size={14} />BOL / POD</button>}
+          <button className="ghost" onClick={() => setImporting(true)}><Icon name="database" size={14} />{t('Import')}</button>
+          <button className="ghost" onClick={() => { track('loads_export', { rows: rows.length }); exportXlsx() }} disabled={!rows.length}><Icon name="download" size={14} />{t('Export')}</button>
+          <button className="primary" onClick={add} title={t('New load (N)')}>{t('+ New load')}</button>
         </div>
       </div>
 
       <div className="lt-filters">
-        <label className="lt-search"><Icon name="search" size={14} /><input placeholder={`Search ${wd.customerLower}, load #, city, truck, driver…`} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <select value={carrierId} onChange={(e) => setCarrierId(e.target.value)} aria-label="Carrier">
-          <option value="">All carriers</option>
+        <label className="lt-search"><Icon name="search" size={14} /><input placeholder={broker ? t('Search customer, load #, city, truck, driver…') : t('Search broker, load #, city, truck, driver…')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <select value={carrierId} onChange={(e) => setCarrierId(e.target.value)} aria-label={t('Carrier')}>
+          <option value="">{t('All carriers')}</option>
           {carriers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <select value={dispatcherId} onChange={(e) => setDispatcherId(e.target.value)} aria-label="Dispatcher">
-          <option value="">All {wd.dispatchers.toLowerCase()}</option>
+        <select value={dispatcherId} onChange={(e) => setDispatcherId(e.target.value)} aria-label={dispLabel}>
+          <option value="">{broker ? t('All agents') : t('All dispatchers')}</option>
           {dispatchers.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
-        <div className="lt-period" role="radiogroup" aria-label="Period">
+        <div className="lt-period" role="radiogroup" aria-label={t('Period')}>
           {PERIODS.map(([id, label]) => (
-            <button key={id} role="radio" aria-checked={period === id} className={period === id ? 'on' : ''} onClick={() => setPeriod(id)}>{label}</button>
+            <button key={id} role="radio" aria-checked={period === id} className={period === id ? 'on' : ''} onClick={() => setPeriod(id)}>{t(label)}</button>
           ))}
         </div>
       </div>
 
       <div className="lt-kpis five kpi-click">
         <button type="button" onClick={() => setKpi('gross')}>
-          <span>Gross<Icon name="chevron" size={13} /></span><b>{usd(total)}</b>
-          {delta != null && <small className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% {r.label}</small>}
-          {delta == null && <small>{rows.length} {rows.length === 1 ? 'load' : 'loads'} · avg {usd(rows.length ? Math.round(total / rows.length) : 0)}</small>}
+          <span>{t('Gross')}<Icon name="chevron" size={13} /></span><b>{usd(total)}</b>
+          {delta != null && <small className={delta >= 0 ? 'up' : 'down'}>{delta >= 0 ? '▲' : '▼'} {Math.abs(delta)}% {t(r.label)}</small>}
+          {delta == null && <small>{tn(rows.length, '{n} load · avg {avg}', '{n} loads · avg {avg}', { avg: usd(rows.length ? Math.round(total / rows.length) : 0) })}</small>}
         </button>
         <button type="button" onClick={() => setKpi('rpm')}>
-          <span>Rate per mile<Icon name="chevron" size={13} /></span><b>{fmtRpm(avgRpm)}</b>
-          <small>{fmtMiles(loaded)} loaded mi{empty ? ` · all-in ${fmtRpm(allInRpm)}` : ''}</small>
+          <span>{t('Rate per mile')}<Icon name="chevron" size={13} /></span><b>{fmtRpm(avgRpm)}</b>
+          <small>{empty ? t('{miles} loaded mi · all-in {rpm}', { miles: fmtMiles(loaded), rpm: fmtRpm(allInRpm) }) : t('{miles} loaded mi', { miles: fmtMiles(loaded) })}</small>
         </button>
         {broker ? (
           <button type="button" onClick={() => setKpi('gross')}>
-            <span>Margin<Icon name="chevron" size={13} /></span><b>{usd(Math.round(marginSum))}</b>
-            <small>{pricedGross ? `${Math.round((marginSum / pricedGross) * 100)}% of gross` : 'set the carrier pay on loads'}{priced.length < rows.length ? ` · ${rows.length - priced.length} without carrier pay` : ''}</small>
+            <span>{t('Margin')}<Icon name="chevron" size={13} /></span><b>{usd(Math.round(marginSum))}</b>
+            <small>{pricedGross ? t('{pct}% of gross', { pct: Math.round((marginSum / pricedGross) * 100) }) : t('set the carrier pay on loads')}{priced.length < rows.length ? ` · ${t('{n} without carrier pay', { n: rows.length - priced.length })}` : ''}</small>
           </button>
         ) : (
           <button type="button" onClick={() => setKpi('fees')}>
-            <span>Dispatch fees<Icon name="chevron" size={13} /></span><b>{usd(Math.round(fees))}</b><small>owed by carriers</small>
+            <span>{t('Dispatch fees')}<Icon name="chevron" size={13} /></span><b>{usd(Math.round(fees))}</b><small>{t('owed by carriers')}</small>
           </button>
         )}
         {broker ? (
           <button type="button" onClick={() => setKpi('carriers')}>
-            <span>Owed to carriers<Icon name="chevron" size={13} /></span><b>{usd(Math.round(carrierUnpaid.reduce((s, l) => s + (l.carrierPay ?? 0), 0)))}</b>
-            <small>{carrierUnpaid.length} delivered {carrierUnpaid.length === 1 ? 'load' : 'loads'} not paid to the carrier · agents {usd(Math.round(totalPay))}</small>
+            <span>{t('Owed to carriers')}<Icon name="chevron" size={13} /></span><b>{usd(Math.round(carrierUnpaid.reduce((s, l) => s + (l.carrierPay ?? 0), 0)))}</b>
+            <small>{tn(carrierUnpaid.length, '{n} delivered load not paid to the carrier', '{n} delivered loads not paid to the carrier')} · {t('agents {sum}', { sum: usd(Math.round(totalPay)) })}</small>
           </button>
         ) : (
           <button type="button" onClick={() => setKpi('pay')}>
-            <span>Dispatcher pay<Icon name="chevron" size={13} /></span><b>{usd(Math.round(totalPay))}</b><small>by each dispatcher’s %</small>
+            <span>{t('Dispatcher pay')}<Icon name="chevron" size={13} /></span><b>{usd(Math.round(totalPay))}</b><small>{t('by each dispatcher’s %')}</small>
           </button>
         )}
         <button type="button" onClick={() => setKpi('unpaid')}>
-          <span>Not paid yet<Icon name="chevron" size={13} /></span><b>{usd(unpaid.reduce((s, l) => s + gross(l), 0))}</b>
+          <span>{t('Not paid yet')}<Icon name="chevron" size={13} /></span><b>{usd(unpaid.reduce((s, l) => s + gross(l), 0))}</b>
           {overdue.length > 0
-            ? <small className="down">{overdue.length} overdue · {usd(overdue.reduce((s, l) => s + gross(l), 0))}</small>
-            : <small>{unpaid.length} {unpaid.length === 1 ? 'load' : 'loads'} not marked paid</small>}
+            ? <small className="down">{t('{n} overdue', { n: overdue.length })} · {usd(overdue.reduce((s, l) => s + gross(l), 0))}</small>
+            : <small>{tn(unpaid.length, '{n} load not marked paid', '{n} loads not marked paid')}</small>}
         </button>
       </div>
 
@@ -373,22 +376,22 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
           <thead>
             <tr>
               <th className="lb-check">
-                <input type="checkbox" aria-label="Select all" checked={allChosen}
+                <input type="checkbox" aria-label={t('Select all')} checked={allChosen}
                   onChange={() => setSelected(allChosen ? new Set() : new Set(visibleIds))} />
               </th>
-              <th>{sortBtn('date', 'Pickup')}</th>
-              <th>{sortBtn('broker', `${wd.customer} · load #`)}</th>
-              <th>{sortBtn('miles', 'Lane · miles')}</th>
-              <th>{sortBtn('carrier', 'Carrier · truck')}</th>
-              <th className="lb-num">{sortBtn('rate', 'Rate')}{sortBtn('rpm', 'RPM')}</th>
-              <th className="lb-disp">{sortBtn('dispatcher', wd.dispatcher)}</th>
-              <th>{sortBtn('status', 'Status')}</th>
+              <th>{sortBtn('date', t('Pickup'))}</th>
+              <th>{sortBtn('broker', broker ? t('Customer · load #') : t('Broker · load #'))}</th>
+              <th>{sortBtn('miles', t('Lane · miles'))}</th>
+              <th>{sortBtn('carrier', t('Carrier · truck'))}</th>
+              <th className="lb-num">{sortBtn('rate', t('Rate'))}{sortBtn('rpm', 'RPM')}</th>
+              <th className="lb-disp">{sortBtn('dispatcher', dispLabel)}</th>
+              <th>{sortBtn('status', t('Status'))}</th>
             </tr>
           </thead>
           <tbody>
             {!rows.length && (
               <tr className="lt-empty"><td colSpan={COLS}>
-                <div className="lb-none"><b>No loads match these filters</b><span>Try another period, status or search.</span></div>
+                <div className="lb-none"><b>{t('No loads match these filters')}</b><span>{t('Try another period, status or search.')}</span></div>
               </td></tr>
             )}
             {rows.map((l, i) => {
@@ -404,43 +407,43 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
                 <Fragment key={l.id}>
                   {newWeek && sub && (
                     sumRow(`lb-sum ${w === thisWeek ? 'current' : ''}`,
-                      `${w === thisWeek ? 'This week · ' : 'Week of '}${shortDate(w)} – ${shortDate(addDays(w, 6))}`, sub)
+                      w === thisWeek ? t('This week · {range}', { range: `${shortDate(w)} – ${shortDate(addDays(w, 6))}` }) : t('Week of {range}', { range: `${shortDate(w)} – ${shortDate(addDays(w, 6))}` }), sub)
                   )}
                   <tr className={`lb-row ${selected.has(l.id) ? 'sel' : ''}`} onClick={(e) => onRowClick(e, l.id)}>
-                    <td className="lb-check"><input type="checkbox" aria-label="Select load" checked={selected.has(l.id)} onChange={() => toggle(l.id)} /></td>
+                    <td className="lb-check"><input type="checkbox" aria-label={t('Select load')} checked={selected.has(l.id)} onChange={() => toggle(l.id)} /></td>
                     <td className="lb-date"><b>{shortDate(l.date)}</b><small>{weekday(l.date)}</small></td>
                     <td className="lb-load">
-                      <b title={l.broker}>{flagMark(state, l)}{l.broker || <em>No {wd.customerLower}</em>}</b>
-                      <small>{l.pro ? `# ${l.pro}` : <em>no load #</em>}{l.trip ? ` · ${l.trip}` : ''}{l.vehicles?.length ? ` · ${l.vehicles.length} car${l.vehicles.length > 1 ? 's' : ''}` : ''}</small>
+                      <b title={l.broker}>{flagMark(state, l)}{l.broker || <em>{broker ? t('No customer') : t('No broker')}</em>}</b>
+                      <small>{l.pro ? `# ${l.pro}` : <em>{t('no load #')}</em>}{l.trip ? ` · ${l.trip}` : ''}{l.vehicles?.length ? ` · ${tn(l.vehicles.length, '{n} car', '{n} cars')}` : ''}</small>
                     </td>
                     <td className="lb-lane">
                       <div className="lb-route" title={`${place(l.origin)} → ${place(l.destination)}`}>
-                        <span>{place(l.origin) || <em>Origin</em>}</span><i>→</i><span>{place(l.destination) || <em>Destination</em>}</span>
+                        <span>{place(l.origin) || <em>{t('Origin')}</em>}</span><i>→</i><span>{place(l.destination) || <em>{t('Destination')}</em>}</span>
                       </div>
                       <small>
-                        {l.loadedMiles ? `${fmtMiles(l.loadedMiles)} mi` : l.origin && l.destination ? 'miles…' : ''}
-                        {l.emptyMiles > 0 && ` · ${fmtMiles(l.emptyMiles)} empty`}
+                        {l.loadedMiles ? `${fmtMiles(l.loadedMiles)} mi` : l.origin && l.destination ? t('miles…') : ''}
+                        {l.emptyMiles > 0 && ` · ${t('{n} empty', { n: fmtMiles(l.emptyMiles) })}`}
                       </small>
                     </td>
                     <td className="lb-carrier">
-                      <b title={carrier?.name}>{carrier?.name ?? <em>No carrier</em>}</b>
+                      <b title={carrier?.name}>{carrier?.name ?? <em>{t('No carrier')}</em>}</b>
                       <small>{truck ? [truck.unit && `#${truck.unit}`, truck.driver].filter(Boolean).join(' · ') : ''}</small>
                     </td>
                     <td className="lb-num lb-rate">
-                      <b title={acc ? `Rate ${usd(l.rate)} + accessorials ${usd(acc)}` : undefined}>{usd(gross(l))}{acc > 0 && <i className="plus">+</i>}</b>
-                      <small>{broker && margin(l) != null ? `margin ${usd(Math.round(margin(l)!))}` : v == null ? '' : `${fmtRpm(v)}/mi`}</small>
+                      <b title={acc ? t('Rate {rate} + accessorials {extra}', { rate: usd(l.rate), extra: usd(acc) }) : undefined}>{usd(gross(l))}{acc > 0 && <i className="plus">+</i>}</b>
+                      <small>{broker && margin(l) != null ? t('margin {sum}', { sum: usd(Math.round(margin(l)!)) }) : v == null ? '' : `${fmtRpm(v)}/mi`}</small>
                     </td>
                     <td className="lb-disp">
-                      <EditSelect value={String(l.dispatcherId ?? '')} label={wd.dispatcher} onSave={(x) => save(l, { dispatcherId: x ? Number(x) : null })}
+                      <EditSelect value={String(l.dispatcherId ?? '')} label={dispLabel} onSave={(x) => save(l, { dispatcherId: x ? Number(x) : null })}
                         options={[['', '—'], ...dispatchers.map((d): [string, string] => [String(d.id), d.name])]} />
                     </td>
                     <td className="lb-status">
                       <label className={`pill st-${l.status}`}>
-                        <select value={l.status} aria-label="Status" onChange={(e) => save(l, withStatusDates(l, e.target.value as LoadStatus))}>
-                          {STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                        <select value={l.status} aria-label={t('Status')} onChange={(e) => save(l, withStatusDates(l, e.target.value as LoadStatus))}>
+                          {STATUSES.map((s) => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
                         </select>
                       </label>
-                      {late > 0 && <small className="late" title={`Invoiced ${shortDate(l.invoicedOn!)} — ${late} days past 30-day terms`}>{late} days late</small>}
+                      {late > 0 && <small className="late" title={t('Invoiced {date} — {n} days past 30-day terms', { date: shortDate(l.invoicedOn!), n: late })}>{tn(late, '{n} day late', '{n} days late')}</small>}
                     </td>
                   </tr>
                 </Fragment>
@@ -449,7 +452,7 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
           </tbody>
           {rows.length > 0 && (
             <tfoot>
-              {sumRow('lb-sum total', period === 'all' ? 'All loads' : PERIODS.find(([id]) => id === period)![1], {
+              {sumRow('lb-sum total', period === 'all' ? t('All loads') : periodName(period), {
                 count: rows.length, miles: loaded, milesGross, gross: total,
                 pay: new Map([...weeks.values()].flatMap((x) => [...x.pay]).reduce((m, [id, p]) => m.set(id, (m.get(id) ?? 0) + p), new Map<number, number>())),
               })}
@@ -459,25 +462,25 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
       </div>
 
       {chosen.length > 0 && (
-        <div className="lt-bulk" role="toolbar" aria-label="Selected loads">
-          <b>{chosen.length} selected</b>
+        <div className="lt-bulk" role="toolbar" aria-label={t('Selected loads')}>
+          <b>{t('{n} selected', { n: chosen.length })}</b>
           <span className="sum">{usd(chosen.reduce((s, l) => s + gross(l), 0))}</span>
           <span className="sep" />
-          <span className="lbl">Mark as</span>
+          <span className="lbl">{t('Mark as')}</span>
           {STATUSES.map((s) => (
             <button key={s.id} onClick={() => { quiet(updateMany(chosen, (l) => withStatusDates(l, s.id))); setSelected(new Set()) }}>
-              <i className={`dot st-${s.id}`} />{s.label}
+              <i className={`dot st-${s.id}`} />{t(s.label)}
             </button>
           ))}
           <span className="sep" />
-          <button className="danger" onClick={() => { if (confirm(`Delete ${chosen.length} loads?`)) { quiet(removeMany(chosen.map((l) => l.id))); setSelected(new Set()) } }}>Delete</button>
-          <button className="close" aria-label="Clear selection" onClick={() => setSelected(new Set())}>×</button>
+          <button className="danger" onClick={() => { if (confirm(tn(chosen.length, 'Delete {n} load?', 'Delete {n} loads?'))) { quiet(removeMany(chosen.map((l) => l.id))); setSelected(new Set()) } }}>{t('Delete')}</button>
+          <button className="close" aria-label={t('Clear selection')} onClick={() => setSelected(new Set())}>×</button>
         </div>
       )}
 
       {kpi && (
         <KpiDrawer kind={kpi} rows={rows} state={state} close={() => setKpi(null)} openLoad={openLoad}
-          periodLabel={`${PERIODS.find(([id]) => id === period)![1]}${carrierId ? ` · ${carrierById.get(Number(carrierId))?.name ?? ''}` : ''}${dispatcherId ? ` · ${dispatcherName.get(Number(dispatcherId)) ?? ''}` : ''}`}
+          periodLabel={`${periodName(period)}${carrierId ? ` · ${carrierById.get(Number(carrierId))?.name ?? ''}` : ''}${dispatcherId ? ` · ${dispatcherName.get(Number(dispatcherId)) ?? ''}` : ''}`}
           markPaid={(ls) => { track('mark_paid', { from: 'kpi' }); quiet(updateMany(ls, (l) => withStatusDates(l, 'paid'))) }}
           goStatements={() => goTab('statements')}
           markCarrierPaid={broker ? (ls) => { track('carrier_paid', { from: 'kpi' }); quiet(updateMany(ls, () => ({ carrierPaidOn: today() }))) } : undefined} />
@@ -496,28 +499,30 @@ function GettingStarted({ state, add, importFile, goTab }: {
   state: CrmState; add: () => void; importFile: () => void; goTab: Props['goTab']
 }) {
   const broker = isBroker(state)
+  const added = (n: number) => t('{n} added · Manage', { n })
   const steps: { done: boolean; title: string; text: string; action: ReactNode }[] = [
     {
-      done: state.carriers.length > 0, title: 'Add your carriers',
-      text: broker ? 'Type an MC number — the name, USDOT and phone fill in from FMCSA, and authority and insurance are checked.' : 'Type an MC number — the name, USDOT and phone fill in from FMCSA. Set each carrier’s dispatch fee.',
-      action: <button className={state.carriers.length ? 'ghost' : 'primary'} onClick={() => goTab('carriers')}>{state.carriers.length ? `${state.carriers.length} added · Manage` : 'Add carriers'}</button>,
+      done: state.carriers.length > 0, title: t('Add your carriers'),
+      text: broker ? t('Type an MC number — the name, USDOT and phone fill in from FMCSA, and authority and insurance are checked.') : t('Type an MC number — the name, USDOT and phone fill in from FMCSA. Set each carrier’s dispatch fee.'),
+      action: <button className={state.carriers.length ? 'ghost' : 'primary'} onClick={() => goTab('carriers')}>{state.carriers.length ? added(state.carriers.length) : t('Add carriers')}</button>,
     },
     {
-      done: state.trucks.length > 0, title: 'Add trucks and drivers',
-      text: 'Optional. Loads get a truck, and deadhead is counted from the truck’s last drop.',
-      action: <button className="ghost" onClick={() => goTab('trucks')}>{state.trucks.length ? `${state.trucks.length} added · Manage` : 'Add trucks'}</button>,
+      done: state.trucks.length > 0, title: t('Add trucks and drivers'),
+      text: t('Optional. Loads get a truck, and deadhead is counted from the truck’s last drop.'),
+      action: <button className="ghost" onClick={() => goTab('trucks')}>{state.trucks.length ? added(state.trucks.length) : t('Add trucks')}</button>,
     },
     {
-      done: state.dispatchers.length > 0, title: broker ? 'Add your agents' : 'Add your dispatchers',
-      text: broker ? 'Optional. Each agent’s percent of the margin becomes their pay.' : 'Optional. Each dispatcher’s percent of gross becomes their weekly pay.',
-      action: <button className="ghost" onClick={() => goTab('dispatchers')}>{state.dispatchers.length ? `${state.dispatchers.length} added · Manage` : broker ? 'Add agents' : 'Add dispatchers'}</button>,
+      done: state.dispatchers.length > 0, title: broker ? t('Add your agents') : t('Add your dispatchers'),
+      text: broker ? t('Optional. Each agent’s percent of the margin becomes their pay.') : t('Optional. Each dispatcher’s percent of gross becomes their weekly pay.'),
+      action: <button className="ghost" onClick={() => goTab('dispatchers')}>{state.dispatchers.length ? added(state.dispatchers.length) : broker ? t('Add agents') : t('Add dispatchers')}</button>,
     },
   ]
+  const [tip1, tip2] = t('Tip: press {key} anywhere on the board to add a load.').split('{key}')
   return (
     <div className="gs">
       <div className="gs-head">
-        <h2>Welcome to HaulPanel{state.company?.name ? `, ${state.company.name}` : ''}</h2>
-        <p>Set up your board in a few minutes. You can change everything later.</p>
+        <h2>{state.company?.name ? t('Welcome to HaulPanel, {name}', { name: state.company.name }) : t('Welcome to HaulPanel')}</h2>
+        <p>{t('Set up your board in a few minutes. You can change everything later.')}</p>
       </div>
       <div className="gs-grid">
         <ol className="gs-steps">
@@ -531,11 +536,11 @@ function GettingStarted({ state, add, importFile, goTab }: {
         </ol>
         <div className="gs-loads">
           <span className="gs-icon"><Icon name="file" size={20} /></span>
-          <h3>Add your loads</h3>
-          <p>Enter loads one by one, or bring your whole history from a spreadsheet.</p>
-          <button className="primary" onClick={add}>+ New load</button>
-          <button className="ghost" onClick={importFile}><Icon name="download" size={14} />Import Excel, CSV or Google Sheets</button>
-          <small>Tip: press <kbd>N</kbd> anywhere on the board to add a load.</small>
+          <h3>{t('Add your loads')}</h3>
+          <p>{t('Enter loads one by one, or bring your whole history from a spreadsheet.')}</p>
+          <button className="primary" onClick={add}>{t('+ New load')}</button>
+          <button className="ghost" onClick={importFile}><Icon name="download" size={14} />{t('Import Excel, CSV or Google Sheets')}</button>
+          <small>{tip1}<kbd>N</kbd>{tip2}</small>
         </div>
       </div>
     </div>

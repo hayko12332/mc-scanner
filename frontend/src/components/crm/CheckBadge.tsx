@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CheckRole, CompanyCheck, CrmState } from '../../lib/crm'
+import { t } from '../../i18n'
 
 /** "C H ROBINSON WORLDWIDE INC" → "C H Robinson Worldwide Inc" (FMCSA names are in capitals); LLC, USA and the like stay. */
 export const companyName = (s: string) => (/[a-z]/.test(s) ? s : s.toLowerCase()
@@ -42,7 +43,7 @@ const ICON = { ok: '✓', caution: '!', danger: '✕', unknown: '?' } as const
 
 /** The verdict as a pill; with `details`, the warning signs under it and a link to the full company card. */
 export function CheckBadge({ check, busy, error, details }: { check: CompanyCheck | null; busy?: boolean; error?: string; details?: boolean }) {
-  if (busy) return <span className="ck ck-busy"><i />Checking FMCSA…</span>
+  if (busy) return <span className="ck ck-busy"><i />{t('Checking FMCSA…')}</span>
   if (error) return <span className="ck ck-unknown" title={error}><i>?</i>{error}</span>
   if (!check) return null
   const title = check.flags.length ? check.flags.map((f) => `• ${f.text}`).join('\n') : check.summary
@@ -56,7 +57,7 @@ export function CheckBadge({ check, busy, error, details }: { check: CompanyChec
     <div className="ck-box">
       <div className="ck-row">
         {pill}
-        <a className="ck-more" href={`#/lookup?q=${encodeURIComponent(`MC-${check.mc}`)}&type=mc`}>{companyName(check.name)} · full report →</a>
+        <a className="ck-more" href={`#/lookup?q=${encodeURIComponent(`MC-${check.mc}`)}&type=mc`}>{t('{name} · full report →', { name: companyName(check.name) })}</a>
       </div>
       {check.flags.length > 1 && (
         <ul className="ck-flags">{check.flags.map((f) => <li key={f.text} className={f.level}>{f.text}</li>)}</ul>

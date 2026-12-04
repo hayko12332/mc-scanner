@@ -5,10 +5,11 @@ import {
 } from '../../lib/crm'
 import { buildXlsx, type Cell } from '../../lib/xlsx'
 import { saveFile } from '../../lib/export'
+import { fmtNum, t, tn } from '../../i18n'
 import { place } from './LoadsTable'
 
 type Period = 'month' | 'last_month' | '90' | 'year' | 'all'
-const PERIODS: [Period, string][] = [['month', 'This month'], ['last_month', 'Last month'], ['90', 'Last 90 days'], ['year', 'This year'], ['all', 'All time']]
+const PERIODS: [Period, string][] = [['month', t('This month')], ['last_month', t('Last month')], ['90', t('Last 90 days')], ['year', t('This year')], ['all', t('All time')]]
 
 function span(p: Period, now = today()): [string, string] | null {
   const [y, m] = now.split('-').map(Number)
@@ -63,11 +64,11 @@ export function ReportsView({ state }: { state: CrmState }) {
     const disp = new Map<string, Row>(), carr = new Map<string, Row>(), brok = new Map<string, Row>(), lanes = new Map<string, Row>()
     for (const l of loads) {
       const d = state.dispatchers.find((x) => x.id === l.dispatcherId)
-      const dr = add(disp, String(l.dispatcherId ?? 'none'), d?.name ?? `No ${w.dispatcher.toLowerCase()}`, l, d ? `${d.percent}%` : undefined)
+      const dr = add(disp, String(l.dispatcherId ?? 'none'), d?.name ?? (broker ? t('No agent') : t('No dispatcher')), l, d ? `${d.percent}%` : undefined)
       dr.extra! += d ? (payBase(l, broker) * d.percent) / 100 : 0
       const c = state.carriers.find((x) => x.id === l.carrierId)
-      add(carr, String(l.carrierId ?? 'none'), c?.name ?? 'No carrier', l, c?.mc ? `MC ${c.mc.replace(/\D/g, '')}` : undefined)
-      const b = l.broker.trim() || `No ${w.customerLower}`
+      add(carr, String(l.carrierId ?? 'none'), c?.name ?? t('No carrier'), l, c?.mc ? `MC ${c.mc.replace(/\D/g, '')}` : undefined)
+      const b = l.broker.trim() || (broker ? t('No customer') : t('No broker'))
       const br = add(brok, b.toLowerCase(), b, l)
       if (l.paidOn && l.invoicedOn) { br.extra! += daysBetween(l.invoicedOn, l.paidOn); br.extra2! += 1 }
       const a = state2(l.origin), z = state2(l.destination)
@@ -91,22 +92,23 @@ export function ReportsView({ state }: { state: CrmState }) {
   const name = (what: string) => `haulpanel-${what}-${range ? `${range[0]}_to_${range[1]}` : 'all-time'}`
 
   const exportLoads = () => {
-    const header = ['Pickup date', 'Status', w.customer, `${w.customer} MC`, 'Load #', 'Origin', 'Destination', 'Loaded miles', 'Empty miles', 'Rate', 'Detention',
-      'Layover', 'TONU', 'Other', 'Lumper', 'Gross', 'RPM', 'All-in RPM', 'Carrier', 'Truck', 'Driver', w.dispatcher, 'Invoiced on', 'Paid on', 'Notes',
-      ...(broker ? ['Carrier pay', 'Margin', 'Carrier paid on'] : [])]
+    // The loads file is the owner's own: its columns are in the app's language.
+    const header = [t('Pickup date'), t('Status'), w.customer, `${w.customer} MC`, t('Load #'), t('Origin'), t('Destination'), t('Loaded miles'), t('Empty miles'), t('Rate'), t('Detention'),
+      t('Layover'), 'TONU', t('Other'), t('Lumper'), t('Gross'), 'RPM', t('All-in RPM'), t('Carrier'), t('Truck'), t('Driver'), w.dispatcher, t('Invoiced on'), t('Paid on'), t('Notes'),
+      ...(broker ? [t('Carrier pay'), t('Margin'), t('Carrier paid on')] : [])]
     const rows: Cell[][] = [...loads].sort((a, b) => a.date.localeCompare(b.date)).map((l) => {
-      const t = state.trucks.find((x) => x.id === l.truckId)
+      const tk = state.trucks.find((x) => x.id === l.truckId)
       const g = gross(l)
       return [l.date, STATUSES.find((s) => s.id === l.status)?.label, l.broker, l.brokerMc ?? '', l.pro, place(l.origin), place(l.destination), l.loadedMiles || null,
         l.emptyMiles || null, l.rate, l.detention || null, l.layover || null, l.tonu || null, l.other || null, l.lumper || null, g,
         l.loadedMiles ? Math.round((g / l.loadedMiles) * 100) / 100 : null, l.loadedMiles ? Math.round((g / (l.loadedMiles + l.emptyMiles)) * 100) / 100 : null,
-        state.carriers.find((c) => c.id === l.carrierId)?.name, t?.unit, t?.driver, state.dispatchers.find((d) => d.id === l.dispatcherId)?.name,
+        state.carriers.find((c) => c.id === l.carrierId)?.name, tk?.unit, tk?.driver, state.dispatchers.find((d) => d.id === l.dispatcherId)?.name,
         l.invoicedOn, l.paidOn, l.notes, ...(broker ? [l.carrierPay || null, margin(l), l.carrierPaidOn ?? null] : [])]
     })
-    saveFile(buildXlsx('Loads', header, rows), `${name('loads')}.xlsx`)
+    saveFile(buildXlsx(t('Loads'), header, rows), `${name('loads')}.xlsx`)
   }
 
-  /** QuickBooks Online invoice import (Sales → Invoices → Import): one line per charge. */
+  /** QuickBooks Online invoice import (Sales → Invoices → Import): one line per charge. Its columns and items stay in English (the import format). */
   const exportQuickBooks = () => {
     const header = ['InvoiceNo', 'Customer', 'InvoiceDate', 'DueDate', 'Terms', 'Memo', 'Item(Product/Service)', 'ItemDescription', 'ItemQuantity', 'ItemRate', 'ItemAmount', 'Service Date']
     const us = (iso: string) => { const [y, m, d] = iso.split('-'); return `${m}/${d}/${y}` }
@@ -132,35 +134,35 @@ export function ReportsView({ state }: { state: CrmState }) {
     <div className="rp">
       <div className="rp-head">
         <div>
-          <h2>Reports</h2>
-          <p>{label}{range ? ` · ${shortDate(range[0])} – ${shortDate(range[1])}` : ''} · {loads.length} {loads.length === 1 ? 'load' : 'loads'} by pickup date</p>
+          <h2>{t('Reports')}</h2>
+          <p>{label}{range ? ` · ${shortDate(range[0])} – ${shortDate(range[1])}` : ''} · {tn(loads.length, '{n} load by pickup date', '{n} loads by pickup date')}</p>
         </div>
         <div className="rp-tools">
-          <div className="rp-periods" role="group" aria-label="Period">
-            {PERIODS.map(([p, t]) => <button key={p} className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{t}</button>)}
+          <div className="rp-periods" role="group" aria-label={t('Period')}>
+            {PERIODS.map(([p, lbl]) => <button key={p} className={p === period ? 'on' : ''} aria-pressed={p === period} onClick={() => setPeriod(p)}>{lbl}</button>)}
           </div>
           <button onClick={exportLoads} disabled={!loads.length}>Excel</button>
-          <button onClick={exportQuickBooks} disabled={!loads.some((l) => l.invoicedOn)} title="Invoices of this period as a QuickBooks Online import file">QuickBooks</button>
+          <button onClick={exportQuickBooks} disabled={!loads.some((l) => l.invoicedOn)} title={t('Invoices of this period as a QuickBooks Online import file')}>QuickBooks</button>
         </div>
       </div>
 
       <div className="rp-kpis">
-        <div><span>Gross</span><b>{usd(Math.round(r.total))}</b><small>{loads.length ? `avg ${usd(Math.round(r.total / loads.length))} / load` : 'no loads'}</small></div>
-        <div><span>Rate per mile</span><b>{fmtRpm(rpm(r.total, r.miles))}</b><small>all-in {fmtRpm(rpm(r.total, r.miles + r.empty))}</small></div>
-        <div><span>Miles</span><b>{r.miles.toLocaleString('en-US')}</b><small>deadhead {r.empty.toLocaleString('en-US')} mi · {Math.round(deadhead * 100)}%</small></div>
+        <div><span>{t('Gross')}</span><b>{usd(Math.round(r.total))}</b><small>{loads.length ? t('avg {amount} / load', { amount: usd(Math.round(r.total / loads.length)) }) : t('no loads')}</small></div>
+        <div><span>{t('Rate per mile')}</span><b>{fmtRpm(rpm(r.total, r.miles))}</b><small>{t('all-in {rpm}', { rpm: fmtRpm(rpm(r.total, r.miles + r.empty)) })}</small></div>
+        <div><span>{t('Miles')}</span><b>{fmtNum(r.miles)}</b><small>{t('deadhead {miles} mi · {pct}%', { miles: fmtNum(r.empty), pct: Math.round(deadhead * 100) })}</small></div>
         {broker
-          ? <div><span>Margin</span><b>{usd(Math.round(r.marginSum))}</b><small>{r.withPayGross ? `${Math.round((r.marginSum / r.withPayGross) * 100)}% · ` : ''}agent pay {usd(Math.round(r.pay))}{r.withPay < loads.length ? ` · ${loads.length - r.withPay} without carrier pay` : ''}</small></div>
-          : <div><span>Dispatch fees</span><b>{usd(Math.round(r.fees))}</b><small>dispatcher pay {usd(Math.round(r.pay))}</small></div>}
-        <div className={r.overdue.length ? 'bad' : ''}><span>Not paid yet</span><b>{usd(Math.round(unpaidSum))}</b><small>{r.overdue.length ? `${r.overdue.length} overdue · ${usd(Math.round(overdueSum))}` : `${r.unpaid.length} invoiced, none overdue`}</small></div>
+          ? <div><span>{t('Margin')}</span><b>{usd(Math.round(r.marginSum))}</b><small>{r.withPayGross ? `${Math.round((r.marginSum / r.withPayGross) * 100)}% · ` : ''}{t('agent pay {amount}', { amount: usd(Math.round(r.pay)) })}{r.withPay < loads.length ? ` · ${t('{n} without carrier pay', { n: loads.length - r.withPay })}` : ''}</small></div>
+          : <div><span>{t('Dispatch fees')}</span><b>{usd(Math.round(r.fees))}</b><small>{t('dispatcher pay {amount}', { amount: usd(Math.round(r.pay)) })}</small></div>}
+        <div className={r.overdue.length ? 'bad' : ''}><span>{t('Not paid yet')}</span><b>{usd(Math.round(unpaidSum))}</b><small>{r.overdue.length ? t('{n} overdue · {amount}', { n: r.overdue.length, amount: usd(Math.round(overdueSum)) }) : t('{n} invoiced, none overdue', { n: r.unpaid.length })}</small></div>
       </div>
 
-      {!loads.length ? <p className="bm-empty">No loads in this period. Pick another period above.</p> : (
+      {!loads.length ? <p className="bm-empty">{t('No loads in this period. Pick another period above.')}</p> : (
         <div className="rp-grid">
-          <Table title={w.dispatchers} rows={r.disp} max={max(r.disp)} extraHead="Pay" extra={(x) => usd(Math.round(x.extra ?? 0))} />
-          <Table title="Carriers" rows={r.carr} max={max(r.carr)} extraHead={broker ? 'Carrier pay' : 'Fee'} extra={(x) => usd(Math.round(x.extra ?? 0))} deadhead />
-          <Table title={w.customers} rows={r.brok} max={max(r.brok)} extraHead="Pays in" note="Average days from invoice to payment"
-            extra={(x) => (x.extra2 ? `${Math.round(x.extra! / x.extra2)} days` : '—')} />
-          <Table title="Lanes (state to state)" rows={r.lanes} max={max(r.lanes)} />
+          <Table title={w.dispatchers} rows={r.disp} max={max(r.disp)} extraHead={t('Pay')} extra={(x) => usd(Math.round(x.extra ?? 0))} />
+          <Table title={t('Carriers')} rows={r.carr} max={max(r.carr)} extraHead={broker ? t('Carrier pay') : t('Fee')} extra={(x) => usd(Math.round(x.extra ?? 0))} deadhead />
+          <Table title={w.customers} rows={r.brok} max={max(r.brok)} extraHead={t('Pays in')} note={t('Average days from invoice to payment')}
+            extra={(x) => (x.extra2 ? tn(Math.round(x.extra! / x.extra2), '{n} day', '{n} days') : '—')} />
+          <Table title={t('Lanes (state to state)')} rows={r.lanes} max={max(r.lanes)} />
         </div>
       )}
     </div>
@@ -177,7 +179,7 @@ function Table({ title, rows, max, extraHead, extra, deadhead, note }: {
       <h3>{title}</h3>
       <table className="rp-table">
         <thead>
-          <tr><th>Name</th><th className="num">Loads</th><th className="num">Gross</th><th className="num">RPM</th>{deadhead && <th className="num">Deadhead</th>}{extraHead && <th className="num" title={note}>{extraHead}</th>}</tr>
+          <tr><th>{t('Name')}</th><th className="num">{t('Loads')}</th><th className="num">{t('Gross')}</th><th className="num">RPM</th>{deadhead && <th className="num">{t('Deadhead')}</th>}{extraHead && <th className="num" title={note}>{extraHead}</th>}</tr>
         </thead>
         <tbody>
           {shown.map((x) => (
@@ -195,7 +197,7 @@ function Table({ title, rows, max, extraHead, extra, deadhead, note }: {
           ))}
         </tbody>
       </table>
-      {rows.length > 8 && <button className="w-link rp-more" onClick={() => setAll((v) => !v)}>{all ? 'Show top 8' : `Show all ${rows.length}`}</button>}
+      {rows.length > 8 && <button className="w-link rp-more" onClick={() => setAll((v) => !v)}>{all ? t('Show top 8') : t('Show all {n}', { n: rows.length })}</button>}
     </section>
   )
 }

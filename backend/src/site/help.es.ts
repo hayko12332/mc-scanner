@@ -45,7 +45,7 @@ export const HELP_ES: Record<string, Article> | null = {
       { title: 'O deja que salga solo', text: 'Marca “De ahora en adelante, enviar solos los paquetes de este transportista cuando se agregue el POD firmado” (en el mismo formulario, o en Transportistas → Documentos).' },
     ],
     more: [
-      ['Cuándo se envía solo', '- El transportista de la carga tiene el interruptor activado y un email de factoring.\n- La carga se paga por factoring (no COD, QuickPay ni pago directo).\n- Se acaba de agregar un POD firmado — al subirlo, desde el Telegram del conductor, con Pregúntale a la IA o al cambiar el tipo de un documento a POD.\n- La carga todavía no se había facturado.\nEl transportista y el dueño del tablero reciben una copia del email. La carga se marca como facturada.'],
+      ['Cuándo se envía solo', '- El transportista de la carga tiene el interruptor activado y un email de factoring.\n- La carga se paga por factoring (no COD, QuickPay ni pago directo).\n- Se acaba de agregar un POD firmado — al subirlo, desde el Telegram del conductor, con Preguntar a la IA o al cambiar el tipo de un documento a POD.\n- La carga todavía no se había facturado.\nEl transportista y el dueño del tablero reciben una copia del email. La carga se marca como facturada.'],
       ['COD en la carga', 'Si el conductor cobró parte del dinero (COD), la factura lo descuenta y cobra solo el resto.'],
     ],
   },
@@ -69,16 +69,16 @@ export const HELP_ES: Record<string, Article> | null = {
   'driver-pay-and-trips': {
     title: 'Pago de conductores, viajes y la hoja de viaje',
     summary: 'Define cómo se le paga a cada conductor, agrupa en un viaje las cargas que van juntas e imprime una sola hoja de viaje para el conductor.',
-    where: 'Camiones → Pago del conductor; Carga → Viaje',
+    where: 'Camiones → Pago al conductor; Carga → Viaje',
     intro: 'Los car haulers (transportistas de autos) muchas veces llevan 3–4 autos de distintos brókers en una sola corrida. Cada bróker recibe igual su propia factura; el conductor recibe una sola hoja de viaje con cada parada y su pago.',
     steps: [
-      { title: 'Define el pago del conductor', text: 'Camiones → columna Pago del conductor. Escribe “25%” (del bruto), “$0.65/mi” (por milla cargada), “$0.55/mi all” (por milla, incluidas las vacías) o “$300/load” (por carga).' },
+      { title: 'Define el pago del conductor', text: 'Camiones → columna Pago al conductor. Escribe “25%” (del bruto), “$0.65/mi” (por milla cargada), “$0.55/mi all” (por milla, incluidas las vacías) o “$300/load” (por carga).' },
       { title: 'Agrupa las cargas', text: 'Abre una carga → Viaje → Nuevo viaje (queda como T-1, T-2…). Abre las otras cargas de la corrida y elige el mismo viaje.' },
       { title: 'Imprime la hoja de viaje', text: 'En el recuadro Viaje haz clic en “Hoja de viaje para el conductor”: cada parada, los autos con sus VIN, los gate passes, lo que hay que cobrar COD y el pago del conductor por el viaje.' },
     ],
     more: [
       ['Cómo se calcula el pago del viaje', 'El pago por porcentaje y por carga se suma carga por carga. El pago por milla cuenta el recorrido una sola vez para todo el viaje (las millas de la carga más larga, más las millas vacías cuando se paga por todas las millas), porque los autos van en el mismo camión.'],
-      ['Un monto distinto en una carga', 'Escríbelo en Pago del conductor en la carga; reemplaza el monto calculado para esa carga.'],
+      ['Un monto distinto en una carga', 'Escríbelo en Pago al conductor en la carga; reemplaza el monto calculado para esa carga.'],
     ],
   },
 
@@ -99,11 +99,11 @@ export const HELP_ES: Record<string, Article> | null = {
 
   'vehicles-and-auctions': {
     title: 'Autos en una carga: VIN, inop y recogidas en subastas',
-    summary: 'Pregúntale a la IA lee año, marca, modelo, VIN, inop y los datos de Copart / IAAI de la hoja de despacho; los días de almacenaje gratis se cuentan solos.',
-    where: 'Carga → Vehículos; Pregúntale a la IA',
+    summary: 'Preguntar a la IA lee año, marca, modelo, VIN, inop y los datos de Copart / IAAI de la hoja de despacho; los días de almacenaje gratis se cuentan solos.',
+    where: 'Carga → Vehículos; Preguntar a la IA',
     intro: 'En el transporte de autos, la carga guarda cada auto y la recogida en la subasta, así el conductor y el equipo ven los mismos datos.',
     steps: [
-      { title: 'Desde la hoja de despacho', text: 'Suelta la hoja de despacho (dispatch sheet) o la rate con en Pregúntale a la IA o en Nueva carga → Completar desde la rate con. La IA completa los autos (año, marca, modelo, VIN, inop), la subasta (lote, gate pass, último día de almacenaje gratis), el COD y cómo se paga.' },
+      { title: 'Desde la hoja de despacho', text: 'Suelta la hoja de despacho (dispatch sheet) o la rate con en Preguntar a la IA o en Nueva carga → Completar desde la rate con. La IA completa los autos (año, marca, modelo, VIN, inop), la subasta (lote, gate pass, último día de almacenaje gratis), el COD y cómo se paga.' },
       { title: 'A mano', text: 'Carga → Vehículos → + Vehículo. Un VIN que no tenga 17 caracteres (sin I, O ni Q) se resalta.' },
       { title: 'Recogida en subasta', text: '+ Recogida en subasta → nombre, lote, gate pass, almacenaje gratis hasta. Cuando el almacenaje gratis termina en uno o dos días, la fecha se pone roja.' },
     ],
@@ -117,7 +117,7 @@ export const HELP_ES: Record<string, Article> | null = {
     steps: [
       { title: 'Nota sobre un bróker', text: 'Brókers → ⚑ Nota en la fila del bróker, o ⚑ Nota sobre <bróker> arriba en una carga. Elige Cuidado o No reservar y escribe por qué.' },
       { title: 'Nota sobre una ruta', text: 'Brókers → Agregar nota de ruta, o ⚑ Nota sobre esta ruta en una carga. Usa un estado (NY) o una ciudad (Brooklyn, NY) para cualquiera de los dos extremos.' },
-      { title: 'Dónde aparece', text: 'Arriba en cada carga que coincida, mientras escribes una carga nueva, como bandera ⚑ en la lista de cargas y en las respuestas de Pregúntale a la IA.' },
+      { title: 'Dónde aparece', text: 'Arriba en cada carga que coincida, mientras escribes una carga nueva, como bandera ⚑ en la lista de cargas y en las respuestas de Preguntar a la IA.' },
     ],
   },
 

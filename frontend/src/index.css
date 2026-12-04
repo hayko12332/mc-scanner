@@ -3838,3 +3838,11 @@ a.w-nav-btn { text-decoration: none; }
 .lang-switch button:hover{background:var(--soft,#f1f5f9);color:var(--text,#0f172a)}
 .lang-switch button.on{color:var(--text,#0f172a);background:var(--soft,#f1f5f9)}
 .lang-switch.full{font-weight:600;font-size:13.5px}
+/* The switcher on the board's dark sidebar */
+.w-side .lang-switch.w-lang { padding: 4px 6px; gap: 4px; }
+.w-side .lang-switch.w-lang button { color: #94a3b8; }
+.w-side .lang-switch.w-lang button:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+.w-side .lang-switch.w-lang button.on { background: rgba(255, 255, 255, 0.1); color: #fff; }
+/* Spanish and Russian status names are longer than the English ones */
+html[lang="ru"] .lb-w-status { width: 150px; }
+html[lang="es-419"] .lb-w-status { width: 150px; }

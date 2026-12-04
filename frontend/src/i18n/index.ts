@@ -7,8 +7,9 @@
 // Someone who once chose Spanish or Russian and opens an English address is moved to their language (see
 // `followSavedLanguage`, run before the app starts). Search engines never have a saved choice, so they always see
 // the language the address says.
-
-import { DICT } from './dict/index.ts'
+//
+// The dictionaries are loaded only on Spanish and Russian pages (`loadLanguage`, awaited before the app's modules
+// run), so English visitors never download them.
 
 export type Lang = 'en' | 'es' | 'ru'
 export const LANGS: readonly Lang[] = ['en', 'es', 'ru']
@@ -52,18 +53,26 @@ export const lp = (href: string) => localPath(LANG, href)
 const missing = new Set<string>()
 
 /**
+ * This page's dictionary (empty in English). A top-level await: in Spanish and Russian every module that imports
+ * this one waits until the dictionary has loaded, so t() calls made while modules load already translate. In
+ * English nothing is awaited and nothing extra is downloaded.
+ */
+const DICT: Record<string, string> = LANG === 'en' ? {} : (await import('./dict/index.ts')).DICT[LANG]
+
+/**
  * Translate: t('Save') → 'Guardar'. `{name}` placeholders are filled from `vars` after translation, so the word
  * order can differ per language: t('{n} loads this week', { n: 5 }).
  */
 export function t(s: string, vars?: Record<string, string | number>): string {
   let out = s
   if (LANG !== 'en') {
-    const hit = DICT[LANG][s]
+    const hit = DICT[s]
     if (hit === undefined) {
       if (import.meta.env.DEV && !missing.has(s)) { missing.add(s); console.warn(`[i18n ${LANG}] missing: ${JSON.stringify(s)}`) }
     } else out = hit
   }
-  return vars ? out.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out
+  // {name}, and {/b}-style closing markers.
+  return vars ? out.replace(/\{(\/?\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m)) : out
 }
 
 const rules = new Intl.PluralRules(LOCALE[LANG])

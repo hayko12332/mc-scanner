@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { HUBS, US_DOTS, US_OUTLINE } from './usMap'
+import { fmtNum, t } from '../i18n'
 
 const LABELED = new Set(['Seattle', 'Los Angeles', 'Denver', 'Dallas', 'Chicago', 'Atlanta', 'Miami', 'New York'])
 
@@ -27,12 +28,12 @@ function arc(a: string, b: string) {
 
 /** Examples of what the scanner finds; names and contacts are masked on purpose. */
 const FEED: [string, string, string][] = [
-  ['B•••• Logistics', 'MC-9933•••• · TX · Today', '(214) •••-••37'],
-  ['S•••• Freight', 'MC-8653•••• · IL · Today', '(773) •••-••91'],
-  ['A•••• Transport', 'MC-5289•••• · GA · Today', '(404) •••-••15'],
-  ['K•••• Carriers', 'MC-7403•••• · FL · Yesterday', '(305) •••-••64'],
-  ['R•••• Express', 'MC-6122•••• · OH · Yesterday', '(614) •••-••02'],
-  ['M•••• Trucking', 'MC-8172•••• · CA · Yesterday', '(909) •••-••88'],
+  ['B•••• Logistics', `MC-9933•••• · TX · ${t('Today')}`, '(214) •••-••37'],
+  ['S•••• Freight', `MC-8653•••• · IL · ${t('Today')}`, '(773) •••-••91'],
+  ['A•••• Transport', `MC-5289•••• · GA · ${t('Today')}`, '(404) •••-••15'],
+  ['K•••• Carriers', `MC-7403•••• · FL · ${t('Yesterday')}`, '(305) •••-••64'],
+  ['R•••• Express', `MC-6122•••• · OH · ${t('Yesterday')}`, '(614) •••-••02'],
+  ['M•••• Trucking', `MC-8172•••• · CA · ${t('Yesterday')}`, '(909) •••-••88'],
 ]
 
 /**
@@ -43,15 +44,15 @@ function LiveFeed() {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const t = setInterval(() => setTick((n) => n + 1), 3400)
-    return () => clearInterval(t)
+    const timer = setInterval(() => setTick((n) => n + 1), 3400)
+    return () => clearInterval(timer)
   }, [])
   const at = (n: number) => FEED[((n % FEED.length) + FEED.length) % FEED.length]
   // Three cards are shown; a new one drops in on top, the others glide down and the fourth fades out.
   const cards = [0, 1, 2, 3].map((i) => ({ id: tick - i, i, data: at(tick - i) }))
   return (
-    <div className="feed" aria-label="Example carriers found by a scan (contacts hidden)">
-      <div className="feed-head"><span className="pulse" /> New MC leads · example</div>
+    <div className="feed" aria-label={t('Example carriers found by a scan (contacts hidden)')}>
+      <div className="feed-head"><span className="pulse" /> {t('New MC leads · example')}</div>
       <div className="feed-list">
         {cards.map(({ id, i, data: [name, meta, phone] }) => (
           <div key={id} className={`feed-card ${i === 0 ? 'enter' : ''} ${i === 3 ? 'leave' : ''}`} style={{ '--i': i } as CSSProperties}>
@@ -61,7 +62,7 @@ function LiveFeed() {
               <span>{meta}</span>
             </div>
             <div className="feed-side">
-              <span className="feed-pill">NEW</span>
+              <span className="feed-pill">{t('NEW')}</span>
               <span className="feed-phone">{phone}</span>
             </div>
           </div>
@@ -78,10 +79,10 @@ export function HeroNetwork() {
       <div className="network-glow" aria-hidden="true" />
       <div className="map-window">
       <div className="map-bar">
-        <span className="map-title"><span className="pulse" /> Live freight network</span>
-        <span className="map-meta">15 hubs · 15 lanes</span>
+        <span className="map-title"><span className="pulse" /> {t('Live freight network')}</span>
+        <span className="map-meta">{t('15 hubs · 15 lanes')}</span>
       </div>
-      <svg className="network-map" viewBox="0 0 975 610" role="img" aria-label="Map of freight lanes across the United States">
+      <svg className="network-map" viewBox="0 0 975 610" role="img" aria-label={t('Map of freight lanes across the United States')}>
         <defs>
           <linearGradient id="lane-glow" x1="0" x2="1">
             <stop offset="0" stopColor="#60a5fa" stopOpacity="0" />
@@ -144,5 +145,5 @@ export function CountUp({ to, suffix = '', prefix = '' }: { to: number; suffix?:
     io.observe(el)
     return () => { io.disconnect(); cancelAnimationFrame(raf) }
   }, [el, to])
-  return <span ref={setEl}>{prefix}{value.toLocaleString('en-US')}{suffix}</span>
+  return <span ref={setEl}>{prefix}{fmtNum(value)}{suffix}</span>
 }

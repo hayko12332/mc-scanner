@@ -18,11 +18,13 @@ import { CompanyEdit, CompanySetup, SignIn, type InviteInfo } from '../component
 import { Icon, type IconName } from '../components/Icon'
 import { BoardSkeleton } from '../components/Skeleton'
 import { setAnalyticsUser, track } from '../lib/analytics'
-import { crm, CrmError, isBroker, looksLikePlace, withStatusDates, words, type Company, type CrmConfig, type CrmState, type CrmUser, type Load, type LoadInput } from '../lib/crm'
+import { crm, CrmError, isBroker, looksLikePlace, withStatusDates, type Company, type CrmConfig, type CrmState, type CrmUser, type Load, type LoadInput } from '../lib/crm'
 import { crmDemo } from '../lib/crmDemo'
 import { api as siteApi } from '../api'
 import { formatPhone } from '../lib/format'
 import type { BoardTool } from '../App'
+import { lp, t, tn } from '../i18n'
+import { LangSwitch } from '../i18n/LangSwitch'
 
 type Tab = 'ai' | 'loads' | 'map' | 'statements' | 'reports' | 'customers' | 'carriers' | 'trucks' | 'dispatchers' | 'integrations' | 'alerts'
 type Theme = 'light' | 'dark'
@@ -51,7 +53,7 @@ function Shell({ theme, children, banner, bare }: { theme: Theme; children: Reac
   return (
     <div className={`work theme-${theme}`}>
       <header className="w-top">
-        <a href="#/" className="w-brand" title="HaulPanel home">
+        <a href="#/" className="w-brand" title={t('HaulPanel home')}>
           <img src="/logo.svg" alt="" width="22" height="22" />
           <b>HaulPanel</b>
         </a>
@@ -89,37 +91,38 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
   return (
     <div className={`work app theme-${theme}`}>
       <aside className="w-side">
-        <a href="#/" className="w-side-logo" title="HaulPanel home"><img src="/logo.svg" alt="" width="24" height="24" /><b>HaulPanel</b></a>
-        <div className={`w-org ${onCompany ? 'click' : ''}`} title={onCompany ? 'Company settings' : org} role={onCompany ? 'button' : undefined} tabIndex={onCompany ? 0 : undefined}
+        <a href="#/" className="w-side-logo" title={t('HaulPanel home')}><img src="/logo.svg" alt="" width="24" height="24" /><b>HaulPanel</b></a>
+        <div className={`w-org ${onCompany ? 'click' : ''}`} title={onCompany ? t('Company settings') : org} role={onCompany ? 'button' : undefined} tabIndex={onCompany ? 0 : undefined}
           onClick={onCompany} onKeyDown={(e) => { if (onCompany && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onCompany() } }}>
           <span className="w-org-mark">{initials || 'H'}</span>
-          <span className="w-org-text"><b>{org}</b><small>{role === 'dispatcher' ? 'You’re a dispatcher here' : [company?.type === 'broker' ? 'Freight broker' : demo ? 'Demo account' : 'Dispatch company', company?.mc && `MC ${company.mc}`].filter(Boolean).join(' · ')}</small></span>
+          <span className="w-org-text"><b>{org}</b><small>{role === 'dispatcher' ? t('You’re a dispatcher here') : [company?.type === 'broker' ? t('Freight broker') : demo ? t('Demo account') : t('Dispatch company'), company?.mc && `MC ${company.mc}`].filter(Boolean).join(' · ')}</small></span>
         </div>
-        <nav className="w-nav" aria-label="Sections">
+        <nav className="w-nav" aria-label={t('Sections')}>
           {items.map(([id, label, icon, n]) => (
             <button key={id} title={label} className={`${!tool && tab === id ? 'on' : ''} ${id === 'ai' ? 'w-nav-ai' : ''}`} aria-current={!tool && tab === id ? 'page' : undefined}
               onClick={() => { setTool(null); setTab(id); scrollTo(0, 0) }}>
               <Icon name={icon} size={16} /><span>{label}</span>{n > 0 && <em>{n}</em>}
             </button>
           ))}
-          <div className="w-nav-label">Tools</div>
-          <button title="Company lookup" className={tool === 'lookup' ? 'on' : ''} onClick={() => { setTool('lookup'); scrollTo(0, 0) }}>
-            <Icon name="search" size={16} /><span>Company lookup</span>
+          <div className="w-nav-label">{t('Tools')}</div>
+          <button title={t('Company lookup')} className={tool === 'lookup' ? 'on' : ''} onClick={() => { setTool('lookup'); scrollTo(0, 0) }}>
+            <Icon name="search" size={16} /><span>{t('Company lookup')}</span>
           </button>
-          <button title="New MC leads" className={tool === 'leads' ? 'on' : ''} onClick={() => { setTool('leads'); scrollTo(0, 0) }}>
-            <Icon name="zap" size={16} /><span>New MC leads</span>
+          <button title={t('New MC leads')} className={tool === 'leads' ? 'on' : ''} onClick={() => { setTool('leads'); scrollTo(0, 0) }}>
+            <Icon name="zap" size={16} /><span>{t('New MC leads')}</span>
           </button>
 
         </nav>
         <div className="w-side-foot">
-          <a className="w-nav-btn" href="/help" target="_blank" rel="noopener"><Icon name="help" size={16} /><span>Help &amp; guides</span></a>
+          <LangSwitch className="w-lang" />
+          <a className="w-nav-btn" href={lp('/help')} target="_blank" rel="noopener"><Icon name="help" size={16} /><span>{t('Help & guides')}</span></a>
           <button className="w-nav-btn" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
-            <Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} /><span>{theme === 'light' ? 'Dark theme' : 'Light theme'}</span>
+            <Icon name={theme === 'light' ? 'moon' : 'sun'} size={16} /><span>{theme === 'light' ? t('Dark theme') : t('Light theme')}</span>
           </button>
           <div className="w-me" title={user.email}>
             {user.picture ? <img src={user.picture} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>}
-            <span className="w-me-text"><b>{user.name}</b><small>{demo ? 'Trying the demo' : user.email}</small></span>
-            <button className="w-me-out" title={demo ? 'Exit demo' : 'Sign out'} aria-label={demo ? 'Exit demo' : 'Sign out'} onClick={onLeave}>
+            <span className="w-me-text"><b>{user.name}</b><small>{demo ? t('Trying the demo') : user.email}</small></span>
+            <button className="w-me-out" title={demo ? t('Exit demo') : t('Sign out')} aria-label={demo ? t('Exit demo') : t('Sign out')} onClick={onLeave}>
               <Icon name="logout" size={16} />
             </button>
           </div>
@@ -130,7 +133,7 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
         {onAskBar && (tool || tab !== 'ai') && (
           <form className="w-askbar" onSubmit={(e) => { e.preventDefault(); const v = bar.current?.value.trim(); if (v) { onAskBar(v); bar.current!.value = '' } }}>
             <span className="w-askbar-ico" aria-hidden="true">✦</span>
-            <input ref={bar} placeholder="Ask AI or tell it what to do — “mark the TQL load paid”, “send invoices for delivered loads”…" aria-label="Ask AI" />
+            <input ref={bar} placeholder={t('Ask AI or tell it what to do — “mark the TQL load paid”, “send invoices for delivered loads”…')} aria-label={t('Ask AI')} />
             <kbd>⌘K</kbd>
           </form>
         )}
@@ -189,7 +192,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     try {
       const r = await crm.acceptInvite(token)
       track('crm_join')
-      toast(`You joined ${r.company || 'the team'}’s board`)
+      toast(r.company ? t('You joined {company}’s board', { company: r.company }) : t('You joined the team’s board'))
     } catch (e) {
       if ((e as CrmError).status === 401) return // not signed in yet: the sign-in form shows the invite
       toast((e as Error).message)
@@ -254,7 +257,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
         try {
           await crm.addCarrier({ name, mc, dot: co?.dot ?? '', phone: formatPhone(co?.phone || co?.cellPhone || ''), email: co?.email ?? '', notes: '', feeType: 'percent', fee: 0, factoring: '' })
           track('watch_add', { mc: Number(mc), found: !!co })
-          toast(`${name} is on your board. HaulPanel re-checks it every day and emails you if its authority or insurance changes.`)
+          toast(t('{name} is on your board. HaulPanel re-checks it every day and emails you if its authority or insurance changes.', { name }))
         } catch (e) {
           toast((e as Error).message)
         }
@@ -268,7 +271,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
 
   const onSignedIn = useCallback((u: CrmUser) => {
     track('crm_sign_in', { email_domain: u.email.split('@')[1] ?? '' })
-    toast(`Welcome, ${u.name.split(' ')[0] || u.email} — you’re signed in`)
+    toast(t('Welcome, {name} — you’re signed in', { name: u.name.split(' ')[0] || u.email }))
     void reload()
     onMe?.(u)
     // Signed in from the New MC leads or scanner sign-up screen: back to that tool.
@@ -364,16 +367,16 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
 
   const banner = demo && state ? (
     <div className="w-demo">
-      <b>Demo</b> Sample data, saved only in this browser. Try anything — add loads, change statuses, import your sheet.
-      <button className="w-link" onClick={() => { crmDemo.reset(); void reload() }}>Reset demo</button>
-      <button className="primary" onClick={() => setDemo(false)}>Sign in to use it for real</button>
+      <b>{t('Demo')}</b> {t('Sample data, saved only in this browser. Try anything — add loads, change statuses, import your sheet.')}
+      <button className="w-link" onClick={() => { crmDemo.reset(); void reload() }}>{t('Reset demo')}</button>
+      <button className="primary" onClick={() => setDemo(false)}>{t('Sign in to use it for real')}</button>
     </div>
   ) : state ? <ReviewAsk loads={state.loads.length} /> : null
   const shell = (children: ReactNode, bare = false) => <Shell theme={theme} banner={banner} bare={bare}>{children}</Shell>
 
   if (error && !state) return shell(<p className="w-msg error">{error}</p>)
   if (!demo && (!config || (!state && !signedOut))) return <BoardSkeleton theme={theme} />
-  if (!demo && config && !config.enabled) return shell(<p className="w-msg">The dispatch board is not available right now.</p>)
+  if (!demo && config && !config.enabled) return shell(<p className="w-msg">{t('The dispatch board is not available right now.')}</p>)
   if (!demo && config && (signedOut || !state)) return shell(<SignIn config={config} initial={hashParams().has('login') ? 'login' : 'signup'} onSignedIn={onSignedIn} onDemo={() => { track('crm_demo'); setDemo(true) }} invite={inviteInfo} key={inviteInfo?.token ?? 'plain'} />, true)
   if (!state) return <BoardSkeleton theme={theme} />
 
@@ -390,7 +393,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   try { obSeen ||= !!localStorage.getItem(obKey) } catch { /* no storage: show it until dismissed in this session */ }
   const emptyBoard = !state.loads.length && !state.carriers.length && !state.trucks.length
   if (config?.ai && !demo && state.me?.role !== 'dispatcher' && emptyBoard && !obSeen) {
-    return shell(<Onboarding firstName={state.user.name.split(' ')[0] || 'there'} done={(note) => {
+    return shell(<Onboarding firstName={state.user.name.split(' ')[0] || t('there')} done={(note) => {
       try { localStorage.setItem(obKey, '1') } catch { /* fine */ }
       setOnboarded(true)
       setTab('ai')
@@ -402,21 +405,20 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   const aiOn = !!config?.ai && !demo
   // A brokerage board: customers instead of dispatch-fee statements, agents instead of dispatchers.
   const broker = isBroker(state)
-  const w = words(broker)
   const customerCount = new Set(state.loads.map((l) => l.broker.trim().toLowerCase()).filter(Boolean)).size
   const items: NavItem[] = [
-    ...(aiOn ? [['ai', 'Home', 'spark', 0] as NavItem] : []),
-    ['loads', 'Loads', 'file', state.loads.length],
+    ...(aiOn ? [['ai', t('Home'), 'spark', 0] as NavItem] : []),
+    ['loads', t('Loads'), 'file', state.loads.length],
     // Load alerts by email shows only once the server receives mail (INBOUND_DOMAIN).
-    ...(demo || !config?.loadAlerts ? [] : [['alerts', 'Load alerts', 'mail', 0] as NavItem]),
-    ['map', 'Map', 'map', state.loads.filter((l) => l.status === 'in_transit').length],
-    broker ? ['customers', 'Customers', 'users', customerCount] as NavItem : ['statements', 'Statements', 'dollar', state.carriers.filter((c) => c.fee > 0).length] as NavItem,
-    ...(broker ? [] : [['customers', 'Brokers', 'users', customerCount] as NavItem]),
-    ['reports', 'Reports', 'chart', 0],
-    ['carriers', 'Carriers', 'building', state.carriers.length],
-    ['trucks', 'Trucks', 'truck', state.trucks.length],
-    ...(state.me?.role === 'dispatcher' ? [] : [['dispatchers', w.dispatchers, 'users', state.dispatchers.length] as NavItem]),
-    ...(demo ? [] : [['integrations', 'Integrations', 'plug', 0] as NavItem]),
+    ...(demo || !config?.loadAlerts ? [] : [['alerts', t('Load alerts'), 'mail', 0] as NavItem]),
+    ['map', t('Map'), 'map', state.loads.filter((l) => l.status === 'in_transit').length],
+    broker ? ['customers', t('Customers'), 'users', customerCount] as NavItem : ['statements', t('Statements'), 'dollar', state.carriers.filter((c) => c.fee > 0).length] as NavItem,
+    ...(broker ? [] : [['customers', t('Brokers'), 'users', customerCount] as NavItem]),
+    ['reports', t('Reports'), 'chart', 0],
+    ['carriers', t('Carriers'), 'building', state.carriers.length],
+    ['trucks', t('Trucks'), 'truck', state.trucks.length],
+    ...(state.me?.role === 'dispatcher' ? [] : [['dispatchers', broker ? t('Agents') : t('Dispatchers'), 'users', state.dispatchers.length] as NavItem]),
+    ...(demo ? [] : [['integrations', t('Integrations'), 'plug', 0] as NavItem]),
   ]
   const leave = () => (demo ? setDemo(false) : void crm.logout().then(() => { setState(null); setSignedOut(true); onMe?.(null) }))
 
@@ -426,7 +428,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       onCompany={!demo && state.me?.role !== 'dispatcher' && state.company ? () => setCompanyOpen(true) : undefined}>
       {companyOpen && state.company && (
         <CompanyEdit company={state.company} close={() => setCompanyOpen(false)}
-          saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === 'statements' && c.type === 'broker') setTab('loads'); toast('Company saved'); void reload() }} />
+          saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === 'statements' && c.type === 'broker') setTab('loads'); toast(t('Company saved')); void reload() }} />
       )}
       {tool && <div className={`w-tool w-tool-${tool}`} ref={toolSlot} />}
       {!tool && tab === 'loads' && (
@@ -440,17 +442,17 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           updateMany={(loads, patch) => optimistic(
             patchLoads(new Set(loads.map((l) => l.id)), (l) => ({ ...l, ...patch(l) })),
             () => Promise.all(loads.map((l) => api.updateLoad(l.id, { ...l, ...patch(l) }))),
-            `Updated ${loads.length} loads`,
+            tn(loads.length, 'Updated {n} load', 'Updated {n} loads'),
           )}
           removeMany={(ids) => optimistic(
             (s) => ({ ...s, loads: s.loads.filter((l) => !ids.includes(l.id)) }),
             () => Promise.all(ids.map((id) => api.removeLoad(id))),
-            `Deleted ${ids.length} loads`,
+            tn(ids.length, 'Deleted {n} load', 'Deleted {n} loads'),
           )}
           importLoads={(rows) => act(async () => {
             const r = await api.importLoads(rows)
             track('crm_import', { rows: r.imported })
-            toast(`Imported ${r.imported} loads`)
+            toast(tn(r.imported, 'Imported {n} load', 'Imported {n} loads'))
           })}
         />
       )}
@@ -460,7 +462,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           load={openLoad}
           state={state}
           save={(l) => { updateLoad(openLoad.id, l).catch(() => undefined) }}
-          remove={() => { setOpenId(null); optimistic((s) => ({ ...s, loads: s.loads.filter((x) => x.id !== openLoad.id) }), () => api.removeLoad(openLoad.id), 'Load deleted').catch(() => undefined) }}
+          remove={() => { setOpenId(null); optimistic((s) => ({ ...s, loads: s.loads.filter((x) => x.id !== openLoad.id) }), () => api.removeLoad(openLoad.id), t('Load deleted')).catch(() => undefined) }}
           close={closeLoad}
           miles={api.miles}
           lane={api.lane}
@@ -468,7 +470,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           theme={theme}
           docs={demo ? api : {
             ...api, sendFactoring: crm.sendFactoring,
-            setFactoringAuto: (c, on) => crm.updateCarrier(c.id, { ...c, factoringAuto: on }).then(() => toast(on ? `${c.name}: packets go to ${c.factoring} by themselves after the POD` : `${c.name}: send to factoring with the button`)),
+            setFactoringAuto: (c, on) => crm.updateCarrier(c.id, { ...c, factoringAuto: on }).then(() => toast(on ? t('{name}: packets go to {factor} by themselves after the POD', { name: c.name, factor: c.factoring }) : t('{name}: send to factoring with the button', { name: c.name }))),
           }}
           toast={toast}
           changed={() => void reload()}
@@ -476,7 +478,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           tracking={demo ? undefined : crm.trackingLink}
           onAskAi={aiOn ? () => askAi('', false, openLoad.id) : undefined}
           flags={demo ? undefined : { add: crm.addFlag, remove: crm.removeFlag, creditCheck: crm.creditCheck }}
-          saveCarrier={(c) => { optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c), `${c.name}’s fee saved`).catch(() => undefined) }}
+          saveCarrier={(c) => { optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c), t('{name}’s fee saved', { name: c.name })).catch(() => undefined) }}
         />
       )}
       {creating && (
@@ -501,7 +503,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
         <CarriersView
           state={state}
           check={api.check}
-          add={(c) => act(() => api.addCarrier(c), 'Carrier added')}
+          add={(c) => act(() => api.addCarrier(c), t('Carrier added'))}
           update={(c) => optimistic((s) => ({ ...s, carriers: s.carriers.map((x) => (x.id === c.id ? c : x)) }), () => api.updateCarrier(c.id, c))}
           remove={(id) => act(() => api.removeCarrier(id))}
           toast={toast}
@@ -517,7 +519,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       {!tool && tab === 'reports' && <ReportsView state={state} />}
       {!tool && tab === 'ai' && aiOn && (
         <AiHome state={state} theme={theme} openLoad={setOpenId} changed={() => void reload()} prompt={aiPrompt} onPromptUsed={() => setAiPrompt(null)}
-          contextLoadId={aiLoad} firstName={state.user.name.split(' ')[0] || 'there'} owner={state.me?.role !== 'dispatcher'} />
+          contextLoadId={aiLoad} firstName={state.user.name.split(' ')[0] || t('there')} owner={state.me?.role !== 'dispatcher'} />
       )}
       {!tool && tab === 'statements' && <StatementsView state={state} toast={toast} />}
       {!tool && tab === 'alerts' && !demo && config?.loadAlerts && <LoadAlertsView owner={state.me?.role !== 'dispatcher'} toast={toast} changed={() => void reload()} />}
@@ -525,22 +527,22 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       {!tool && tab === 'trucks' && (
         <TrucksView
           state={state}
-          add={(t) => act(() => api.addTruck(t), 'Truck added')}
+          add={(tk) => act(() => api.addTruck(tk), t('Truck added'))}
           update={(t) => optimistic((s) => ({ ...s, trucks: s.trucks.map((x) => (x.id === t.id ? t : x)) }), () => api.updateTruck(t.id, t))}
           remove={(id) => act(() => api.removeTruck(id))}
-          drivers={demo ? undefined : { link: (id) => crm.driverLink(id), disconnect: (id) => act(() => crm.disconnectDriver(id), 'Driver disconnected') }}
+          drivers={demo ? undefined : { link: (id) => crm.driverLink(id), disconnect: (id) => act(() => crm.disconnectDriver(id), t('Driver disconnected')) }}
         />
       )}
       {!tool && tab === 'dispatchers' && (
         <DispatchersView
           state={state}
-          add={(d) => act(() => api.addDispatcher(d), 'Dispatcher added')}
+          add={(d) => act(() => api.addDispatcher(d), broker ? t('Agent added') : t('Dispatcher added'))}
           save={(d) => optimistic((s) => ({ ...s, dispatchers: s.dispatchers.map((x) => (x.id === d.id ? d : x)) }), () => api.updateDispatcher(d))}
           remove={(id) => act(() => api.removeDispatcher(id))}
           team={demo ? undefined : {
-            invite: (dispatcherId, email) => act(() => crm.invite(dispatcherId, email), `Invite sent to ${email}`),
-            cancel: (id) => act(() => crm.removeInvite(id), 'Invite cancelled'),
-            removeMember: (userId) => act(() => crm.removeMember(userId), 'Access removed'),
+            invite: (dispatcherId, email) => act(() => crm.invite(dispatcherId, email), t('Invite sent to {email}', { email })),
+            cancel: (id) => act(() => crm.removeInvite(id), t('Invite cancelled')),
+            removeMember: (userId) => act(() => crm.removeMember(userId), t('Access removed')),
           }}
         />
       )}

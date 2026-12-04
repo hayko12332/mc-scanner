@@ -14,7 +14,8 @@ import { TrackPage } from './pages/TrackPage'
 import { DriverUploadPage } from './pages/DriverUploadPage'
 import { crm, type CrmUser } from './lib/crm'
 import { firstName, MeContext } from './lib/me'
-import { BASE_PATH } from './i18n'
+import { BASE_PATH, lp, t } from './i18n'
+import { LangSwitch } from './i18n/LangSwitch'
 
 const isLookup = (hash: string) => hash.startsWith('#/lookup')
 
@@ -94,13 +95,13 @@ export default function App() {
 
   // Lookup and New MC leads opened inside the dispatch board (its sidebar "Tools").
   const [boardTool, setBoardTool] = useState<BoardTool | null>(() => {
-    try { const t = sessionStorage.getItem(TOOL_KEY); return t === 'lookup' || t === 'leads' ? t : null } catch { return null }
+    try { const v = sessionStorage.getItem(TOOL_KEY); return v === 'lookup' || v === 'leads' ? v : null } catch { return null }
   })
   const [boardSlot, setBoardSlot] = useState<HTMLElement | null>(null)
-  const openBoardTool = useCallback((t: BoardTool | null) => {
-    if (t) track('board_tool', { tool: t })
-    try { if (t) sessionStorage.setItem(TOOL_KEY, t); else sessionStorage.removeItem(TOOL_KEY) } catch { /* not remembered */ }
-    setBoardTool(t)
+  const openBoardTool = useCallback((tool: BoardTool | null) => {
+    if (tool) track('board_tool', { tool })
+    try { if (tool) sessionStorage.setItem(TOOL_KEY, tool); else sessionStorage.removeItem(TOOL_KEY) } catch { /* not remembered */ }
+    setBoardTool(tool)
   }, [])
   const inBoard = page === 'crm' && boardTool != null && boardSlot != null
   const toolsNode = useMemo(() => document.createElement('div'), [])
@@ -126,12 +127,12 @@ export default function App() {
   }
 
   const copy = useCallback(async (text: string, what = text) => {
-    if (!text) return toast.show('Nothing to copy')
+    if (!text) return toast.show(t('Nothing to copy'))
     try {
       await navigator.clipboard.writeText(text)
-      toast.show(`Copied: ${what}`)
+      toast.show(t('Copied: {what}', { what }))
     } catch {
-      toast.show('Could not copy')
+      toast.show(t('Could not copy'))
     }
   }, [toast])
 
@@ -142,29 +143,31 @@ export default function App() {
       {page !== 'crm' && page !== 'track' && page !== 'upload' && (
       <header className="nav nav-light">
         <div className="wrap nav-inner">
-          <a href="#/" className="brand" aria-label="HaulPanel home">
+          <a href="#/" className="brand" aria-label={t('HaulPanel home')}>
             <img src="/logo.svg" alt="" width="32" height="32" />
             <span className="brand-word">Haul<em>Panel</em></span>
           </a>
-          <nav className="tabs" aria-label="Product">
-            <a href="#/crm">Dispatch TMS</a>
+          <nav className="tabs" aria-label={t('Product')}>
+            <a href="#/crm">{t('Dispatch TMS')}</a>
             {/* Real addresses for search engines; a plain click switches the view without reloading. */}
-            <a href="/mc-number-lookup" onClick={go(lastLookup)} className={page === 'lookup' ? 'active' : ''}>Company lookup</a>
-            <a href="/new-mc-leads" onClick={go('#/leads')} className={page === 'leads' ? 'active' : ''}>New MC leads</a>
-            <a href="/mc-scanner" onClick={go('#/scan')} className={`hide-md ${page === 'scan' ? 'active' : ''}`}>MC scanner</a>
+            <a href={lp('/mc-number-lookup')} onClick={go(lastLookup)} className={page === 'lookup' ? 'active' : ''}>{t('Company lookup')}</a>
+            <a href={lp('/new-mc-leads')} onClick={go('#/leads')} className={page === 'leads' ? 'active' : ''}>{t('New MC leads')}</a>
+            <a href={lp('/mc-scanner')} onClick={go('#/scan')} className={`hide-md ${page === 'scan' ? 'active' : ''}`}>{t('MC scanner')}</a>
           </nav>
           {me ? (
             <div className="nav-cta">
+              <LangSwitch />
               <a className="nav-me" href="#/crm" title={me.email} data-track="header_me">
                 {me.picture ? <img src={me.picture} alt="" referrerPolicy="no-referrer" /> : <span className="avatar">{firstName(me).slice(0, 1).toUpperCase()}</span>}
                 <span className="hide-sm">{firstName(me)}</span>
               </a>
-              <a className="btn nav-start" href="#/crm" data-track="header_board">My board</a>
+              <a className="btn nav-start" href="#/crm" data-track="header_board">{t('My board')}</a>
             </div>
           ) : (
             <div className="nav-cta">
-              <a className="nav-link" href="#/crm?login" data-track="header_login">Log in</a>
-              <a className="btn nav-start" href="#/crm?signup" data-track="header_start_free">Free TMS</a>
+              <LangSwitch />
+              <a className="nav-link" href="#/crm?login" data-track="header_login">{t('Log in')}</a>
+              <a className="btn nav-start" href="#/crm?signup" data-track="header_start_free">{t('Free TMS')}</a>
             </div>
           )}
         </div>
@@ -190,12 +193,12 @@ export default function App() {
               hash={hash}
               navKey={navKey}
               backendOk={backendOk}
-              copy={(t, w) => void copy(t, w)}
+              copy={(text, w) => void copy(text, w)}
               toast={toast.show}
             />
           </div>
           <div hidden={!(page === 'lookup' || (inBoard && boardTool === 'lookup'))}>
-            <LookupPage hash={lastLookup} navigate={inBoard ? setLastLookup : undefined} embedded={inBoard} copy={(t) => void copy(t)} />
+            <LookupPage hash={lastLookup} navigate={inBoard ? setLastLookup : undefined} embedded={inBoard} copy={(text) => void copy(text)} />
           </div>
         </div>,
         toolsNode,

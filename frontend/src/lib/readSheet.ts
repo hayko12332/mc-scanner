@@ -1,15 +1,16 @@
 // Reads a spreadsheet file in the browser into rows of text cells: Excel .xlsx (unzipped with the browser's own
 // DecompressionStream, sheet XML read with DOMParser), CSV / TSV / TXT. Nothing is uploaded.
 
+import { t } from '../i18n'
 export type Rows = string[][]
 
 export const ACCEPT = '.xlsx,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 export async function readSheetFile(file: File): Promise<Rows> {
   const name = file.name.toLowerCase()
-  if (file.size > 15 * 1024 * 1024) throw new Error('The file is larger than 15 MB — export only the loads table')
-  if (name.endsWith('.xls')) throw new Error('This is an old Excel file (.xls). In Excel choose File → Save As → Excel Workbook (.xlsx), or CSV, and upload that.')
-  if (name.endsWith('.numbers')) throw new Error('Numbers files can’t be read — in Numbers choose File → Export To → Excel or CSV.')
+  if (file.size > 15 * 1024 * 1024) throw new Error(t('The file is larger than 15 MB — export only the loads table'))
+  if (name.endsWith('.xls')) throw new Error(t('This is an old Excel file (.xls). In Excel choose File → Save As → Excel Workbook (.xlsx), or CSV, and upload that.'))
+  if (name.endsWith('.numbers')) throw new Error(t('Numbers files can’t be read — in Numbers choose File → Export To → Excel or CSV.'))
   if (name.endsWith('.xlsx') || name.endsWith('.xlsm')) return readXlsx(await file.arrayBuffer())
   return parseDelimited(await file.text())
 }
@@ -56,7 +57,7 @@ function zipEntries(buf: ArrayBuffer): Map<string, Entry> {
   for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) {
     if (v.getUint32(i, true) === 0x06054b50) { eocd = i; break }
   }
-  if (eocd < 0) throw new Error('This file is not a valid Excel workbook')
+  if (eocd < 0) throw new Error(t('This file is not a valid Excel workbook'))
   const total = v.getUint16(eocd + 10, true)
   let p = v.getUint32(eocd + 16, true)
   const dec = new TextDecoder()
@@ -79,7 +80,7 @@ async function unzipText(buf: ArrayBuffer, e: Entry | undefined): Promise<string
   if (!e) return ''
   const data = new Uint8Array(buf, e.offset, e.size)
   if (e.method === 0) return new TextDecoder().decode(data)
-  if (e.method !== 8) throw new Error('This Excel file uses a compression the browser can’t read — save it as CSV')
+  if (e.method !== 8) throw new Error(t('This Excel file uses a compression the browser can’t read — save it as CSV'))
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
   return new Response(stream).text()
 }

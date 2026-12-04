@@ -6,6 +6,8 @@ import {
 import { track } from '../../lib/analytics'
 import { formatPhone } from '../../lib/format'
 import { Icon, type IconName } from '../Icon'
+import { HTML_LANG, LANG, t } from '../../i18n'
+import { LangSwitch } from '../../i18n/LangSwitch'
 
 interface GoogleId {
   initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string }): void
@@ -15,7 +17,7 @@ declare global {
   interface Window { google?: { accounts: { id: GoogleId } } }
 }
 
-const GSI = 'https://accounts.google.com/gsi/client?hl=en'
+const GSI = `https://accounts.google.com/gsi/client?hl=${HTML_LANG[LANG]}`
 
 function loadGsi(): Promise<GoogleId> {
   if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id)
@@ -23,10 +25,15 @@ function loadGsi(): Promise<GoogleId> {
     const s = document.createElement('script')
     s.src = GSI
     s.async = true
-    s.onload = () => (window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error('Google sign-in did not load')))
-    s.onerror = () => reject(new Error('Google sign-in did not load'))
+    s.onload = () => (window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error(t('Google sign-in did not load'))))
+    s.onerror = () => reject(new Error(t('Google sign-in did not load')))
     document.head.appendChild(s)
   })
+}
+
+/** A translated sentence with parts (links, bold text) put in its {placeholders}. */
+function rich(text: string, parts: Record<string, ReactNode>): ReactNode[] {
+  return text.split(/\{(\w+)\}/).map((x, i) => (i % 2 ? <span key={i}>{parts[x] ?? `{${x}}`}</span> : x))
 }
 
 type Screen = 'signup' | 'login' | 'verify' | 'forgot' | 'reset'
@@ -47,7 +54,7 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
   return (
     <div className="au-pass">
       <input type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} required minLength={8} />
-      <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>{show ? 'Hide' : 'Show'}</button>
+      <button type="button" onClick={() => setShow(!show)} aria-label={show ? t('Hide password') : t('Show password')}>{show ? t('Hide') : t('Show')}</button>
     </div>
   )
 }
@@ -57,15 +64,15 @@ function useFmcsaFill(set: (patch: { company: string; dot: string; mc: string; p
   const [note, setNote] = useState('')
   const fill = async (number: string) => {
     const n = number.replace(/\D/g, '')
-    if (!n) return setNote('Enter your MC or USDOT number')
-    setNote('Looking it up on FMCSA…')
+    if (!n) return setNote(t('Enter your MC or USDOT number'))
+    setNote(t('Looking it up on FMCSA…'))
     try {
       let r = await api.lookup(n, 'mc')
       if (!r.profiles[0]) r = await api.lookup(n, 'dot')
       const c = r.profiles[0]
-      if (!c) return setNote('Not found on FMCSA — type your company name')
+      if (!c) return setNote(t('Not found on FMCSA — type your company name'))
       set({ company: c.legalName, dot: c.dot, mc: c.mc ? String(c.mc) : '', phone: formatPhone(c.phone || c.cellPhone) })
-      setNote(`Found on FMCSA: ${c.legalName}`)
+      setNote(t('Found on FMCSA: {name}', { name: c.legalName }))
     } catch (e) {
       setNote((e as Error).message)
     }
@@ -88,9 +95,9 @@ function ownCompany(): OwnCompany | null {
 const forgetOwnCompany = () => { try { sessionStorage.removeItem(OWN_KEY) } catch { /* gone with the tab */ } }
 
 const SIDE_POINTS: [IconName, string, string][] = [
-  ['spark', 'An AI assistant that does the work', 'Rate cons become loads, BOLs and PODs find their loads, invoices are ready to send.'],
-  ['users', 'For dispatchers and freight brokers', 'Dispatch fees and statements, or customers, carrier pay and margin.'],
-  ['search', 'Check any MC before you book', 'FMCSA authority, insurance and fraud signals, plus new MC leads every day.'],
+  ['spark', t('An AI assistant that does the work'), t('Rate cons become loads, BOLs and PODs find their loads, invoices are ready to send.')],
+  ['users', t('For dispatchers and freight brokers'), t('Dispatch fees and statements, or customers, carrier pay and margin.')],
+  ['search', t('Check any MC before you book'), t('FMCSA authority, insurance and fraud signals, plus new MC leads every day.')],
 ]
 
 /**
@@ -103,18 +110,18 @@ function AuthLayout({ top, children, foot }: { top?: ReactNode; children: ReactN
       <section className="au3-main">
         <header className="au3-top">
           <a href="#/" className="au3-logo"><img src="/logo.svg" alt="" width="28" height="28" /><b>HaulPanel</b></a>
-          {top}
+          <span className="au3-top-r" style={{ display: 'inline-flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>{top}<LangSwitch /></span>
         </header>
         <div className="au3-form">{children}</div>
         <footer className="au3-foot">
           {foot}
-          <span>© {new Date().getFullYear()} HaulPanel · <a href="/terms.html" target="_blank" rel="noopener">Terms</a> · <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="mailto:support@haulpanel.com">support@haulpanel.com</a></span>
+          <span>© {new Date().getFullYear()} HaulPanel · <a href="/terms.html" target="_blank" rel="noopener">{t('Terms')}</a> · <a href="/privacy.html" target="_blank" rel="noopener">{t('Privacy')}</a> · <a href="mailto:support@haulpanel.com">support@haulpanel.com</a></span>
         </footer>
       </section>
       <aside className="au3-side" aria-hidden="true">
         <div className="au3-side-in">
-          <span className="au3-kicker"><Icon name="spark" size={13} />AI TMS for dispatchers &amp; freight brokers</span>
-          <h2>The TMS that does the paperwork for you</h2>
+          <span className="au3-kicker"><Icon name="spark" size={13} />{t('AI TMS for dispatchers & freight brokers')}</span>
+          <h2>{t('The TMS that does the paperwork for you')}</h2>
           <div className="au3-stage">
             <div className="au3-frame">
               <div className="au3-bar"><i /><i /><i /><span>haulpanel.com</span></div>
@@ -122,9 +129,9 @@ function AuthLayout({ top, children, foot }: { top?: ReactNode; children: ReactN
             </div>
             <div className="au3-ai">
               <div className="au3-ai-h"><em>✦</em>HaulPanel AI</div>
-              <div className="au3-ai-q">Invoice everything delivered this week</div>
-              <p><b>3 invoices ready — $6,450.</b> Rate cons and PODs attached.</p>
-              <div className="au3-ai-row"><span><b>Coyote Logistics · $2,450</b><small>Dallas, TX → Atlanta, GA</small></span><i>Send</i></div>
+              <div className="au3-ai-q">{t('Invoice everything delivered this week')}</div>
+              <p><b>{t('3 invoices ready — $6,450.')}</b> {t('Rate cons and PODs attached.')}</p>
+              <div className="au3-ai-row"><span><b>Coyote Logistics · $2,450</b><small>Dallas, TX → Atlanta, GA</small></span><i>{t('Send')}</i></div>
             </div>
           </div>
           <ul className="au3-points">
@@ -132,7 +139,7 @@ function AuthLayout({ top, children, foot }: { top?: ReactNode; children: ReactN
               <li key={title}><span><Icon name={icon} size={16} /></span><div><b>{title}</b><small>{text}</small></div></li>
             ))}
           </ul>
-          <p className="au3-trust"><Icon name="shield" size={14} />Free during beta · No credit card · Your data stays private to your company</p>
+          <p className="au3-trust"><Icon name="shield" size={14} />{t('Free during beta · No credit card · Your data stays private to your company')}</p>
         </div>
       </aside>
     </div>
@@ -147,11 +154,11 @@ function AuthLayout({ top, children, foot }: { top?: ReactNode; children: ReactN
 /** Sign-up asks what the business is: a dispatch service (loads from brokers for its carriers) or a freight broker. */
 function BusinessType({ value, onChange }: { value: string; onChange: (t: 'dispatch' | 'broker') => void }) {
   const opts = [
-    ['dispatch', 'Dispatch service', 'I dispatch trucks for carriers — loads from brokers, a fee from carriers'],
-    ['broker', 'Freight broker', 'I broker loads — customers pay me, I pay carriers'],
+    ['dispatch', t('Dispatch service'), t('I dispatch trucks for carriers — loads from brokers, a fee from carriers')],
+    ['broker', t('Freight broker'), t('I broker loads — customers pay me, I pay carriers')],
   ] as const
   return (
-    <div className="au-types two" role="radiogroup" aria-label="Your business">
+    <div className="au-types two" role="radiogroup" aria-label={t('Your business')}>
       {opts.map(([id, title, sub]) => (
         <button key={id} type="button" role="radio" aria-checked={value === id} className={value === id ? 'on' : ''} onClick={() => onChange(id)}>
           <b>{title}</b><small>{sub}</small>
@@ -203,7 +210,7 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
         callback: ({ credential }) => crm.google(credential).then((r) => { if (r.created) track('crm_google_signup', { email_domain: r.user.email.split('@')[1] ?? '' }); onSignedIn(r.user) }, (e: Error) => setError(e.message)),
       })
       g.renderButton(google.current, {
-        theme: 'outline', size: 'large', shape: 'rectangular', text: screen === 'signup' ? 'signup_with' : 'continue_with', width: 400, locale: 'en',
+        theme: 'outline', size: 'large', shape: 'rectangular', text: screen === 'signup' ? 'signup_with' : 'continue_with', width: 400, locale: HTML_LANG[LANG],
       })
     }, (e: Error) => setError(e.message))
     return () => { live = false }
@@ -226,7 +233,7 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
     if (screen === 'signup') { track('crm_signup', { company: v.company.slice(0, 60), mc: (v.mc || mcDot).replace(/\D/g, '').slice(0, 10), ...(own ? { own: true } : {}) }); forgetOwnCompany() }
     setEmail(r.email)
     go('verify')
-    setInfo(`We sent a 6-digit code to ${r.email}`)
+    setInfo(t('We sent a 6-digit code to {email}', { email: r.email }))
   }
 
   const signUp = (e: FormEvent) => {
@@ -240,19 +247,19 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   const verify = (e: FormEvent) => { e.preventDefault(); void run(async () => { const r = await crm.verify(email, code); track('crm_verified'); onSignedIn(r.user) }) }
   const forgot = (e: FormEvent) => {
     e.preventDefault()
-    void run(async () => { await crm.forgot(email); track('password_forgot'); go('reset'); setInfo(`If ${email} has an account, a reset code is on its way.`) })
+    void run(async () => { await crm.forgot(email); track('password_forgot'); go('reset'); setInfo(t('If {email} has an account, a reset code is on its way.', { email })) })
   }
   const reset = (e: FormEvent) => { e.preventDefault(); void run(async () => { const r = await crm.reset(email, code, password); track('password_reset'); onSignedIn(r.user) }) }
-  const resend = (purpose: 'verify' | 'reset') => void run(async () => { await crm.resend(email, purpose); setInfo(`A new code is on its way to ${email}`) })
+  const resend = (purpose: 'verify' | 'reset') => void run(async () => { await crm.resend(email, purpose); setInfo(t('A new code is on its way to {email}', { email })) })
 
   const googleBlock = config.googleClientId && !inTelegram ? (
     <>
       <div ref={google} className="au-google" />
-      {emailAuth && <div className="au-or"><span>or</span></div>}
+      {emailAuth && <div className="au-or"><span>{t('or')}</span></div>}
     </>
   ) : null
   const codeInput = (
-    <Field label="6-digit code">
+    <Field label={t('6-digit code')}>
       <input className="au-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="••••••" required pattern="\d{6}"
         value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} autoFocus />
     </Field>
@@ -262,63 +269,68 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   if (screen === 'signup') {
     body = (
       <>
-        {!invite && <div className="au3-steps" aria-label={`Step ${step} of 2`}>
-          <span className={step === 1 ? 'on' : 'done'}><i>{step === 1 ? 1 : <Icon name="check" size={12} />}</i>Your account</span>
+        {!invite && <div className="au3-steps" aria-label={t('Step {n} of 2', { n: step })}>
+          <span className={step === 1 ? 'on' : 'done'}><i>{step === 1 ? 1 : <Icon name="check" size={12} />}</i>{t('Your account')}</span>
           <em />
-          <span className={step === 2 ? 'on' : ''}><i>2</i>Your company</span>
+          <span className={step === 2 ? 'on' : ''}><i>2</i>{t('Your company')}</span>
         </div>}
-        <h2>{invite ? `Join ${invite.company || 'your team'}` : step === 1 ? 'Create your free account' : 'Tell us about your company'}</h2>
-        <p className="au-sub">{invite ? `You were invited to ${invite.company ? `${invite.company}’s` : 'a'} dispatch board${invite.dispatcher ? ` as ${invite.dispatcher}` : ''}. Create your account with ${invite.email} to start — you’ll see your own loads, documents and pay.` : step === 1
-          ? (own ? `Set up HaulPanel for MC ${own.mc}: ${own.broker ? 'your customers, carriers, rate cons and margin in one place' : 'your loads, rate cons and invoices to brokers in one place, and we watch your authority and insurance'}. Free, no credit card.`
-            : watchMc ? `Sign up and MC ${watchMc} goes on your board: HaulPanel re-checks its authority and insurance every day and emails you if anything changes. Free, no credit card.` : 'Set up your board in a few minutes. Free during beta, no credit card.')
-          : 'What your business does, then your MC number — we fill in the rest from FMCSA.'}</p>
+        <h2>{invite ? (invite.company ? t('Join {company}', { company: invite.company }) : t('Join your team')) : step === 1 ? t('Create your free account') : t('Tell us about your company')}</h2>
+        <p className="au-sub">{invite ? `${invite.company
+            ? (invite.dispatcher ? t('You were invited to {company}’s dispatch board as {dispatcher}.', { ...invite }) : t('You were invited to {company}’s dispatch board.', { ...invite }))
+            : (invite.dispatcher ? t('You were invited to a dispatch board as {dispatcher}.', { ...invite }) : t('You were invited to a dispatch board.'))} ${t('Create your account with {email} to start — you’ll see your own loads, documents and pay.', { ...invite })}` : step === 1
+          ? (own ? (own.broker ? t('Set up HaulPanel for MC {mc}: your customers, carriers, rate cons and margin in one place. Free, no credit card.', { mc: own.mc }) : t('Set up HaulPanel for MC {mc}: your loads, rate cons and invoices to brokers in one place, and we watch your authority and insurance. Free, no credit card.', { mc: own.mc }))
+            : watchMc ? t('Sign up and MC {mc} goes on your board: HaulPanel re-checks its authority and insurance every day and emails you if anything changes. Free, no credit card.', { mc: watchMc }) : t('Set up your board in a few minutes. Free during beta, no credit card.'))
+          : t('What your business does, then your MC number — we fill in the rest from FMCSA.')}</p>
         {step === 1 && googleBlock}
         {emailAuth ? (
           <form onSubmit={signUp} className="au-form">
             {step === 1 ? (
               <>
-                <Field label="Full name"><input required autoComplete="name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus placeholder="John Smith" /></Field>
-                <Field label="Work email"><input type="email" required autoComplete="email" value={v.email} readOnly={!!invite} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="you@company.com" /></Field>
-                <Field label="Password" hint="At least 8 characters"><PasswordInput value={v.password} onChange={(x) => setV({ ...v, password: x })} autoComplete="new-password" /></Field>
-                <button className="primary au-submit">{invite ? 'Create account & join' : 'Continue'}<Icon name="arrow" size={15} /></button>
+                <Field label={t('Full name')}><input required autoComplete="name" value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} autoFocus placeholder={t('John Smith')} /></Field>
+                <Field label={t('Work email')}><input type="email" required autoComplete="email" value={v.email} readOnly={!!invite} onChange={(e) => setV({ ...v, email: e.target.value })} placeholder="you@company.com" /></Field>
+                <Field label={t('Password')} hint={t('At least 8 characters')}><PasswordInput value={v.password} onChange={(x) => setV({ ...v, password: x })} autoComplete="new-password" /></Field>
+                <button className="primary au-submit">{invite ? t('Create account & join') : t('Continue')}<Icon name="arrow" size={15} /></button>
               </>
             ) : (
               <>
                 <BusinessType value={v.companyType} onChange={(t) => setV({ ...v, companyType: t })} />
-                <Field label="MC number" hint={note || 'Optional — company name and phone fill in from FMCSA'}>
+                <Field label={t('MC number')} hint={note || t('Optional — company name and phone fill in from FMCSA')}>
                   <div className="au-inline">
-                    <input inputMode="numeric" value={mcDot} onChange={(e) => setMcDot(e.target.value)} placeholder="e.g. 1234567" autoFocus
+                    <input inputMode="numeric" value={mcDot} onChange={(e) => setMcDot(e.target.value)} placeholder={t('e.g. 1234567')} autoFocus
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void fill(mcDot) } }} />
-                    <button type="button" className="ghost" onClick={() => { track('mc_fill'); void fill(mcDot) }}>Find</button>
+                    <button type="button" className="ghost" onClick={() => { track('mc_fill'); void fill(mcDot) }}>{t('Find')}</button>
                   </div>
                 </Field>
-                <Field label="Company name"><input required autoComplete="organization" value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} placeholder={v.companyType === 'broker' ? 'Acme Logistics LLC' : 'Acme Dispatch LLC'} /></Field>
-                <Field label="Phone"><input type="tel" autoComplete="tel" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="Optional" /></Field>
+                <Field label={t('Company name')}><input required autoComplete="organization" value={v.company} onChange={(e) => setV({ ...v, company: e.target.value })} placeholder={v.companyType === 'broker' ? 'Acme Logistics LLC' : 'Acme Dispatch LLC'} /></Field>
+                <Field label={t('Phone')}><input type="tel" autoComplete="tel" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder={t('Optional')} /></Field>
                 <div className="au3-actions">
-                  <button type="button" className="ghost" onClick={() => setStep(1)}>Back</button>
-                  <button className="primary au-submit" disabled={busy}>{busy ? 'Creating your account…' : 'Create account'}</button>
+                  <button type="button" className="ghost" onClick={() => setStep(1)}>{t('Back')}</button>
+                  <button className="primary au-submit" disabled={busy}>{busy ? t('Creating your account…') : t('Create account')}</button>
                 </div>
-                <p className="au3-legal">We’ll email you a 6-digit code to confirm your address. By creating an account you agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</p>
+                <p className="au3-legal">{t('We’ll email you a 6-digit code to confirm your address.')} {rich(t('By creating an account you agree to the {terms} and {privacy}.'), {
+                  terms: <a href="/terms.html" target="_blank" rel="noopener">{t('Terms')}</a>,
+                  privacy: <a href="/privacy.html" target="_blank" rel="noopener">{t('Privacy Policy')}</a>,
+                })}</p>
               </>
             )}
           </form>
-        ) : !googleBlock && <p className="crm-note">Sign-up opens very soon — meanwhile try the demo.</p>}
+        ) : !googleBlock && <p className="crm-note">{t('Sign-up opens very soon — meanwhile try the demo.')}</p>}
       </>
     )
   } else if (screen === 'login') {
     body = (
       <>
-        <h2>Log in to HaulPanel</h2>
-        <p className="au-sub">Welcome back.</p>
+        <h2>{t('Log in to HaulPanel')}</h2>
+        <p className="au-sub">{t('Welcome back.')}</p>
         {googleBlock}
         {emailAuth && (
           <form onSubmit={logIn} className="au-form">
-            <Field label="Email"><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></Field>
+            <Field label={t('Email')}><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></Field>
             <div className="au-field">
-              <span className="au-label-row">Password<button type="button" className="au-link" onClick={() => go('forgot')}>Forgot password?</button></span>
+              <span className="au-label-row">{t('Password')}<button type="button" className="au-link" onClick={() => go('forgot')}>{t('Forgot password?')}</button></span>
               <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
             </div>
-            <button className="primary au-submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+            <button className="primary au-submit" disabled={busy}>{busy ? t('Logging in…') : t('Log in')}</button>
           </form>
         )}
       </>
@@ -326,65 +338,65 @@ export function SignIn({ config, onSignedIn, onDemo, initial = 'signup', invite 
   } else if (screen === 'verify') {
     body = (
       <>
-        <h2>Check your email</h2>
-        <p className="au-sub">Enter the code we sent to <b>{email}</b>. It can take a minute — check spam too.</p>
+        <h2>{t('Check your email')}</h2>
+        <p className="au-sub">{rich(t('Enter the code we sent to {email}. It can take a minute — check spam too.'), { email: <b>{email}</b> })}</p>
         <form onSubmit={verify} className="au-form">
           {codeInput}
-          <button className="primary au-submit" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Confirm email'}</button>
+          <button className="primary au-submit" disabled={busy || code.length !== 6}>{busy ? t('Checking…') : t('Confirm email')}</button>
         </form>
         <p className="au-switch">
-          <button type="button" onClick={() => resend('verify')} disabled={busy}>Send a new code</button>
+          <button type="button" onClick={() => resend('verify')} disabled={busy}>{t('Send a new code')}</button>
           {' · '}
-          <button type="button" onClick={() => go('signup')}>Use another email</button>
+          <button type="button" onClick={() => go('signup')}>{t('Use another email')}</button>
         </p>
       </>
     )
   } else if (screen === 'forgot') {
     body = (
       <>
-        <h2>Reset your password</h2>
-        <p className="au-sub">We’ll email you a code to set a new password.</p>
+        <h2>{t('Reset your password')}</h2>
+        <p className="au-sub">{t('We’ll email you a code to set a new password.')}</p>
         <form onSubmit={forgot} className="au-form">
-          <Field label="Email"><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></Field>
-          <button className="primary au-submit" disabled={busy}>{busy ? 'Sending…' : 'Send reset code'}</button>
+          <Field label={t('Email')}><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus /></Field>
+          <button className="primary au-submit" disabled={busy}>{busy ? t('Sending…') : t('Send reset code')}</button>
         </form>
-        <p className="au-switch"><button type="button" onClick={() => go('login')}>Back to log in</button></p>
+        <p className="au-switch"><button type="button" onClick={() => go('login')}>{t('Back to log in')}</button></p>
       </>
     )
   } else {
     body = (
       <>
-        <h2>Set a new password</h2>
-        <p className="au-sub">Enter the code from the email and your new password.</p>
+        <h2>{t('Set a new password')}</h2>
+        <p className="au-sub">{t('Enter the code from the email and your new password.')}</p>
         <form onSubmit={reset} className="au-form">
           {codeInput}
-          <Field label="New password" hint="At least 8 characters"><PasswordInput value={password} onChange={setPassword} autoComplete="new-password" /></Field>
-          <button className="primary au-submit" disabled={busy || code.length !== 6}>{busy ? 'Saving…' : 'Save and log in'}</button>
+          <Field label={t('New password')} hint={t('At least 8 characters')}><PasswordInput value={password} onChange={setPassword} autoComplete="new-password" /></Field>
+          <button className="primary au-submit" disabled={busy || code.length !== 6}>{busy ? t('Saving…') : t('Save and log in')}</button>
         </form>
         <p className="au-switch">
-          <button type="button" onClick={() => resend('reset')} disabled={busy}>Send a new code</button>
+          <button type="button" onClick={() => resend('reset')} disabled={busy}>{t('Send a new code')}</button>
           {' · '}
-          <button type="button" onClick={() => go('login')}>Back to log in</button>
+          <button type="button" onClick={() => go('login')}>{t('Back to log in')}</button>
         </p>
       </>
     )
   }
 
   const top = screen === 'signup'
-    ? <span className="au3-switch">Already have an account? <button type="button" onClick={() => go('login')}>Log in</button></span>
+    ? <span className="au3-switch">{t('Already have an account?')} <button type="button" onClick={() => go('login')}>{t('Log in')}</button></span>
     : screen === 'login'
-      ? <span className="au3-switch">New to HaulPanel? <button type="button" onClick={() => go('signup')}>Create an account</button></span>
+      ? <span className="au3-switch">{t('New to HaulPanel?')} <button type="button" onClick={() => go('signup')}>{t('Create an account')}</button></span>
       : undefined
 
   return (
-    <AuthLayout top={top} foot={<button type="button" className="au3-demo" onClick={onDemo}><Icon name="play" size={12} />Just looking? Open the demo board</button>}>
-      {inTelegram && <p className="crm-note">Google sign-in doesn’t work inside Telegram — use your email, or open <b>{location.host}</b> in a browser.</p>}
+    <AuthLayout top={top} foot={<button type="button" className="au3-demo" onClick={onDemo}><Icon name="play" size={12} />{t('Just looking? Open the demo board')}</button>}>
+      {inTelegram && <p className="crm-note">{rich(t('Google sign-in doesn’t work inside Telegram — use your email, or open {site} in a browser.'), { site: <b>{location.host}</b> })}</p>}
       {info && !error && <p className="au-info">{info}</p>}
       {error && <p className="au-error" role="alert">{error}</p>}
       {body}
       {config.devLogin && (
         <button className="crm-dev" onClick={() => crm.devLogin('Test dispatcher').then((r) => onSignedIn(r.user), (e: Error) => setError(e.message))}>
-          Test login (local only)
+          {t('Test login (local only)')}
         </button>
       )}
     </AuthLayout>
@@ -408,22 +420,22 @@ export function CompanySetup({ user, onDone }: { user: CrmUser; onDone: (c: Comp
   }
   return (
     <AuthLayout>
-          <h2>Welcome, {user.name.split(' ')[0] || 'there'}!</h2>
-          <p className="au-sub">One last step: tell us about your company.</p>
+          <h2>{t('Welcome, {name}!', { name: user.name.split(' ')[0] || t('there') })}</h2>
+          <p className="au-sub">{t('One last step: tell us about your company.')}</p>
           {error && <p className="au-error" role="alert">{error}</p>}
           <form onSubmit={save} className="au-form">
             <BusinessType value={c.type} onChange={(t) => setC({ ...c, type: t })} />
-            <Field label="MC number" hint={note || 'Optional — we fill in your company from FMCSA'}>
+            <Field label={t('MC number')} hint={note || t('Optional — we fill in your company from FMCSA')}>
               <div className="au-inline">
-                <input inputMode="numeric" value={mcDot} onChange={(e) => setMcDot(e.target.value)} placeholder="e.g. 1234567" />
-                <button type="button" className="ghost" onClick={() => { track('mc_fill'); void fill(mcDot) }}>Find</button>
+                <input inputMode="numeric" value={mcDot} onChange={(e) => setMcDot(e.target.value)} placeholder={t('e.g. 1234567')} />
+                <button type="button" className="ghost" onClick={() => { track('mc_fill'); void fill(mcDot) }}>{t('Find')}</button>
               </div>
             </Field>
-            <Field label="Company name"><input required value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
-            <Field label="Phone"><input type="tel" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} placeholder="Optional" /></Field>
-            <button className="primary au-submit" disabled={busy}>{busy ? 'Saving…' : 'Open my board'}</button>
+            <Field label={t('Company name')}><input required value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
+            <Field label={t('Phone')}><input type="tel" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} placeholder={t('Optional')} /></Field>
+            <button className="primary au-submit" disabled={busy}>{busy ? t('Saving…') : t('Open my board')}</button>
           </form>
-          <p className="au-switch">Signed in as {user.email}. <button type="button" onClick={() => void crm.logout().then(() => location.reload())}>Not you? Sign out</button></p>
+          <p className="au-switch">{t('Signed in as {email}.', { email: user.email })} <button type="button" onClick={() => void crm.logout().then(() => location.reload())}>{t('Not you? Sign out')}</button></p>
     </AuthLayout>
   )
 }
@@ -440,20 +452,20 @@ export function CompanyEdit({ company, close, saved }: { company: Company; close
   }
   return (
     <div className="ld-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) close() }}>
-      <aside className="ld ce" role="dialog" aria-label="Company">
+      <aside className="ld ce" role="dialog" aria-label={t('Company')}>
         <header className="ld-head">
-          <div><small>Settings</small><h2>Your company</h2><p>A freight broker’s board counts customers, carrier pay and margin.</p></div>
-          <button className="ld-x" aria-label="Close" onClick={close}>×</button>
+          <div><small>{t('Settings')}</small><h2>{t('Your company')}</h2><p>{t('A freight broker’s board counts customers, carrier pay and margin.')}</p></div>
+          <button className="ld-x" aria-label={t('Close')} onClick={close}>×</button>
         </header>
         <form className="ld-body au-form" onSubmit={save}>
           {error && <p className="au-error" role="alert">{error}</p>}
           <BusinessType value={c.type} onChange={(t) => setC({ ...c, type: t })} />
-          <Field label="Company name"><input required value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
-          <Field label="MC number"><input inputMode="numeric" value={c.mc} onChange={(e) => setC({ ...c, mc: e.target.value.replace(/\D/g, '') })} /></Field>
-          <Field label="Phone"><input type="tel" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
+          <Field label={t('Company name')}><input required value={c.name} onChange={(e) => setC({ ...c, name: e.target.value })} /></Field>
+          <Field label={t('MC number')}><input inputMode="numeric" value={c.mc} onChange={(e) => setC({ ...c, mc: e.target.value.replace(/\D/g, '') })} /></Field>
+          <Field label={t('Phone')}><input type="tel" value={c.phone} onChange={(e) => setC({ ...c, phone: e.target.value })} /></Field>
           <div className="au3-actions">
-            <button type="button" className="ghost" onClick={close}>Cancel</button>
-            <button className="primary au-submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="ghost" onClick={close}>{t('Cancel')}</button>
+            <button className="primary au-submit" disabled={busy}>{busy ? t('Saving…') : t('Save')}</button>
           </div>
         </form>
       </aside>

@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
+import { t } from '../i18n'
 
 /*
  * Loading placeholders: grey shapes of what is coming, with a soft shimmer (like Linear, Stripe, Notion),
@@ -41,7 +42,7 @@ export function BoardSkeleton({ theme }: { theme: 'light' | 'dark' }) {
         </div>
       </aside>
       <main className="w-main">
-        <Loading label="Opening your dispatch board…" className="w-body">
+        <Loading label={t('Opening your dispatch board…')} className="w-body">
           <div className="sk-row" style={{ justifyContent: 'space-between', marginBottom: 14 }}>
             <span className="sk-row">{[40, 70, 80, 76, 70, 50].map((w, i) => <Sk key={i} w={w} h={12} />)}</span>
             <span className="sk-row"><Sk w={84} h={32} r={7} /><Sk w={84} h={32} r={7} /><Sk w={110} h={32} r={7} /></span>
@@ -78,7 +79,7 @@ export function TableSkeleton({ rows = 6 }: { rows?: number }) {
 /** A company card while a lookup runs. */
 export function CompanySkeleton() {
   return (
-    <Loading label="Searching FMCSA…" className="sk-card">
+    <Loading label={t('Searching FMCSA…')} className="sk-card">
       <div className="sk-row" style={{ justifyContent: 'space-between' }}>
         <span style={{ display: 'grid', gap: 8, flex: 1 }}><Sk w="38%" h={18} /><Sk w="55%" h={11} /></span>
         <Sk w={92} h={24} r={99} />
@@ -94,7 +95,7 @@ export function CompanySkeleton() {
 /** Lead rows while the first results come in. */
 export function LeadRowsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <Loading label="Loading new leads…">
+    <Loading label={t('Loading new leads…')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="sk-lead">
           <span className="sk-cell"><Sk w={220} h={13} /><span className="sk-row"><Sk w={86} h={20} r={6} /><Sk w={100} h={20} r={6} /></span></span>

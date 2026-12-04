@@ -2,7 +2,8 @@ import { Fragment, memo, useEffect, useMemo, useState } from 'react'
 import { track } from '../lib/analytics'
 import { authorityLabel, carrierKey, type TrailerInfo } from '../lib/carrier'
 import { formatDate, formatNumber, formatPhone } from '../lib/format'
-import type { ScannedCarrier } from '../types'
+import { fmtNum, LANG, LOCALE, t, tn } from '../i18n'
+import type { LeadKind, ScannedCarrier } from '../types'
 import { CarrierDetails } from './CarrierDetails'
 import { ExportMenu, type ExportFormat } from './ExportMenu'
 import { Icon, type IconName } from './Icon'
@@ -24,9 +25,9 @@ function ContactLine({ icon, value, display, hint, onCopy }: {
   return (
     <div className="contact-line">
       <Icon name={icon} size={14} className="contact-icon" />
-      <span className="copy contact-value" title={`${value} — click to copy`} onClick={copy}>{display ?? value}</span>
+      <span className="copy contact-value" title={t('{value} — click to copy', { value })} onClick={copy}>{display ?? value}</span>
       {hint && <span className="contact-hint">{hint}</span>}
-      <button className="icon-btn" title="Copy" aria-label={`Copy ${value}`} onClick={copy}><Icon name="copy" size={13} /></button>
+      <button className="icon-btn" title={t('Copy')} aria-label={t('Copy {value}', { value })} onClick={copy}><Icon name="copy" size={13} /></button>
     </div>
   )
 }
@@ -34,34 +35,36 @@ function ContactLine({ icon, value, display, hint, onCopy }: {
 /** Freshness of a YYYY-MM-DD grant date: label and color level (hot = today/yesterday, warm = this week). */
 function freshness(iso: string) {
   const days = Math.max(0, Math.round((Date.now() - Date.parse(iso + 'T12:00:00Z')) / 86_400_000))
-  const date = new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
-  const ago = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`
-  return { date, ago, level: days <= 1 ? 'hot' : days <= 7 ? 'warm' : 'cool' }
+  const date = new Date(iso + 'T12:00:00Z').toLocaleDateString(LOCALE[LANG], { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  const ago = days === 0 ? t('Today') : days === 1 ? t('Yesterday') : tn(days, '{n} day ago', '{n} days ago')
+  return { days, date, ago, level: days <= 1 ? 'hot' : days <= 7 ? 'warm' : 'cool' }
 }
 
 /** Authority status as two aligned rows (icon · title · caption) that never wrap mid-phrase. */
 function AuthorityCell({ c }: { c: ScannedCarrier }) {
   const verified = !!(c.safer || c.grantedOn)
-  const source = c.safer ? `SAFER ${formatDate(c.safer.checkedAt)}` : c.grantedOn ? 'FMCSA' : 'FMCSA files'
+  const source = c.safer ? `SAFER ${formatDate(c.safer.checkedAt)}` : c.grantedOn ? 'FMCSA' : t('FMCSA files')
   const fresh = c.grantedOn ? freshness(c.grantedOn) : null
   return (
     <div
       className="cell carrier-auth"
-      title={c.safer ? `Verified live on SAFER ${formatDate(c.safer.checkedAt)}` : c.grantedOn ? 'Active authority in FMCSA Motus (updated daily)' : 'From FMCSA files (no live SAFER check)'}
+      title={c.safer
+        ? t('Verified live on SAFER {date}', { date: formatDate(c.safer.checkedAt) })
+        : c.grantedOn ? t('Active authority in FMCSA Motus (updated daily)') : t('From FMCSA files (no live SAFER check)')}
     >
       <div className={`auth-line ${verified ? 'ok' : 'warn'}`}>
         <span className="auth-ico"><Icon name={verified ? 'check' : 'shield'} size={14} /></span>
         <span className="auth-text">
-          <b>Authorized</b>
-          <small>{authorityLabel(c)} · {source}</small>
+          <b>{t('Authorized')}</b>
+          <small>{authorityLabel(c, true)} · {source}</small>
         </span>
       </div>
       {fresh && (
         <div className={`auth-line fresh-${fresh.level}`}>
           <span className="auth-ico"><Icon name="zap" size={14} /></span>
           <span className="auth-text">
-            <b>New · {fresh.ago}</b>
-            <small>Granted {fresh.date}</small>
+            <b>{t('New · {ago}', { ago: fresh.ago })}</b>
+            <small>{t('Granted {date}', { date: fresh.date })}</small>
           </span>
         </div>
       )}
@@ -69,21 +72,30 @@ function AuthorityCell({ c }: { c: ScannedCarrier }) {
   )
 }
 
-const TRAILER_LABEL = { open: 'Open', enclosed: 'Enclosed', both: 'Open + enclosed', '': '' } as const
+// "Open" alone is the "Abrir" button elsewhere, so the trailer word has its own key ("Open (trailer)") off English.
+const OPEN = LANG === 'en' ? 'Open' : t('Open (trailer)')
+const TRAILER_LABEL = { open: OPEN, enclosed: t('Enclosed'), both: t('Open + enclosed'), '': '' }
+/** Where a trailer type comes from: the server's English words, translated where we know them. */
+const trailerSource = (s = '') => (s === 'your tag' ? t('your tag') : s === 'company name or email' ? t('company name or email') : s)
 
 /** Open / enclosed chip of a car hauler, with where it comes from; the dispatcher can set it. */
 function TrailerChip({ info, dot, onTag }: { info?: TrailerInfo; dot: string; onTag?: (dot: string, kind: TrailerInfo['kind']) => void }) {
   const k = info?.kind ?? ''
-  const label = k ? `${TRAILER_LABEL[k]}${info?.sure ? '' : '?'}` : info ? 'Trailer?' : '…'
+  const label = k ? `${TRAILER_LABEL[k]}${info?.sure ? '' : '?'}` : info ? t('Trailer?') : '…'
+  const title = !k
+    ? t('Not known yet: no inspections yet. Set it once you know.')
+    : info?.sure
+      ? t('{type} — from {source}. Change it if you know better.', { type: TRAILER_LABEL[k], source: trailerSource(info?.source) })
+      : t('{type} — from {source} (a hint, not confirmed). Change it if you know better.', { type: TRAILER_LABEL[k], source: trailerSource(info?.source) })
   return (
-    <label className={`id-chip trailer-chip ${k} ${info?.sure ? 'sure' : ''}`} title={k ? `${TRAILER_LABEL[k]} — from ${info?.source}${info?.sure ? '' : ' (a hint, not confirmed)'}. Change it if you know better.` : 'Not known yet: no inspections yet. Set it once you know.'}>
+    <label className={`id-chip trailer-chip ${k} ${info?.sure ? 'sure' : ''}`} title={title}>
       {label}
       {onTag && (
-        <select aria-label="Set trailer type" value={info?.source === 'your tag' ? k : ''} onChange={(e) => onTag(String(Number(dot)), e.target.value as TrailerInfo['kind'])}>
-          <option value="">{info?.source === 'your tag' ? 'Clear my tag' : 'Set…'}</option>
-          <option value="open">Open</option>
-          <option value="enclosed">Enclosed</option>
-          <option value="both">Both</option>
+        <select aria-label={t('Set trailer type')} value={info?.source === 'your tag' ? k : ''} onChange={(e) => onTag(String(Number(dot)), e.target.value as TrailerInfo['kind'])}>
+          <option value="">{info?.source === 'your tag' ? t('Clear my tag') : t('Set…')}</option>
+          <option value="open">{OPEN}</option>
+          <option value="enclosed">{t('Enclosed')}</option>
+          <option value="both">{t('Both')}</option>
         </select>
       )}
     </label>
@@ -103,7 +115,7 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, 
         <div className="cell carrier-main">
           <span className="row-num">{index + 1}</span>
           <div className="carrier-name">
-            <b title={c.dbaName ? `DBA: ${c.dbaName}` : c.legalName}>{isNew && <span className="new-tag">NEW</span>}{c.legalName}</b>
+            <b title={c.dbaName ? `DBA: ${c.dbaName}` : c.legalName}>{isNew && <span className="new-tag">{t('NEW')}</span>}{c.legalName}</b>
             <div className="id-chips">
               <span className="id-chip">MC-{c.mc}</span>
               <span className="id-chip">USDOT {c.dot}</span>
@@ -114,7 +126,7 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, 
         <div className="cell carrier-contact">
           <ContactLine icon="phone" value={c.phone} display={formatPhone(c.phone)} onCopy={onCopy} />
           {c.cellPhone && c.cellPhone !== c.phone && (
-            <ContactLine icon="phone" value={c.cellPhone} display={formatPhone(c.cellPhone)} hint="cell" onCopy={onCopy} />
+            <ContactLine icon="phone" value={c.cellPhone} display={formatPhone(c.cellPhone)} hint={t('cell')} onCopy={onCopy} />
           )}
           <ContactLine icon="mail" value={c.email} onCopy={onCopy} />
         </div>
@@ -122,15 +134,15 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, 
         <div className="cell carrier-fleet">
           {c.state && <span className="fleet-item"><Icon name="pin" size={14} />{c.state}</span>}
           {/* A broker without trucks has no fleet to show. */}
-          {(trucks > 0 || c.entityTypes.includes('C')) && <span className="fleet-item"><Icon name="truck" size={14} />{formatNumber(trucks)} {trucks === 1 ? 'truck' : 'trucks'}</span>}
-          {year && <span className="fleet-item muted"><Icon name="calendar" size={14} />Since {year}</span>}
+          {(trucks > 0 || c.entityTypes.includes('C')) && <span className="fleet-item"><Icon name="truck" size={14} />{tn(trucks, '{n} truck', '{n} trucks', { n: formatNumber(trucks) })}</span>}
+          {year && <span className="fleet-item muted"><Icon name="calendar" size={14} />{t('Since {year}', { year })}</span>}
         </div>
         <div className="cell carrier-act">
           <button className={`details-btn ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => {
             if (!open) track('details_open', { mc: c.mc, from: 'scanner' })
             setOpen(!open)
           }}>
-            Details<Icon name="chevron" size={14} />
+            {t('Details')}<Icon name="chevron" size={14} />
           </button>
         </div>
       </div>
@@ -140,33 +152,35 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, 
 })
 
 /** Divider above each grant day in New MC leads, so the newest day is clearly on top. */
-function DayHead({ iso, count, nouns }: { iso: string; count: number; nouns: [string, string] }) {
+function DayHead({ iso, count, broker }: { iso: string; count: number; broker: boolean }) {
   const f = freshness(iso)
-  const long = new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  const long = new Date(iso + 'T12:00:00Z').toLocaleDateString(LOCALE[LANG], { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })
   return (
     <div className={`day-head fresh-${f.level}`}>
       <span className="day-dot" />
-      <b>{f.ago === 'Today' || f.ago === 'Yesterday' ? `${f.ago} · ${long}` : long}</b>
-      {f.ago === 'Today' && (
-        <span className="day-note" title="FMCSA posts most of a day's new authorities the next morning, so today's list keeps growing.">
-          FMCSA adds most of today’s grants tomorrow — this list will grow
+      <b>{f.days <= 1 ? `${f.ago} · ${long}` : long}</b>
+      {f.days === 0 && (
+        <span className="day-note" title={t('FMCSA posts most of a day’s new authorities the next morning, so today’s list keeps growing.')}>
+          {t('FMCSA adds most of today’s grants tomorrow — this list will grow')}
         </span>
       )}
-      <span className="day-count">{count.toLocaleString('en-US')} new {count === 1 ? nouns[0] : nouns[1]}</span>
+      <span className="day-count">{broker
+        ? tn(count, '{n} new broker', '{n} new brokers')
+        : tn(count, '{n} new carrier', '{n} new carriers')}</span>
     </div>
   )
 }
 
 /** Header of the block of carriers this browser hasn't loaded before. */
-function FreshHead({ count, onCopy, nouns }: { count: number; onCopy: (kind: 'emails' | 'phones') => void; nouns: [string, string] }) {
+function FreshHead({ count, onCopy, broker }: { count: number; onCopy: (kind: 'emails' | 'phones') => void; broker: boolean }) {
   return (
     <div className="day-head fresh-head">
-      <span className="fresh-badge"><Icon name="zap" size={13} />NEW FOR YOU</span>
-      <b>Since your last load</b>
-      <span className="day-count">{count.toLocaleString('en-US')} {count === 1 ? nouns[0] : nouns[1]}</span>
+      <span className="fresh-badge"><Icon name="zap" size={13} />{t('NEW FOR YOU')}</span>
+      <b>{t('Since your last load')}</b>
+      <span className="day-count">{broker ? tn(count, '{n} broker', '{n} brokers') : tn(count, '{n} carrier', '{n} carriers')}</span>
       <span className="fresh-actions">
-        <button onClick={() => onCopy('emails')}><Icon name="mail" size={13} />Copy emails</button>
-        <button onClick={() => onCopy('phones')}><Icon name="phone" size={13} />Copy phones</button>
+        <button onClick={() => onCopy('emails')}><Icon name="mail" size={13} />{t('Copy emails')}</button>
+        <button onClick={() => onCopy('phones')}><Icon name="phone" size={13} />{t('Copy phones')}</button>
       </span>
     </div>
   )
@@ -175,10 +189,10 @@ function FreshHead({ count, onCopy, nouns }: { count: number; onCopy: (kind: 'em
 interface Props {
   carriers: ScannedCarrier[]
   running: boolean
-  /** Singular and plural for the day headers: carriers or brokers. */
-  nouns?: [string, string]
-  /** Singular noun for the count, e.g. "new carrier". */
-  noun?: string
+  /** Carriers or brokers: the word in the counts. */
+  kind?: LeadKind
+  /** New MC leads: the count says "new carriers". */
+  leads?: boolean
   /** New MC leads: carriers that are new since this browser's previous load, shown first. */
   fresh?: Set<number>
   onCopy: (text: string) => void
@@ -196,8 +210,15 @@ interface Props {
 /** Rows drawn at first; the rest come with "Show more", so a month of leads opens instantly. */
 const PAGE = 300
 
-export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['carrier', 'carriers'], fresh, onCopy, onCopyList, trailers, onTagTrailer, ...actions }: Props) {
+/** "12 new carriers found" and the like: whole sentences per kind, so each language gets its own plural forms. */
+function foundText(n: number, broker: boolean, leads: boolean) {
+  if (broker) return leads ? tn(n, '{n} new broker found', '{n} new brokers found') : tn(n, '{n} broker found', '{n} brokers found')
+  return leads ? tn(n, '{n} new carrier found', '{n} new carriers found') : tn(n, '{n} carrier found', '{n} carriers found')
+}
+
+export function ResultsTable({ carriers, running, kind = 'carrier', leads = false, fresh, onCopy, onCopyList, trailers, onTagTrailer, ...actions }: Props) {
   const n = carriers.length
+  const broker = kind === 'broker'
   const [limit, setLimit] = useState(PAGE)
   useEffect(() => { if (!n) setLimit(PAGE) }, [n])
   const shown = n > limit ? carriers.slice(0, limit) : carriers
@@ -212,22 +233,22 @@ export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['ca
     <>
       <div className="results-head">
         <h3>
-          {n.toLocaleString('en-US')} {n === 1 ? noun : `${noun}s`} found
-          {running && <span className="muted"> · scanning…</span>}
+          {foundText(n, broker, leads)}
+          {running && <span className="muted"> · {t('scanning…')}</span>}
         </h3>
         {n > 0 && (
           <div className="results-actions">
             <ExportMenu count={n} onExport={actions.onExport} />
-            <button onClick={actions.onCopyPhones}><Icon name="phone" size={15} />Copy all phones</button>
-            <button onClick={actions.onCopyEmails}><Icon name="mail" size={15} />Copy all emails</button>
-            <button onClick={actions.onClear} disabled={running}>Clear</button>
+            <button onClick={actions.onCopyPhones}><Icon name="phone" size={15} />{t('Copy all phones')}</button>
+            <button onClick={actions.onCopyEmails}><Icon name="mail" size={15} />{t('Copy all emails')}</button>
+            <button onClick={actions.onClear} disabled={running}>{t('Clear')}</button>
           </div>
         )}
       </div>
       <div className="panel registry">
         {n > 0 && (
           <div className="registry-head" aria-hidden="true">
-            <span>Company</span><span>Contact</span><span>Authority</span><span>Location &amp; fleet</span><span />
+            <span>{t('Company')}</span><span>{t('Contact')}</span><span>{t('Authority')}</span><span>{t('Location & fleet')}</span><span />
           </div>
         )}
         {shown.map((c, i) => {
@@ -236,9 +257,9 @@ export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['ca
           const prevFresh = !!prev && !!fresh?.has(prev.mc)
           return (
           <Fragment key={carrierKey(c)}>
-            {isFresh && i === 0 && <FreshHead count={freshList.length} nouns={nouns} onCopy={(kind) => onCopyList?.(kind, freshList)} />}
+            {isFresh && i === 0 && <FreshHead count={freshList.length} broker={broker} onCopy={(kind) => onCopyList?.(kind, freshList)} />}
             {!isFresh && c.grantedOn && (!prev || prevFresh || c.grantedOn !== prev.grantedOn) && (
-              <DayHead iso={c.grantedOn} count={perDay.get(c.grantedOn) ?? 0} nouns={nouns} />
+              <DayHead iso={c.grantedOn} count={perDay.get(c.grantedOn) ?? 0} broker={broker} />
             )}
             <CarrierRow carrier={c} index={i} isNew={isFresh} onCopy={onCopy} showTrailer={!!trailers} trailer={trailers?.get(String(Number(c.dot)))} onTagTrailer={onTagTrailer} />
           </Fragment>
@@ -246,13 +267,15 @@ export function ResultsTable({ carriers, running, noun = 'carrier', nouns = ['ca
         })}
         {n > limit && (
           <div className="show-more">
-            <span>Showing {limit.toLocaleString('en-US')} of {n.toLocaleString('en-US')} — export and copy buttons include all of them.</span>
-            <button onClick={() => setLimit((l) => l + PAGE * 2)}>Show {Math.min(PAGE * 2, n - limit).toLocaleString('en-US')} more</button>
-            <button className="ghost" onClick={() => setLimit(n)}>Show all</button>
+            <span>{t('Showing {shown} of {total} — export and copy buttons include all of them.', { shown: fmtNum(limit), total: fmtNum(n) })}</span>
+            <button onClick={() => setLimit((l) => l + PAGE * 2)}>{t('Show {n} more', { n: fmtNum(Math.min(PAGE * 2, n - limit)) })}</button>
+            <button className="ghost" onClick={() => setLimit(n)}>{t('Show all')}</button>
           </div>
         )}
         {!n && running && <LeadRowsSkeleton />}
-        {!n && !running && <p className="muted empty">No carriers matching the filters yet. Press Start to scan further.</p>}
+        {!n && !running && <p className="muted empty">{broker
+          ? t('No brokers matching the filters yet. Press Start to scan further.')
+          : t('No carriers matching the filters yet. Press Start to scan further.')}</p>}
       </div>
     </>
   )

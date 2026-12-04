@@ -4,6 +4,7 @@ import type { GeoJSONSource, Map as MlMap } from 'maplibre-gl'
 import type * as GeoJSON from 'geojson'
 import { looksLikePlace, type LaneResult, type LoadStatus } from '../../lib/crm'
 import { splitRoute } from '../../lib/geo'
+import { fmtNum, t } from '../../i18n'
 import { place } from './LoadsTable'
 
 // Maps: MapLibre with free OpenStreetMap tiles from OpenFreeMap (no key). The library (~250 KB gzip) loads only
@@ -110,19 +111,20 @@ export function RouteMap({ from, to, theme, lane }: {
   if (!ok) return null
   return (
     <div className="rm">
-      <div className="rm-map" ref={el} role="img" aria-label={`Map of the route from ${from} to ${to}`}>
-        {(failed || err) && <p className="rm-msg">{err || <>The map could not load. <button type="button" className="w-link" onClick={() => location.reload()}>Reload</button></>}</p>}
+      <div className="rm-map" ref={el} role="img" aria-label={t('Map of the route from {from} to {to}', { from, to })}>
+        {(failed || err) && <p className="rm-msg">{err || <>{t('The map could not load.')} <button type="button" className="w-link" onClick={() => location.reload()}>{t('Reload')}</button></>}</p>}
       </div>
       <div className="rm-foot">
         <span><i className="rm-dot a" />{place(from)}</span><span className="rm-arrow">→</span><span><i className="rm-dot b" />{place(to)}</span>
-        <b>{r ? `${r.miles.toLocaleString('en-US')} mi · ${hoursText(r.hours)} driving` : err ? '' : 'Finding the route…'}</b>
-        {r && <small>{r.estimate ? 'straight-line estimate' : r.truck ? 'truck route' : 'road route'}</small>}
+        <b>{r ? `${fmtNum(r.miles)} mi · ${t('{time} driving', { time: hoursText(r.hours) })}` : err ? '' : t('Finding the route…')}</b>
+        {r && <small>{r.estimate ? t('straight-line estimate') : r.truck ? t('truck route') : t('road route')}</small>}
       </div>
     </div>
   )
 }
 
-export const hoursText = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${Math.floor(h)} h${Math.round((h % 1) * 60) ? ` ${Math.round((h % 1) * 60)} min` : ''}`)
+export const hoursText = (h: number) => (h < 1 ? t('{n} min', { n: Math.round(h * 60) })
+  : Math.round((h % 1) * 60) ? t('{h} h {m} min', { h: Math.floor(h), m: Math.round((h % 1) * 60) }) : t('{h} h', { h: Math.floor(h) }))
 
 // Fleet layers shared by the fleet map and the broker's tracking page. Kinds of features:
 //   done  – the part of the load's road already driven (grey)      ahead – the road still to drive (blue)
@@ -193,7 +195,7 @@ export function TrackMap({ lane, truck, trail }: { lane: LaneResult | null; truc
         const s = splitRoute(lane.line, truck.at)
         features.push(lineFeature('done', s.done), lineFeature('ahead', s.ahead))
       } else features.push(lineFeature('ahead', lane.line))
-      features.push(pointFeature('pickup', lane.a, 'Pickup'), pointFeature('drop', lane.b, 'Delivery'))
+      features.push(pointFeature('pickup', lane.a, t('Pickup')), pointFeature('drop', lane.b, t('Delivery')))
     }
     if (trail.length > 1) features.push(lineFeature('trail', trail))
     ;(map.getSource('track') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
@@ -212,5 +214,5 @@ export function TrackMap({ lane, truck, trail }: { lane: LaneResult | null; truc
     })
   }, [map, truck])
   useEffect(() => () => { marker.current?.remove() }, [])
-  return <div className="tk-map" ref={el}>{failed && <p className="rm-msg">The map could not load.</p>}</div>
+  return <div className="tk-map" ref={el}>{failed && <p className="rm-msg">{t('The map could not load.')}</p>}</div>
 }

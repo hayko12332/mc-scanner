@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { crm, shortDate, type DriverPageView } from '../lib/crm'
 import { place } from '../components/crm/LoadsTable'
+import { marked } from '../components/ui'
+import { t } from '../i18n'
 
 type Stage = 'pickup' | 'delivery'
 interface Shot { name: string; stage: Stage; url: string; state: 'up' | 'done' | 'err'; error?: string }
@@ -44,31 +46,31 @@ export function DriverUploadPage({ token }: { token: string }) {
     <div className="work theme-light du">
       <header className="tk-top">
         <a href="https://haulpanel.com" className="w-brand"><img src="/logo.svg" alt="" width="22" height="22" /><b>HaulPanel</b></a>
-        <span>Driver photos</span>
+        <span>{t('Driver photos')}</span>
       </header>
       {err && !p && <p className="tk-msg">{err}</p>}
-      {!p && !err && <p className="tk-msg">Loading…</p>}
+      {!p && !err && <p className="tk-msg">{t('Loading…')}</p>}
       {p && (
         <main className="du-main">
           <section className="du-card">
-            <small>{p.company || 'Your dispatcher'}{p.unit ? ` · Truck #${p.unit}` : ''}</small>
+            <small>{p.company || t('Your dispatcher')}{p.unit ? ` · ${t('Truck #{unit}', { unit: p.unit })}` : ''}</small>
             {p.load ? (
               <>
                 <h1>{place(p.load.origin) || '—'} <span>→</span> {place(p.load.destination) || '—'}</h1>
-                <p className="du-sub">Pickup {shortDate(p.load.date)}{p.load.pro ? ` · Load #${p.load.pro}` : ''}</p>
+                <p className="du-sub">{t('Pickup {date}', { date: shortDate(p.load.date) })}{p.load.pro ? ` · ${t('Load #{pro}', { pro: p.load.pro })}` : ''}</p>
               </>
             ) : (
-              <p className="du-none">No load is on your truck yet. Your dispatcher will add it — then come back here to send photos.</p>
+              <p className="du-none">{t('No load is on your truck yet. Your dispatcher will add it — then come back here to send photos.')}</p>
             )}
           </section>
 
           {p.load && (
             <section className="du-actions">
-              <p className="du-hint">Take clear photos of the vehicles — all sides and any existing damage. They attach to this load and go with the invoice.</p>
+              <p className="du-hint">{t('Take clear photos of the vehicles — all sides and any existing damage. They attach to this load and go with the invoice.')}</p>
               <input ref={pickRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { void send('pickup', e.target.files); e.target.value = '' }} />
               <input ref={dropRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={(e) => { void send('delivery', e.target.files); e.target.value = '' }} />
-              <button className="btn primary big" onClick={() => pickRef.current?.click()}>📷 Photos at pickup{sent('pickup') ? ` · ${sent('pickup')} sent` : ''}</button>
-              <button className="btn big" onClick={() => dropRef.current?.click()}>📷 Photos at delivery{sent('delivery') ? ` · ${sent('delivery')} sent` : ''}</button>
+              <button className="btn primary big" onClick={() => pickRef.current?.click()}>📷 {t('Photos at pickup')}{sent('pickup') ? ` · ${t('sent: {n}', { n: sent('pickup') })}` : ''}</button>
+              <button className="btn big" onClick={() => dropRef.current?.click()}>📷 {t('Photos at delivery')}{sent('delivery') ? ` · ${t('sent: {n}', { n: sent('delivery') })}` : ''}</button>
             </section>
           )}
 
@@ -77,13 +79,13 @@ export function DriverUploadPage({ token }: { token: string }) {
               {shots.map((s, i) => (
                 <div key={i} className={`du-shot ${s.state}`}>
                   <img src={s.url} alt="" />
-                  <span className="du-tag">{s.stage === 'pickup' ? 'Pickup' : 'Delivery'}</span>
-                  <span className="du-state">{s.state === 'up' ? 'Sending…' : s.state === 'done' ? '✓ Sent' : (s.error || 'Failed')}</span>
+                  <span className="du-tag">{s.stage === 'pickup' ? t('Pickup') : t('Delivery')}</span>
+                  <span className="du-state">{s.state === 'up' ? t('Sending…') : s.state === 'done' ? `✓ ${t('Sent')}` : (s.error || t('Failed'))}</span>
                 </div>
               ))}
             </section>
           )}
-          <p className="tk-foot">Powered by <a href="https://haulpanel.com">HaulPanel</a>. Only your dispatcher sees these photos.</p>
+          <p className="tk-foot">{marked(t('Powered by *HaulPanel*.'), (s, k) => <a key={k} href="https://haulpanel.com">{s}</a>)} {t('Only your dispatcher sees these photos.')}</p>
         </main>
       )}
     </div>

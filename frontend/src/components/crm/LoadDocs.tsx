@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Icon } from '../Icon'
-import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, words, type CrmCarrier, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
+import { lp, t, tn } from '../../i18n'
+import { billed, codPart, extras, FILE_KINDS, isBroker, payOf, shortDate, usd, type CrmCarrier, type CrmFile, type CrmState, type FileKind, type InvoiceSend, type Load } from '../../lib/crm'
 
 export interface DocsApi {
   uploadFile: (loadId: number, file: Blob, name: string, kind: FileKind) => Promise<CrmFile>
@@ -21,7 +22,11 @@ export interface DocsApi {
 /** Documents that go with an invoice: never the invoice itself, other files, or the carrier's rate con (it shows the carrier's pay). */
 const forInvoice = (f: CrmFile) => f.kind !== 'invoice' && f.kind !== 'other' && f.kind !== 'carrier_rc'
 
-const kindLabel = (k: FileKind) => FILE_KINDS.find(([id]) => id === k)?.[1] ?? 'Other'
+const kindLabel = (k: FileKind) => t(FILE_KINDS.find(([id]) => id === k)?.[1] ?? 'Other')
+/** A translated sentence with some parts as elements: {sum} in the text becomes parts.sum (e.g. a <b>). */
+function rich(s: string, parts: Record<string, ReactNode>): ReactNode[] {
+  return s.split(/(\{\w+\})/).map((x, i) => { const k = /^\{(\w+)\}$/.exec(x)?.[1]; return k && k in parts ? <Fragment key={i}>{parts[k]}</Fragment> : x })
+}
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
 
 /** Guess what a document is from its file name. */
@@ -36,15 +41,15 @@ export function guessKind(name: string): FileKind {
 /** PDFs as they are; photos made small enough to email (JPEG, longest side 2200 px). */
 export async function prepare(file: File): Promise<{ blob: Blob; name: string }> {
   if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) return { blob: file, name: file.name }
-  if (!file.type.startsWith('image/')) throw new Error('Attach a PDF or a photo (JPEG or PNG)')
+  if (!file.type.startsWith('image/')) throw new Error(t('Attach a PDF or a photo (JPEG or PNG)'))
   if ((file.type === 'image/jpeg' || file.type === 'image/png') && file.size < 2_500_000) return { blob: file, name: file.name }
-  const bmp = await createImageBitmap(file).catch(() => { throw new Error('This photo format can’t be read here — save it as JPEG or PDF') })
+  const bmp = await createImageBitmap(file).catch(() => { throw new Error(t('This photo format can’t be read here — save it as JPEG or PDF')) })
   const scale = Math.min(1, 2200 / Math.max(bmp.width, bmp.height))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(bmp.width * scale)
   canvas.height = Math.round(bmp.height * scale)
   canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob>((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(new Error('Could not read the photo'))), 'image/jpeg', 0.82))
+  const blob = await new Promise<Blob>((ok, bad) => canvas.toBlob((b) => (b ? ok(b) : bad(new Error(t('Could not read the photo')))), 'image/jpeg', 0.82))
   return { blob, name: file.name.replace(/\.[^.]+$/, '') + '.jpg' }
 }
 
@@ -67,10 +72,10 @@ export function LoadDocs({ load, state, api, toast, changed, demo, onPod }: {
   const add = async (list: FileList | File[], kind: FileKind | null) => {
     let pod = false
     for (const f of [...list]) {
-      setBusy(`Uploading ${f.name}…`)
+      setBusy(t('Uploading {name}…', { name: f.name }))
       try {
         const { blob, name } = await prepare(f)
-        if (blob.size > 10 * 1024 * 1024) throw new Error(`${f.name} is over 10 MB`)
+        if (blob.size > 10 * 1024 * 1024) throw new Error(t('{name} is over 10 MB', { name: f.name }))
         const k = kind ?? guessKind(f.name)
         await api.uploadFile(load.id, blob, name, k)
         if (k === 'pod') pod = true
@@ -88,7 +93,7 @@ export function LoadDocs({ load, state, api, toast, changed, demo, onPod }: {
   return (
     <>
       <section>
-        <h3>Documents</h3>
+        <h3>{t('Documents')}</h3>
         <div className={`dc-drop ${drag ? 'on' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={onDrop}>
           {files.length > 0 && (
             <ul className="dc-list">
@@ -97,11 +102,11 @@ export function LoadDocs({ load, state, api, toast, changed, demo, onPod }: {
                   <span className={`dc-ico ${f.mime === 'application/pdf' ? 'pdf' : 'img'}`}>{f.mime === 'application/pdf' ? 'PDF' : 'IMG'}</span>
                   <a href={api.fileUrl(f.id)} target="_blank" rel="noopener" className="dc-name" title={f.name}>{f.name}</a>
                   <small>{size(f.size)} · {shortDate(f.createdAt.slice(0, 10))}</small>
-                  <select aria-label="Document type" value={f.kind} onChange={(e) => void api.setFileKind(f.id, e.target.value as FileKind).then(changed)}>
-                    {FILE_KINDS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  <select aria-label={t('Document type')} value={f.kind} onChange={(e) => void api.setFileKind(f.id, e.target.value as FileKind).then(changed)}>
+                    {FILE_KINDS.map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
                   </select>
-                  <button className="dc-x" title="Delete" aria-label={`Delete ${f.name}`}
-                    onClick={() => { if (confirm(`Delete ${f.name}?`)) void api.removeFile(f.id).then(changed) }}>×</button>
+                  <button className="dc-x" title={t('Delete')} aria-label={t('Delete {name}', { name: f.name })}
+                    onClick={() => { if (confirm(t('Delete {name}?', { name: f.name }))) void api.removeFile(f.id).then(changed) }}>×</button>
                 </li>
               ))}
             </ul>
@@ -110,7 +115,7 @@ export function LoadDocs({ load, state, api, toast, changed, demo, onPod }: {
             {(['ratecon', 'bol', 'pod'] as FileKind[]).map((k) => (
               <button key={k} type="button" disabled={!!busy} onClick={() => pick(k)}>+ {kindLabel(k)}{files.some((f) => f.kind === k) ? ' ✓' : ''}</button>
             ))}
-            <span className="dc-hint">{busy || (demo ? 'Sign in to keep documents with your loads' : 'or drop PDFs and photos here')}</span>
+            <span className="dc-hint">{busy || (demo ? t('Sign in to keep documents with your loads') : t('or drop PDFs and photos here'))}</span>
           </div>
           <input ref={picker} type="file" hidden multiple accept="application/pdf,image/*"
             onChange={(e) => { if (e.target.files?.length) void add(e.target.files, nextKind.current); e.target.value = '' }} />
@@ -127,7 +132,6 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
   api: DocsApi; toast: (m: string) => void; changed: () => void; demo: boolean
 }) {
   const broker = isBroker(state)
-  const w = words(broker)
   const carrier = state.carriers.find((c) => c.id === load.carrierId)
   // A brokerage bills its customer itself; the carrier's factoring company is the carrier's business. A load can be
   // paid its own way (QuickPay, direct, COD) whatever the carrier usually does.
@@ -172,131 +176,134 @@ function InvoiceBox({ load, state, files, sent, api, toast, changed, demo }: {
     }
   }
   const send = () => {
-    if (!email(to)) return toast(`Enter the ${w.customerLower}’s billing email`)
-    void run(() => api.sendInvoice(load.id, { to: to.trim(), attach: chosen, remind, note: note.trim() || undefined, part }), (n) => `Invoice ${n} sent to ${to.trim()}`)
+    if (!email(to)) return toast(broker ? t('Enter the customer’s billing email') : t('Enter the broker’s billing email'))
+    void run(() => api.sendInvoice(load.id, { to: to.trim(), attach: chosen, remind, note: note.trim() || undefined, part }), (n) => t('Invoice {n} sent to {to}', { n, to: to.trim() }))
   }
   const sendFactor = () => {
-    if (!factor.trim()) return toast('Enter the factoring company’s name')
-    if (!email(factorTo)) return toast('Enter the factoring company’s email for invoices')
+    if (!factor.trim()) return toast(t('Enter the factoring company’s name'))
+    if (!email(factorTo)) return toast(t('Enter the factoring company’s email for invoices'))
     const cc = copyCarrier && carrier?.email && email(carrier.email) ? [carrier.email] : []
     void run(() => api.sendFactoring!(load.id, { to: factorTo.trim(), factoring: factor.trim(), cc, attach: chosen, note: note.trim() || undefined, part }),
-      (n) => `Invoice ${n} sent to ${factor.trim()}`)
+      (n) => t('Invoice {n} sent to {to}', { n, to: factor.trim() }))
   }
   const toggle = (which: 'broker' | 'factor') => {
-    if (demo) return toast(which === 'factor' ? 'Sign in to send invoices to factoring' : `Sign in to email invoices to ${w.customers.toLowerCase()}`)
-    if (which === 'factor' && !carrier) return toast('Choose the carrier of this load first')
+    if (demo) return toast(which === 'factor' ? t('Sign in to send invoices to factoring') : broker ? t('Sign in to email invoices to customers') : t('Sign in to email invoices to brokers'))
+    if (which === 'factor' && !carrier) return toast(t('Choose the carrier of this load first'))
     setOpen((x) => (x === which ? null : which))
   }
 
   const docsPicker = (
     <div className="iv-attach">
-      <span>Attach in the same PDF</span>
+      <span>{t('Attach in the same PDF')}</span>
       {files.filter((f) => f.kind !== 'carrier_rc').length ? files.filter((f) => f.kind !== 'carrier_rc').map((f) => (
         <label key={f.id}>
           <input type="checkbox" checked={attach.has(f.id)} onChange={(e) => setAttach((s) => { const n = new Set(s); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n })} />
           {kindLabel(f.kind)} · {f.name}
         </label>
-      )) : <small>No documents yet — add the rate con and POD above, they’re needed to get paid.</small>}
-      {files.length > 0 && missing && <small className="warn">No POD among the documents — most {open === 'factor' ? 'factoring companies' : w.customers.toLowerCase()} won’t pay without it.</small>}
+      )) : <small>{t('No documents yet — add the rate con and POD above, they’re needed to get paid.')}</small>}
+      {files.length > 0 && missing && <small className="warn">{open === 'factor' ? t('No POD among the documents — most factoring companies won’t pay without it.') : broker ? t('No POD among the documents — most customers won’t pay without it.') : t('No POD among the documents — most brokers won’t pay without it.')}</small>}
     </div>
   )
   const noteField = (
     <label className="ld-field">
-      <span>Note (optional)</span>
-      <textarea className="ld-notes" rows={2} value={note} placeholder={open === 'factor' ? 'Anything for the factoring company' : `Anything for the ${w.customerLower}’s accounting`} onChange={(e) => setNote(e.target.value)} />
+      <span>{t('Note (optional)')}</span>
+      <textarea className="ld-notes" rows={2} value={note} placeholder={open === 'factor' ? t('Anything for the factoring company') : broker ? t('Anything for the customer’s accounting') : t('Anything for the broker’s accounting')} onChange={(e) => setNote(e.target.value)} />
     </label>
   )
   const factorBtn = !broker && (api.sendFactoring || demo) ? (
     <button className={factors ? 'primary' : ''} onClick={() => toggle('factor')}>
-      {factors ? `Send to ${carrier?.factoring || 'factoring'}` : 'Send to factoring'}
+      {factors && carrier?.factoring ? t('Send to {name}', { name: carrier.factoring }) : t('Send to factoring')}
     </button>
   ) : null
 
   return (
     <section>
-      <h3>Invoice</h3>
-      {pay === 'cod' && !broker && <p className="iv-note"><Icon name="cash" size={15} /><span>Paid COD — the driver collects <b>{usd(codPart(load))}</b> at delivery. No invoice to the {w.customerLower} is needed.</span></p>}
-      {pay !== 'cod' && codPart(load) > 0 && <p className="iv-note"><Icon name="cash" size={15} /><span>The driver collects <b>{usd(codPart(load))}</b> COD; the invoice bills the rest: <b>{usd(billed(load))}</b>.</span></p>}
-      {factors && carrier?.factoringAuto && !sent && <p className="iv-note"><Icon name="zap" size={15} /><span>Goes to {carrier.factoring} by itself as soon as the signed POD is added. <a className="help-link" href="/help/factoring" target="_blank" rel="noopener">How it works</a></span></p>}
-      {load.extrasInvoicedOn && <p className="iv-note ok"><Icon name="check" size={15} /><span>Accessorials billed on their own invoice (INV-{String(load.id).padStart(5, '0')}-A) on {shortDate(load.extrasInvoicedOn)}. The main invoice bills the linehaul.</span></p>}
+      <h3>{t('Invoice')}</h3>
+      {pay === 'cod' && !broker && <p className="iv-note"><Icon name="cash" size={15} /><span>{rich(t('Paid COD — the driver collects {sum} at delivery. No invoice to the broker is needed.'), { sum: <b>{usd(codPart(load))}</b> })}</span></p>}
+      {pay !== 'cod' && codPart(load) > 0 && <p className="iv-note"><Icon name="cash" size={15} /><span>{rich(t('The driver collects {cod} COD; the invoice bills the rest: {rest}.'), { cod: <b>{usd(codPart(load))}</b>, rest: <b>{usd(billed(load))}</b> })}</span></p>}
+      {factors && carrier?.factoringAuto && !sent && <p className="iv-note"><Icon name="zap" size={15} /><span>{t('Goes to {name} by itself as soon as the signed POD is added.', { name: carrier.factoring ?? '' })} <a className="help-link" href={lp('/help/factoring')} target="_blank" rel="noopener">{t('How it works')}</a></span></p>}
+      {load.extrasInvoicedOn && <p className="iv-note ok"><Icon name="check" size={15} /><span>{t('Accessorials billed on their own invoice ({number}) on {date}. The main invoice bills the linehaul.', { number: `INV-${String(load.id).padStart(5, '0')}-A`, date: shortDate(load.extrasInvoicedOn) })}</span></p>}
       {canSplit && (
         <label className="iv-remind iv-part">
           <input type="checkbox" checked={part === 'extras'} onChange={(e) => setPart(e.target.checked ? 'extras' : 'all')} />
-          Bill only the accessorials now ({usd(acc)}: TONU, detention, winch, storage…) on a separate invoice — the linehaul goes later
+          {t('Bill only the accessorials now ({sum}: TONU, detention, winch, storage…) on a separate invoice — the linehaul goes later', { sum: usd(acc) })}
         </label>
       )}
       {sent && (
         <p className="iv-sent">
-          ✓ <b>{sent.number}</b> sent to {sent.sentTo} on {shortDate(sent.sentAt.slice(0, 10))}
-          {sent.reminders > 0 && ` · ${sent.reminders} ${sent.reminders === 1 ? 'reminder' : 'reminders'} sent`}
+          {rich(t('✓ {number} sent to {to} on {date}'), { number: <b>{sent.number}</b>, to: sent.sentTo, date: shortDate(sent.sentAt.slice(0, 10)) })}
+          {sent.reminders > 0 && ` · ${tn(sent.reminders, '{n} reminder sent', '{n} reminders sent')}`}
           {sent.sentTo !== carrier?.factoringEmail && (
             <label className="iv-remind">
               <input type="checkbox" checked={sent.remind} onChange={(e) => void api.setInvoiceReminders(load.id, e.target.checked).then(changed)} />
-              Remind the {w.customerLower} while unpaid
+              {broker ? t('Remind the customer while unpaid') : t('Remind the broker while unpaid')}
             </label>
           )}
         </p>
       )}
       <div className="iv-actions">
         <a className={`btn ${demo ? 'disabled' : ''}`} href={demo ? undefined : api.invoicePdfUrl(load.id, chosen, part)} target="_blank" rel="noopener"
-          onClick={(e) => { if (demo) { e.preventDefault(); toast('Sign in to make invoices') } }}>Preview PDF</a>
+          onClick={(e) => { if (demo) { e.preventDefault(); toast(t('Sign in to make invoices')) } }}>{t('Preview PDF')}</a>
         {factors && factorBtn}
         <button className={factors ? '' : 'primary'} onClick={() => toggle('broker')}>
-          {part === 'extras' ? `Email accessorials invoice to ${w.customerLower}` : sent && !factors ? 'Send again' : `Email invoice to ${w.customerLower}`}
+          {part === 'extras' ? (broker ? t('Email accessorials invoice to customer') : t('Email accessorials invoice to broker'))
+            : sent && !factors ? t('Send again') : broker ? t('Email invoice to customer') : t('Email invoice to broker')}
         </button>
         {!factors && factorBtn}
       </div>
       {open === 'broker' && (
         <div className="iv-form">
           <label className="ld-field">
-            <span>{w.customer} billing email</span>
+            <span>{broker ? t('Customer billing email') : t('Broker billing email')}</span>
             <div className="ld-input"><input type="email" value={to} placeholder="ap@broker.com" onChange={(e) => setTo(e.target.value)} autoFocus /></div>
           </label>
           {docsPicker}
           {noteField}
           <label className="iv-remind">
             <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} />
-            Remind the {w.customerLower} if unpaid after 30 days (up to 3 polite emails, a week apart; replies come to you)
+            {broker ? t('Remind the customer if unpaid after 30 days (up to 3 polite emails, a week apart; replies come to you)') : t('Remind the broker if unpaid after 30 days (up to 3 polite emails, a week apart; replies come to you)')}
           </label>
           <div className="iv-actions">
-            <button className="ghost" onClick={() => setOpen(null)}>Cancel</button>
-            <button className="primary" disabled={sending} onClick={send}>{sending ? 'Sending…' : 'Send invoice'}</button>
+            <button className="ghost" onClick={() => setOpen(null)}>{t('Cancel')}</button>
+            <button className="primary" disabled={sending} onClick={send}>{sending ? t('Sending…') : t('Send invoice')}</button>
           </div>
-          <small className="iv-small">Sent from HaulPanel in {broker ? state.company?.name || 'your company' : carrier?.name ?? 'your company'}’s name; the {w.customerLower}’s replies go to {state.user.email}. {part === 'extras' ? 'The load stays as it is; its main invoice will bill the linehaul.' : 'The load is marked invoiced.'}</small>
+          <small className="iv-small">{broker
+            ? t('Sent from HaulPanel in {company}’s name; the customer’s replies go to {email}.', { company: state.company?.name || t('your company'), email: state.user.email })
+            : t('Sent from HaulPanel in {company}’s name; the broker’s replies go to {email}.', { company: carrier?.name || t('your company'), email: state.user.email })} {part === 'extras' ? t('The load stays as it is; its main invoice will bill the linehaul.') : t('The load is marked invoiced.')}</small>
         </div>
       )}
       {open === 'factor' && (
         <div className="iv-form">
           <div className="iv-row">
             <label className="ld-field">
-              <span>Factoring company</span>
+              <span>{t('Factoring company')}</span>
               <div className="ld-input"><input value={factor} placeholder="RTS Financial" onChange={(e) => setFactor(e.target.value)} autoFocus={!factor} /></div>
             </label>
             <label className="ld-field">
-              <span>Their email for invoices</span>
+              <span>{t('Their email for invoices')}</span>
               <div className="ld-input"><input type="email" value={factorTo} placeholder="invoices@factor.com" onChange={(e) => setFactorTo(e.target.value)} autoFocus={!!factor} /></div>
             </label>
           </div>
-          {!carrier?.factoringEmail && <small className="iv-small">It’s in the carrier’s factoring portal or welcome email (often “submit invoices to …”). Saved on {carrier?.name ?? 'the carrier'} for next time.</small>}
+          {!carrier?.factoringEmail && <small className="iv-small">{carrier ? t('It’s in the carrier’s factoring portal or welcome email (often “submit invoices to …”). Saved on {name} for next time.', { name: carrier.name }) : t('It’s in the carrier’s factoring portal or welcome email (often “submit invoices to …”). Saved on the carrier for next time.')}</small>}
           {docsPicker}
           {noteField}
           {carrier?.email && (
             <label className="iv-remind">
               <input type="checkbox" checked={copyCarrier} onChange={(e) => setCopyCarrier(e.target.checked)} />
-              Copy the carrier ({carrier.email})
+              {t('Copy the carrier ({email})', { email: carrier.email })}
             </label>
           )}
           {carrier && api.setFactoringAuto && (
             <label className="iv-remind">
               <input type="checkbox" checked={!!carrier.factoringAuto} onChange={(e) => void api.setFactoringAuto!(carrier, e.target.checked).then(changed)} />
-              From now on, send {carrier.name}’s packets by themselves when the signed POD is added
+              {t('From now on, send {name}’s packets by themselves when the signed POD is added', { name: carrier.name })}
             </label>
           )}
           <div className="iv-actions">
-            <button className="ghost" onClick={() => setOpen(null)}>Cancel</button>
-            <button className="primary" disabled={sending} onClick={sendFactor}>{sending ? 'Sending…' : `Send to ${factor.trim() || 'factoring'}`}</button>
+            <button className="ghost" onClick={() => setOpen(null)}>{t('Cancel')}</button>
+            <button className="primary" disabled={sending} onClick={sendFactor}>{sending ? t('Sending…') : factor.trim() ? t('Send to {name}', { name: factor.trim() }) : t('Send to factoring')}</button>
           </div>
-          <small className="iv-small">One PDF: the invoice (“Remit payment to {factor.trim() || 'the factoring company'}”), then the documents you picked. The load is marked invoiced; the factoring company collects from the broker, so no reminders go to the broker.</small>
+          <small className="iv-small">{t('One PDF: the invoice (“Remit payment to {name}”), then the documents you picked. The load is marked invoiced; the factoring company collects from the broker, so no reminders go to the broker.', { name: factor.trim() || 'the factoring company' })}</small>
         </div>
       )}
     </section>
@@ -317,14 +324,14 @@ function CarrierRcBox({ load, state, files, api, toast, changed, demo }: {
   const [note, setNote] = useState('')
   const [sending, setSending] = useState(false)
   useEffect(() => { setTo(carrier?.email ?? '') }, [carrier?.id, carrier?.email])
-  const missing = !carrier ? 'Pick the carrier above first' : !(load.carrierPay && load.carrierPay > 0) ? 'Enter the carrier pay first' : ''
+  const missing = !carrier ? t('Pick the carrier above first') : !(load.carrierPay && load.carrierPay > 0) ? t('Enter the carrier pay first') : ''
   const send = async () => {
     if (!api.sendCarrierRc) return
-    if (!/^\S+@\S+\.\S{2,}$/.test(to.trim())) return toast('Enter the carrier’s email')
+    if (!/^\S+@\S+\.\S{2,}$/.test(to.trim())) return toast(t('Enter the carrier’s email'))
     setSending(true)
     try {
       const r = await api.sendCarrierRc(load.id, to.trim(), note.trim() || undefined)
-      toast(`Rate con ${r.number} sent to ${r.to}`)
+      toast(t('Rate con {n} sent to {to}', { n: r.number, to: r.to }))
       setOpen(false)
       changed()
     } catch (e) {
@@ -335,31 +342,31 @@ function CarrierRcBox({ load, state, files, api, toast, changed, demo }: {
   }
   return (
     <section>
-      <h3>Rate con to the carrier</h3>
-      {sent && <p className="iv-sent">✓ Sent {shortDate(sent.createdAt.slice(0, 10))} · <a href={api.fileUrl(sent.id)} target="_blank" rel="noopener">{sent.name}</a></p>}
+      <h3>{t('Rate con to the carrier')}</h3>
+      {sent && <p className="iv-sent">{t('✓ Sent {date}', { date: shortDate(sent.createdAt.slice(0, 10)) })} · <a href={api.fileUrl(sent.id)} target="_blank" rel="noopener">{sent.name}</a></p>}
       <div className="iv-actions">
         <a className={`btn ${demo || missing ? 'disabled' : ''}`} href={demo || missing || !api.carrierRcUrl ? undefined : api.carrierRcUrl(load.id)} target="_blank" rel="noopener"
-          onClick={(e) => { if (demo || missing) { e.preventDefault(); toast(demo ? 'Sign in to make rate cons' : missing) } }}>Preview PDF</a>
-        <button className={sent ? '' : 'primary'} onClick={() => { if (demo) return toast('Sign in to send rate cons'); if (missing) return toast(missing); setOpen((x) => !x) }}>
-          {sent ? 'Send again' : `Email to ${carrier?.name ?? 'the carrier'}`}
+          onClick={(e) => { if (demo || missing) { e.preventDefault(); toast(demo ? t('Sign in to make rate cons') : missing) } }}>{t('Preview PDF')}</a>
+        <button className={sent ? '' : 'primary'} onClick={() => { if (demo) return toast(t('Sign in to send rate cons')); if (missing) return toast(missing); setOpen((x) => !x) }}>
+          {sent ? t('Send again') : carrier ? t('Email to {name}', { name: carrier.name }) : t('Email to the carrier')}
         </button>
       </div>
-      {!sent && <small className="iv-small">{missing || `${carrier!.name} · ${usd(load.carrierPay ?? 0)} · the customer never sees this document`}</small>}
+      {!sent && <small className="iv-small">{missing || `${carrier!.name} · ${usd(load.carrierPay ?? 0)} · ${t('the customer never sees this document')}`}</small>}
       {open && (
         <div className="iv-form">
           <label className="ld-field">
-            <span>Carrier email</span>
+            <span>{t('Carrier email')}</span>
             <div className="ld-input"><input type="email" value={to} placeholder="dispatch@carrier.com" onChange={(e) => setTo(e.target.value)} autoFocus /></div>
           </label>
           <label className="ld-field">
-            <span>Note (optional)</span>
-            <textarea className="ld-notes" rows={2} value={note} placeholder="Appointment, contact at pickup…" onChange={(e) => setNote(e.target.value)} />
+            <span>{t('Note (optional)')}</span>
+            <textarea className="ld-notes" rows={2} value={note} placeholder={t('Appointment, contact at pickup…')} onChange={(e) => setNote(e.target.value)} />
           </label>
           <div className="iv-actions">
-            <button className="ghost" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="primary" disabled={sending} onClick={() => void send()}>{sending ? 'Sending…' : 'Send rate con'}</button>
+            <button className="ghost" onClick={() => setOpen(false)}>{t('Cancel')}</button>
+            <button className="primary" disabled={sending} onClick={() => void send()}>{sending ? t('Sending…') : t('Send rate con')}</button>
           </div>
-          <small className="iv-small">One PDF with the lane, dates, carrier pay and the load notes as instructions, and a line for the carrier to sign. Replies go to {state.user.email}; a copy is kept with the load.</small>
+          <small className="iv-small">{t('One PDF with the lane, dates, carrier pay and the load notes as instructions, and a line for the carrier to sign. Replies go to {email}; a copy is kept with the load.', { email: state.user.email })}</small>
         </div>
       )}
     </section>

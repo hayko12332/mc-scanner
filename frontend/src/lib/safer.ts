@@ -1,13 +1,15 @@
 import { api, ApiError } from '../api'
+import { t } from '../i18n'
 import type { Carrier, SaferSnapshot, ScannedCarrier, LeadKind } from '../types'
 import { sleep } from './format'
 
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname)
 
 async function countdown(seconds: number, message: string, signal: AbortSignal, onStatus: (text: string) => void) {
+  // Developer hint, only on a local run: stays in English.
   const hint = isLocal ? ' If this never clears on a local run, make sure a US VPN is on.' : ''
   for (let s = seconds; s > 0; s--) {
-    onStatus(`${message} Resuming automatically in ${s} s…${hint}`)
+    onStatus(t('{message} Resuming automatically in {s} s…', { message, s }) + hint)
     await sleep(1000, signal)
   }
 }
@@ -50,7 +52,8 @@ export async function verifyWithSafer(
     while (next < mcs.length) {
       const mc = mcs[next++]
       results.set(mc, await checkSafer(mc, workers.signal, onStatus))
-      onStatus(`Verifying carriers on SAFER: ${++done} of ${mcs.length}…`)
+      const v = { done: ++done, total: mcs.length }
+      onStatus(kind === 'broker' ? t('Verifying brokers on SAFER: {done} of {total}…', v) : t('Verifying carriers on SAFER: {done} of {total}…', v))
     }
   }
   try {

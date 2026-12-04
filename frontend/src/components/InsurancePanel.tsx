@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Loading, SkLines } from './Skeleton'
 import { api } from '../api'
 import { formatDate, formatMoney } from '../lib/format'
+import { t } from '../i18n'
 import type { Insurance, Policy } from '../types'
 
 // Insurance rarely changes within a session; load each MC once.
@@ -20,17 +21,17 @@ function PolicyTable({ policies, lastColumn }: { policies: Policy[]; lastColumn:
           <div className="policy-top">
             <b>{p.type || '—'}</b>
             <span className="policy-amt">
-              {formatMoney(p.amount)}{p.underlying ? ` (underlying ${formatMoney(p.underlying)})` : ''}
+              {formatMoney(p.amount)}{p.underlying ? ` ${t('(underlying {amount})', { amount: formatMoney(p.underlying) })}` : ''}
             </span>
           </div>
           <div className="policy-co">{p.company || '—'}</div>
           <div className="policy-meta">
-            <span>Policy <b>{p.policyNumber || '—'}</b></span>
-            <span>Effective <b>{formatDate(p.effectiveDate)}</b></span>
-            {p.cancelledDate && <span>Cancelled <b>{formatDate(p.cancelledDate)}</b></span>}
+            <span>{t('Policy')} <b>{p.policyNumber || '—'}</b></span>
+            <span>{t('Effective')} <b>{formatDate(p.effectiveDate)}</b></span>
+            {p.cancelledDate && <span>{t('Cancelled')} <b>{formatDate(p.cancelledDate)}</b></span>}
             {lastColumn === 'Posted'
-              ? <span>Posted <b>{formatDate(p.postedDate)}</b></span>
-              : p.reason && <span>Reason <b>{p.reason}</b></span>}
+              ? <span>{t('Posted')} <b>{formatDate(p.postedDate)}</b></span>
+              : p.reason && <span>{t('Reason')} <b>{p.reason}</b></span>}
           </div>
         </div>
       ))}
@@ -51,21 +52,21 @@ export function InsurancePanel({ mc }: { mc: number }) {
     return () => { live = false }
   }, [mc])
 
-  if (error) return <div className="muted">Could not load: {error}</div>
-  if (!insurance) return <Loading label="Loading insurance…"><SkLines lines={3} /></Loading>
+  if (error) return <div className="muted">{t('Could not load: {error}', { error })}</div>
+  if (!insurance) return <Loading label={t('Loading insurance…')}><SkLines lines={3} /></Loading>
   return (
     <div>
       {insurance.current.length
         ? <PolicyTable policies={insurance.current} lastColumn="Posted" />
-        : <div className="muted">No active policies.</div>}
+        : <div className="muted">{t('No active policies.')}</div>}
       <p className="note">
         {insurance.source === 'Motus'
-          ? 'Source: Motus (current FMCSA system).'
-          : 'Source: legacy L&I file — it has received no new filings since May 2026, so this may be out of date.'}
+          ? t('Source: Motus (current FMCSA system).')
+          : t('Source: legacy L&I file — it has received no new filings since May 2026, so this may be out of date.')}
       </p>
       {insurance.past.length > 0 && (
         <details className="past-policies">
-          <summary>Past policies ({insurance.past.length})</summary>
+          <summary>{t('Past policies ({n})', { n: insurance.past.length })}</summary>
           <PolicyTable policies={insurance.past} lastColumn="Reason" />
         </details>
       )}

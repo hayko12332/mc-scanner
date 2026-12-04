@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
-import { daysBetween, gross, margin, overdueDays, shortDate, usd, type CrmState, type Load } from '../../lib/crm'
+import { daysBetween, gross, margin, overdueDays, shortDate, STATUSES, usd, type CrmState, type Load } from '../../lib/crm'
+import { t, tn } from '../../i18n'
 import { Icon } from '../Icon'
 import { place } from './LoadsTable'
 
@@ -10,6 +11,8 @@ interface Customer {
   key: string; name: string; loads: Load[]; gross: number; margin: number; priced: number
   open: number; overdue: number; last: string; payDays: number | null; email: string
 }
+
+const statusLabel = (s: string) => STATUSES.find((x) => x.id === s)?.label ?? s
 
 export function CustomersView({ state, openLoad }: { state: CrmState; openLoad: (id: number) => void }) {
   const [q, setQ] = useState('')
@@ -41,18 +44,18 @@ export function CustomersView({ state, openLoad }: { state: CrmState; openLoad: 
   return (
     <div className="lt">
       <div className="lt-filters">
-        <label className="lt-search"><Icon name="search" size={14} /><input placeholder="Search customers or emails…" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <label className="lt-search"><Icon name="search" size={14} /><input placeholder={t('Search customers or emails…')} value={q} onChange={(e) => setQ(e.target.value)} /></label>
       </div>
       <div className="lt-scroll">
         <table className="lt-table pv-table">
           <thead>
             <tr>
-              <th>Customer</th><th>Billing email</th><th className="num">Loads</th><th className="num">Revenue</th><th className="num">Margin</th>
-              <th className="num">Open</th><th className="num">Pays in</th><th className="num">Last load</th>
+              <th>{t('Customer')}</th><th>{t('Billing email')}</th><th className="num">{t('Loads')}</th><th className="num">{t('Revenue')}</th><th className="num">{t('Margin')}</th>
+              <th className="num">{t('Open')}</th><th className="num">{t('Pays in')}</th><th className="num">{t('Last load')}</th>
             </tr>
           </thead>
           <tbody>
-            {!list.length && <tr className="lt-empty"><td colSpan={8}>{rows.length ? 'No customer matches.' : 'No customers yet — they appear here from your loads (the Customer field of each load).'}</td></tr>}
+            {!list.length && <tr className="lt-empty"><td colSpan={8}>{rows.length ? t('No customer matches.') : t('No customers yet — they appear here from your loads (the Customer field of each load).')}</td></tr>}
             {list.map((r) => (
               <Fragment key={r.key}>
                 <tr className="lt-row cu-row" onClick={() => setShown((x) => (x === r.key ? null : r.key))}>
@@ -61,8 +64,8 @@ export function CustomersView({ state, openLoad }: { state: CrmState; openLoad: 
                   <td className="num">{r.loads.length}</td>
                   <td className="num strong">{usd(Math.round(r.gross))}</td>
                   <td className="num">{r.priced ? `${usd(Math.round(r.margin))}${r.gross ? ` · ${Math.round((r.margin / r.loads.filter((l) => margin(l) != null).reduce((s, l) => s + gross(l), 0)) * 100)}%` : ''}` : '—'}</td>
-                  <td className={`num ${r.overdue ? 'bad' : ''}`} title={r.overdue ? `${usd(Math.round(r.overdue))} overdue` : undefined}>{r.open ? usd(Math.round(r.open)) : '—'}</td>
-                  <td className="num">{r.payDays != null ? `${r.payDays} days` : '—'}</td>
+                  <td className={`num ${r.overdue ? 'bad' : ''}`} title={r.overdue ? t('{amount} overdue', { amount: usd(Math.round(r.overdue)) }) : undefined}>{r.open ? usd(Math.round(r.open)) : '—'}</td>
+                  <td className="num">{r.payDays != null ? tn(r.payDays, '{n} day', '{n} days') : '—'}</td>
                   <td className="num">{r.last ? shortDate(r.last) : '—'}</td>
                 </tr>
                 {shown === r.key && (
@@ -71,10 +74,10 @@ export function CustomersView({ state, openLoad }: { state: CrmState; openLoad: 
                       <ul>
                         {r.loads.slice(0, 20).map((l) => (
                           <li key={l.id}><button type="button" className="w-link" onClick={() => openLoad(l.id)}>
-                            {shortDate(l.date)}{l.pro ? ` · #${l.pro}` : ''} · {place(l.origin) || '—'} → {place(l.destination) || '—'} · {usd(gross(l))}{margin(l) != null ? ` · margin ${usd(Math.round(margin(l)!))}` : ''} · {l.status.replace('_', ' ')}
+                            {shortDate(l.date)}{l.pro ? ` · #${l.pro}` : ''} · {place(l.origin) || '—'} → {place(l.destination) || '—'} · {usd(gross(l))}{margin(l) != null ? ` · ${t('margin {amount}', { amount: usd(Math.round(margin(l)!)) })}` : ''} · {statusLabel(l.status)}
                           </button></li>
                         ))}
-                        {r.loads.length > 20 && <li className="pv-muted">and {r.loads.length - 20} more on the Loads tab</li>}
+                        {r.loads.length > 20 && <li className="pv-muted">{t('and {n} more on the Loads tab', { n: r.loads.length - 20 })}</li>}
                       </ul>
                     </td>
                   </tr>
@@ -85,7 +88,7 @@ export function CustomersView({ state, openLoad }: { state: CrmState; openLoad: 
           {list.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={2}>{list.length} {list.length === 1 ? 'customer' : 'customers'}</td>
+                <td colSpan={2}>{tn(list.length, '{n} customer', '{n} customers')}</td>
                 <td className="num">{total((r) => r.loads.length)}</td>
                 <td className="num wk-gross">{usd(Math.round(total((r) => r.gross)))}</td>
                 <td className="num">{usd(Math.round(total((r) => r.margin)))}</td>

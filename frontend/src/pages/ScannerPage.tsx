@@ -15,7 +15,8 @@ import { crm } from '../lib/crm'
 import { copyForSheets, downloadCsv, downloadVcf, downloadXlsx, onExportNotice, printCallSheet } from '../lib/export'
 import { formatPhone } from '../lib/format'
 import { loadState, saveState } from '../lib/storage'
-import { KIND_NOUN, type LeadKind } from '../types'
+import type { LeadKind } from '../types'
+import { t, tn } from '../i18n'
 
 const KIND_KEY = 'leadhaul.leadKind'
 const readKind = (): LeadKind => { try { return localStorage.getItem(KIND_KEY) === 'broker' ? 'broker' : 'carrier' } catch { return 'carrier' } }
@@ -100,7 +101,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
       for (let i = 0; i < want.length && !stop; i += 300) {
         try {
           const got = await crm.leadTrailers(want.slice(i, i + 300).map((c) => ({ dot: c.dot, mc: c.mc, legalName: c.legalName, dbaName: c.dbaName, email: c.email })))
-          setTrailers((m) => { const n = new Map(m); for (const t of got) n.set(t.dot, t); return n })
+          setTrailers((m) => { const n = new Map(m); for (const info of got) n.set(info.dot, info); return n })
         } catch { want.slice(i, i + 300).forEach((c) => asked.current.delete(c.dot)) }
       }
     })()
@@ -109,7 +110,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   const tagTrailer = useCallback((dot: string, kind: TrailerInfo['kind']) => {
     setTrailers((m) => new Map(m).set(dot, kind ? { dot, kind, source: 'your tag', sure: true } : { dot, kind: '', source: '', sure: false }))
     track('trailer_tag', { kind })
-    void crm.tagTrailer(dot, kind).catch(() => toast('Could not save the tag, try again'))
+    void crm.tagTrailer(dot, kind).catch(() => toast(t('Could not save the tag, try again')))
   }, [toast])
   const visible = useMemo(() => visibleRaw.filter((c) => trailerPasses(scanFilters, trailers.get(String(Number(c.dot))))), [visibleRaw, scanFilters, trailers])
   const leadsVisible = useMemo(() => leadsRaw.filter((c) => trailerPasses(leadFilters, trailers.get(String(Number(c.dot))))), [leadsRaw, leadFilters, trailers])
@@ -124,9 +125,10 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     void leads.start(days)
   }
 
-  const copyAll = (values: string[], noun: string) => {
+  /** `noun` names the list for analytics (English); `label` gives the toast its "5 emails". */
+  const copyAll = (values: string[], noun: string, label: (n: number) => string) => {
     const unique = [...new Set(values.filter(Boolean))]
-    copy(unique.join('\n'), `${unique.length} ${noun}`)
+    copy(unique.join('\n'), label(unique.length))
     track('copy_all', { what: noun, count: unique.length })
   }
 
@@ -192,14 +194,14 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     <>
       {!embedded && <ToolHero mode={mode} />}
       <section id="scanner" className="section-anchor tools">
-        {!embedded && <div className="mode-tabs" role="tablist" aria-label="Mode">
+        {!embedded && <div className="mode-tabs" role="tablist" aria-label={t('Mode')}>
           <a href="#/leads" role="tab" aria-selected={isLeads} className={isLeads ? 'on' : ''}>
             <Icon name="zap" size={18} />
-            <span><b>New MC leads <span className="new-tag">NEW</span></b><small>Carriers and brokers that just got authority</small></span>
+            <span><b>{t('New MC leads')} <span className="new-tag">{t('NEW')}</span></b><small>{t('Carriers and brokers that just got authority')}</small></span>
           </a>
           <a href="#/scan" role="tab" aria-selected={!isLeads} className={!isLeads ? 'on' : ''}>
             <Icon name="scan" size={18} />
-            <span><b>Scan MC range</b><small>Walk MC numbers one by one</small></span>
+            <span><b>{t('Scan MC range')}</b><small>{t('Walk MC numbers one by one')}</small></span>
           </a>
         </div>}
         {isLeads ? (
@@ -244,11 +246,11 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
           <ResultsTable
             carriers={shown}
             running={runningNow}
-            noun={isLeads ? `new ${KIND_NOUN[kindNow][0]}` : KIND_NOUN[kindNow][0]}
-            nouns={KIND_NOUN[kindNow]}
+            kind={kindNow}
+            leads={isLeads}
             onCopy={(text) => copy(text)}
             onExport={(format) => {
-              if (!shown.length) return toast('No data')
+              if (!shown.length) return toast(t('No data'))
               track('csv_export', { rows: shown.length, mode, format })
               if (format === 'xlsx') downloadXlsx(shown)
               else if (format === 'csv') downloadCsv(shown)
@@ -263,11 +265,11 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
             trailers={filters.cargo === CAR_HAULERS && me ? trailers : undefined}
             onTagTrailer={tagTrailer}
             onCopyList={(kind, list) => kind === 'emails'
-              ? copyAll(list.map((c) => c.email), 'new emails')
-              : copyAll(list.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'new phones')}
-            onCopyEmails={() => copyAll(shown.map((c) => c.email), 'emails')}
-            onCopyPhones={() => copyAll(shown.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'phones')}
-            onClear={() => confirm('Delete all found records?') && (isLeads ? leads.clear() : scanner.clear())}
+              ? copyAll(list.map((c) => c.email), 'new emails', (n) => tn(n, '{n} new email', '{n} new emails'))
+              : copyAll(list.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'new phones', (n) => tn(n, '{n} new phone', '{n} new phones'))}
+            onCopyEmails={() => copyAll(shown.map((c) => c.email), 'emails', (n) => tn(n, '{n} email', '{n} emails'))}
+            onCopyPhones={() => copyAll(shown.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'phones', (n) => tn(n, '{n} phone', '{n} phones'))}
+            onClear={() => confirm(t('Delete all found records?')) && (isLeads ? leads.clear() : scanner.clear())}
           />
           {!isLeads && <StatsBar
             current={scanner.current}
@@ -283,7 +285,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
         <SheetsDialog
           {...sheets}
           onClose={() => setSheets(null)}
-          onCopyAgain={() => copyForSheets(shown).then(() => toast('Copied again'), () => setSheets({ rows: shown.length, copied: false }))}
+          onCopyAgain={() => copyForSheets(shown).then(() => toast(t('Copied again')), () => setSheets({ rows: shown.length, copied: false }))}
           onDownload={(f) => { track('csv_export', { rows: shown.length, mode, format: f, from: 'sheets' }); (f === 'xlsx' ? downloadXlsx : downloadCsv)(shown); setSheets(null) }}
         />
       )}
@@ -296,16 +298,16 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
 
 const HERO = {
   leads: {
-    chip: 'Updated daily from FMCSA',
-    title: <>New MC leads <span>with phone and email</span></>,
-    lead: 'Carriers and freight brokers that just got their operating authority — most of them don’t have a dispatcher yet. Pick a period, get the list, then call or export it.',
-    facts: ['150+ new carriers a day', 'Phone and email for each', 'Excel, Sheets and CSV export'],
+    chip: t('Updated daily from FMCSA'),
+    title: <>{t('New MC leads')} <span>{t('with phone and email')}</span></>,
+    lead: t('Carriers and freight brokers that just got their operating authority — most of them don’t have a dispatcher yet. Pick a period, get the list, then call or export it.'),
+    facts: [t('150+ new carriers a day'), t('Phone and email for each'), t('Excel, Sheets and CSV export')],
   },
   range: {
-    chip: 'Verified live on SAFER',
-    title: <>MC scanner <span>for any MC range</span></>,
-    lead: 'Walk MC numbers one by one and keep only authorized carriers or freight brokers with a phone and email — each one re-checked on SAFER.',
-    facts: ['Carriers or brokers', 'Live SAFER check', 'Excel, Sheets and CSV export'],
+    chip: t('Verified live on SAFER'),
+    title: <>{t('MC scanner')} <span>{t('for any MC range')}</span></>,
+    lead: t('Walk MC numbers one by one and keep only authorized carriers or freight brokers with a phone and email — each one re-checked on SAFER.'),
+    facts: [t('Carriers or brokers'), t('Live SAFER check'), t('Excel, Sheets and CSV export')],
   },
 }
 
@@ -323,32 +325,33 @@ function ToolHero({ mode }: { mode: 'leads' | 'range' }) {
 }
 
 /** Made-up rows that show what the list looks like before signing in; contacts stay hidden. */
+const trucks = (n: number) => tn(n, '{n} truck', '{n} trucks')
 const SAMPLE = [
-  ['Ridge Line Transport LLC', 'Dallas, TX', '3 trucks'],
-  ['Blue Mesa Freight Inc', 'Phoenix, AZ', '1 truck'],
-  ['Great Lakes Haulers LLC', 'Toledo, OH', '2 trucks'],
-  ['Peach State Logistics LLC', 'Atlanta, GA', '1 truck'],
-  ['Silver Creek Carriers LLC', 'Reno, NV', '4 trucks'],
+  ['Ridge Line Transport LLC', 'Dallas, TX', trucks(3)],
+  ['Blue Mesa Freight Inc', 'Phoenix, AZ', trucks(1)],
+  ['Great Lakes Haulers LLC', 'Toledo, OH', trucks(2)],
+  ['Peach State Logistics LLC', 'Atlanta, GA', trucks(1)],
+  ['Silver Creek Carriers LLC', 'Reno, NV', trucks(4)],
 ]
 const SAMPLE_BROKERS = [
-  ['Northline Freight Brokerage LLC', 'Chicago, IL', 'Broker'],
-  ['Coastal Lane Logistics Inc', 'Savannah, GA', 'Broker'],
-  ['Prairie Route Shipping LLC', 'Omaha, NE', 'Broker'],
-  ['Summit Cargo Partners LLC', 'Denver, CO', 'Broker'],
-  ['Harbor Point Logistics LLC', 'Tacoma, WA', 'Broker'],
+  ['Northline Freight Brokerage LLC', 'Chicago, IL', t('Broker')],
+  ['Coastal Lane Logistics Inc', 'Savannah, GA', t('Broker')],
+  ['Prairie Route Shipping LLC', 'Omaha, NE', t('Broker')],
+  ['Summit Cargo Partners LLC', 'Denver, CO', t('Broker')],
+  ['Harbor Point Logistics LLC', 'Tacoma, WA', t('Broker')],
 ]
 
 function ResultsPreview({ kind, onUnlock }: { kind: LeadKind; onUnlock: () => void }) {
   const rows = kind === 'broker' ? SAMPLE_BROKERS : SAMPLE
   return (
-    <section className="preview" aria-label="Example of the results">
+    <section className="preview" aria-label={t('Example of the results')}>
       <div className="preview-head">
-        <h3>What you get</h3>
-        <span>Example rows · the real list loads after you sign in</span>
+        <h3>{t('What you get')}</h3>
+        <span>{t('Example rows · the real list loads after you sign in')}</span>
       </div>
       <div className="preview-body">
         <table className="results preview-table">
-          <thead><tr><th>Company</th><th>MC</th><th>Location</th><th>Fleet</th><th>Phone</th><th>Email</th><th>Authority</th></tr></thead>
+          <thead><tr><th>{t('Company')}</th><th>MC</th><th>{t('Location')}</th><th>{t('Fleet')}</th><th>{t('Phone')}</th><th>{t('Email')}</th><th>{t('Authority')}</th></tr></thead>
           <tbody>
             {rows.map(([name, place, fleet], i) => (
               <tr key={name}>
@@ -358,16 +361,16 @@ function ResultsPreview({ kind, onUnlock }: { kind: LeadKind; onUnlock: () => vo
                 <td>{fleet}</td>
                 <td><span className="hidden-val">(000) 000-0000</span></td>
                 <td><span className="hidden-val">name@company.com</span></td>
-                <td><span className="preview-ok"><Icon name="check" size={13} />Active</span></td>
+                <td><span className="preview-ok"><Icon name="check" size={13} />{t('Active')}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
         <div className="preview-lock">
           <div>
-            <b>Phone and email for every {kind === 'broker' ? 'broker' : 'carrier'}</b>
-            <span>Free account · No credit card</span>
-            <button className="primary" onClick={onUnlock}><Icon name="zap" size={15} />Show the real list</button>
+            <b>{kind === 'broker' ? t('Phone and email for every broker') : t('Phone and email for every carrier')}</b>
+            <span>{t('Free account · No credit card')}</span>
+            <button className="primary" onClick={onUnlock}><Icon name="zap" size={15} />{t('Show the real list')}</button>
           </div>
         </div>
       </div>

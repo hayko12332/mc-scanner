@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { api, ApiError } from '../api'
 import { isNewSince, loadSeen, rememberSeen } from '../lib/seenLeads'
-import { KIND_NOUN, type LeadKind, type ScannedCarrier } from '../types'
+import { t, tn } from '../i18n'
+import type { LeadKind, ScannedCarrier } from '../types'
 import type { Status } from './useScanner'
 
 const KEYS: Record<LeadKind, string> = { carrier: 'mcScanner.leads.v1', broker: 'leadhaul.brokerLeads.v1' }
@@ -36,7 +37,25 @@ function save(kind: LeadKind, state: Saved) {
 export const isoDay = (daysAgo: number) =>
   new Date(Date.now() - daysAgo * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
-const dayWord = (n: number) => (n === 1 ? 'today and yesterday' : `the last ${n} days`)
+/** The period in a sentence: "today and yesterday" or "the last 7 days". */
+const dayWord = (n: number) => (n === 1 ? t('today and yesterday') : tn(n, 'the last {n} day', 'the last {n} days'))
+
+/** "Loading carriers that got their authority in the last 7 days…" — whole sentences per kind and period. */
+function loadingText(kind: LeadKind, n: number) {
+  if (kind === 'broker') {
+    return n === 1
+      ? t('Loading brokers that got their authority today and yesterday…')
+      : tn(n, 'Loading brokers that got their authority in the last {n} day…', 'Loading brokers that got their authority in the last {n} days…')
+  }
+  return n === 1
+    ? t('Loading carriers that got their authority today and yesterday…')
+    : tn(n, 'Loading carriers that got their authority in the last {n} day…', 'Loading carriers that got their authority in the last {n} days…')
+}
+
+/** "120 new carriers from the last 7 days." */
+const foundText = (kind: LeadKind, count: number, span: string) => kind === 'broker'
+  ? tn(count, '{n} new broker from {span}.', '{n} new brokers from {span}.', { span })
+  : tn(count, '{n} new carrier from {span}.', '{n} new carriers from {span}.', { span })
 /** "Latest" keeps going back a day while it has fewer than this (FMCSA posts most grants the next morning). */
 const LATEST_MIN: Record<LeadKind, number> = { carrier: 50, broker: 5 }
 
@@ -52,7 +71,6 @@ const sortLeads = (list: Iterable<ScannedCarrier>, fresh: Set<number>) =>
  * Days are loaded a few at a time and results appear as each day arrives.
  */
 export function useLeads(kind: LeadKind = 'carrier') {
-  const [one, many] = KIND_NOUN[kind]
   const saved = useRef(load(kind)).current
   const [rows, setRows] = useState<ScannedCarrier[]>(saved.rows ?? [])
   const [fresh, setFresh] = useState<Set<number>>(() => new Set(saved.fresh ?? []))
@@ -95,7 +113,7 @@ export function useLeads(kind: LeadKind = 'carrier') {
     setDone(0)
     setTotal(dates.length)
     setRunning(true)
-    setStatus({ text: `Loading ${many} that got their authority ${n === 1 ? '' : 'in '}${dayWord(n)}…`, tone: 'info' })
+    setStatus({ text: loadingText(kind, n), tone: 'info' })
     let failed = 0
     let partial = 0
     let signedOut = false
@@ -131,25 +149,26 @@ export function useLeads(kind: LeadKind = 'carrier') {
     flush()
     abort.current = null
     setRunning(false)
-    if (signedOut) setStatus({ text: 'Your session has ended. Log in again to load leads.', tone: 'error' })
+    if (signedOut) setStatus({ text: t('Your session has ended. Log in again to load leads.'), tone: 'error' })
     if (ctrl.signal.aborted) return
     const list = sortLeads(found.values(), freshNow)
     const at = new Date().toISOString()
     setFetchedAt(at)
     save(kind, { rows: list, fresh: [...freshNow], days: n, fetchedAt: at })
-    const span = extraDays ? `the last ${2 + extraDays} days` : dayWord(n)
+    const span = extraDays ? dayWord(2 + extraDays) : dayWord(n)
     if (!failed) rememberSeen(seen, list, extraDays ? isoDay(1 + extraDays) : dates[dates.length - 1], kind)
+    const summary = foundText(kind, list.length, span)
     setStatus(failed
-      ? { text: `Loaded with ${failed} day(s) missing — FMCSA did not answer. Press the button again to retry.`, tone: 'error' }
+      ? { text: tn(failed, 'Loaded with {n} day missing — FMCSA did not answer. Press the button again to retry.', 'Loaded with {n} days missing — FMCSA did not answer. Press the button again to retry.'), tone: 'error' }
       : partial
-        ? { text: `${list.length.toLocaleString('en-US')} new ${list.length === 1 ? one : many} from ${span}. FMCSA’s contact file is not answering right now, so emails are missing for ${partial} day(s) — phone and address are shown. Try again later for emails.`, tone: 'error' }
-        : { text: `${list.length.toLocaleString('en-US')} new ${list.length === 1 ? one : many} from ${span}.${extraDays ? ' FMCSA hasn’t posted most of today’s and yesterday’s grants yet, so earlier days are included.' : ''}`, tone: 'info' })
-  }, [kind, one, many])
+        ? { text: `${summary} ${tn(partial, 'FMCSA’s contact file is not answering right now, so emails are missing for {n} day — phone and address are shown. Try again later for emails.', 'FMCSA’s contact file is not answering right now, so emails are missing for {n} days — phone and address are shown. Try again later for emails.')}`, tone: 'error' }
+        : { text: extraDays ? `${summary} ${t('FMCSA hasn’t posted most of today’s and yesterday’s grants yet, so earlier days are included.')}` : summary, tone: 'info' })
+  }, [kind])
 
   const stop = useCallback(() => {
     abort.current?.abort()
     setRunning(false)
-    setStatus({ text: 'Stopped.', tone: 'info' })
+    setStatus({ text: t('Stopped.'), tone: 'info' })
   }, [])
 
   const clear = useCallback(() => {

@@ -1,5 +1,6 @@
 import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type Ref } from 'react'
 import { crm, looksLikePlace } from '../../lib/crm'
+import { t } from '../../i18n'
 
 const cache = new Map<string, string[]>()
 
@@ -16,7 +17,7 @@ async function lookup(q: string): Promise<string[]> {
  * A "City, ST" field that suggests places while you type, like a maps search box: the cities from your
  * earlier loads first, then any US city. Arrows move, Enter or a click picks, Escape closes the list.
  */
-export function PlaceInput({ value, onChange, onPick, onBlur, recent = [], placeholder = 'City, ST', inputRef }: {
+export function PlaceInput({ value, onChange, onPick, onBlur, recent = [], placeholder = t('City, ST'), inputRef }: {
   value: string
   onChange: (v: string) => void
   /** A suggestion was chosen (the value is final). */
@@ -96,7 +97,7 @@ export function PlaceInput({ value, onChange, onPick, onBlur, recent = [], place
                 <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="9.5" r="2.4" fill="currentColor" /></svg>
                 <span><b>{head}</b>{city}</span>
                 {st && <em>{st}</em>}
-                {i < mine.length && <small>recent</small>}
+                {i < mine.length && <small>{t('recent')}</small>}
               </li>
             )
           })}

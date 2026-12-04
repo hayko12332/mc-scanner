@@ -5,6 +5,7 @@ import {
 } from '../../lib/crm'
 import { flagsFor } from '../../lib/flags'
 import { Icon } from '../Icon'
+import { lp, t, tn } from '../../i18n'
 import { place } from './LoadsTable'
 
 // Parts of the load panel for dispatch boards: the board's own warnings on the broker and lane, how the load is paid
@@ -17,8 +18,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g,
 export interface FlagsApi { add: (f: FlagInput) => Promise<unknown>; remove: (id: number) => Promise<unknown>; creditCheck?: (loadId: number) => Promise<unknown> }
 
 /** "How it works" link to the help article (opens the site's help in a new tab). */
-export function HelpLink({ topic, label = 'How it works' }: { topic: string; label?: string }) {
-  return <a className="help-link" href={`/help/${topic}`} target="_blank" rel="noopener"><Icon name="help" size={13} />{label}</a>
+export function HelpLink({ topic, label = t('How it works') }: { topic: string; label?: string }) {
+  return <a className="help-link" href={lp(`/help/${topic}`)} target="_blank" rel="noopener"><Icon name="help" size={13} />{label}</a>
 }
 
 /** Text input that saves when you leave it. */
@@ -75,25 +76,25 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
   }, [link, load.id, load.brokerMc, carrier?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const run = async (f: FlagInput, done: string) => {
-    if (!api) return toast('Sign in to keep notes for your team')
+    if (!api) return toast(t('Sign in to keep notes for your team'))
     setBusy(true)
     try { await api.add(f); toast(done); setForm(null); setNote(''); setLimit(''); setManual(false); changed() } catch (e) { toast((e as Error).message) } finally { setBusy(false) }
   }
   const base = { broker: load.broker.trim(), brokerMc: load.brokerMc ?? '', origin: '', destination: '', factor: '', amount: 0 }
   const save = () => {
-    if (!note.trim()) return toast('Write a short note so the other dispatchers know why')
-    if (form === 'broker') void run({ ...base, kind: 'broker', level, note: note.trim() }, level === 'block' ? `${load.broker || 'Broker'} marked “do not book”` : 'Note saved for the team')
-    else void run({ ...base, broker: '', brokerMc: '', kind: 'lane', level, origin: laneFrom.trim(), destination: laneTo.trim(), note: note.trim() }, 'Lane note saved for the team')
+    if (!note.trim()) return toast(t('Write a short note so the other dispatchers know why'))
+    if (form === 'broker') void run({ ...base, kind: 'broker', level, note: note.trim() }, level === 'block' ? t('{name} marked “do not book”', { name: load.broker || t('Broker') }) : t('Note saved for the team'))
+    else void run({ ...base, broker: '', brokerMc: '', kind: 'lane', level, origin: laneFrom.trim(), destination: laneTo.trim(), note: note.trim() }, t('Lane note saved for the team'))
   }
   const answer = (lv: FlagLevel) => void run({ ...base, kind: 'credit', level: lv, factor, amount: money(limit), note: '' },
-    `${factor}: ${lv === 'ok' ? 'approved' : 'declined'} — saved for this broker`)
+    lv === 'ok' ? t('{factor}: approved — saved for this broker', { factor }) : t('{factor}: declined — saved for this broker', { factor }))
   const remove = async (f: Flag) => {
-    if (!api || !confirm('Remove this note for everyone?')) return
+    if (!api || !confirm(t('Remove this note for everyone?'))) return
     await api.remove(f.id).then(changed, (e: Error) => toast(e.message))
   }
   const stateOf = (p: string) => /,\s*([A-Za-z]{2})\b/.exec(p)?.[1]?.toUpperCase() ?? ''
-  const who = load.broker.trim() || 'this broker'
-  const creditText = !credit ? '' : credit.level === 'ok' ? `Approved${credit.amount ? ` · limit ${usd(credit.amount)}` : ''}` : credit.level === 'block' ? 'Declined' : 'Call the office'
+  const who = load.broker.trim() || (load.brokerMc ? `MC ${load.brokerMc}` : t('this broker'))
+  const creditText = !credit ? '' : credit.level === 'ok' ? `${t('Approved')}${credit.amount ? ` · ${t('limit {sum}', { sum: usd(credit.amount) })}` : ''}` : credit.level === 'block' ? t('Declined') : t('Call the office')
 
   return (
     <section className="lxf">
@@ -101,11 +102,11 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
         <div key={f.id} className={`fl-item ${f.level}`}>
           <Icon name={f.level === 'block' ? 'alert' : 'flag'} size={16} />
           <div className="flx-body">
-            <b>{LEVEL[f.level]}{f.kind === 'lane' ? ` · lane ${f.origin || 'anywhere'} → ${f.destination || 'anywhere'}` : ` · ${f.broker || `MC ${f.brokerMc}`}`}</b>
+            <b>{t(LEVEL[f.level])}{f.kind === 'lane' ? ` · ${t('lane {from} → {to}', { from: f.origin || t('anywhere'), to: f.destination || t('anywhere') })}` : ` · ${f.broker || `MC ${f.brokerMc}`}`}</b>
             <span>{f.note}</span>
             <small>{f.by} · {shortDate(f.at.slice(0, 10))}</small>
           </div>
-          {api && <button className="x-btn" aria-label="Remove note" title="Remove for everyone" onClick={() => void remove(f)}><Icon name="x" size={14} /></button>}
+          {api && <button className="x-btn" aria-label={t('Remove note')} title={t('Remove for everyone')} onClick={() => void remove(f)}><Icon name="x" size={14} /></button>}
         </div>
       ))}
 
@@ -113,23 +114,23 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
         <div className="fl-credit">
           <Icon name="shield" size={16} />
           <div className="flx-body">
-            <b>Credit with {factor}</b>
-            {checking ? <span>Asking {factor} about {who}…</span>
+            <b>{t('Credit with {factor}', { factor })}</b>
+            {checking ? <span>{t('Asking {factor} about {who}…', { factor, who })}</span>
               : credit ? <span><span className={`tag-pill ${credit.level}`}>{creditText}</span></span>
-                : link && !load.brokerMc ? <span>Add the broker’s MC — {factor} is then asked by itself.</span>
-                  : <span>Not checked yet. {link ? '' : `Check ${who} in ${factor}’s app and save the answer.`}</span>}
-            {credit && <small>{[credit.note.replace(/ · checked automatically$/, '').replace(/^your approval: \w+ · /, ''), credit.note.includes('automatically') ? 'checked automatically' : `saved by ${credit.by}`, shortDate(credit.at.slice(0, 10))].filter(Boolean).join(' · ')}</small>}
+                : link && !load.brokerMc ? <span>{t('Add the broker’s MC — {factor} is then asked by itself.', { factor })}</span>
+                  : <span>{t('Not checked yet.')} {link ? '' : t('Check {who} in {factor}’s app and save the answer.', { who, factor })}</span>}
+            {credit && <small>{[credit.note.replace(/ · checked automatically$/, '').replace(/^your approval: \w+ · /, ''), credit.note.includes('automatically') ? t('checked automatically') : t('saved by {name}', { name: credit.by }), shortDate(credit.at.slice(0, 10))].filter(Boolean).join(' · ')}</small>}
           </div>
           <div className="fl-act">
-            {link && load.brokerMc && <button className="btn-sm" disabled={checking} onClick={() => void runCheck()}><Icon name="refresh" size={13} />{credit ? 'Check again' : 'Check now'}</button>}
-            {!manual && <button className="btn-sm ghost" onClick={() => setManual(true)}>{credit ? 'Change' : 'Save answer'}</button>}
+            {link && load.brokerMc && <button className="btn-sm" disabled={checking} onClick={() => void runCheck()}><Icon name="refresh" size={13} />{credit ? t('Check again') : t('Check now')}</button>}
+            {!manual && <button className="btn-sm ghost" onClick={() => setManual(true)}>{credit ? t('Change') : t('Save answer')}</button>}
           </div>
           {manual && (
             <div className="fl-manual">
-              <span className="ld-input"><i>$</i><input aria-label="Credit limit" placeholder="Limit (optional)" inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} /></span>
-              <button className="btn-sm ok" disabled={busy} onClick={() => answer('ok')}>Approved</button>
-              <button className="btn-sm bad" disabled={busy} onClick={() => answer('block')}>Declined</button>
-              <button className="btn-sm ghost" onClick={() => setManual(false)}>Cancel</button>
+              <span className="ld-input"><i>$</i><input aria-label={t('Credit limit')} placeholder={t('Limit (optional)')} inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} /></span>
+              <button className="btn-sm ok" disabled={busy} onClick={() => answer('ok')}>{t('Approved')}</button>
+              <button className="btn-sm bad" disabled={busy} onClick={() => answer('block')}>{t('Declined')}</button>
+              <button className="btn-sm ghost" onClick={() => setManual(false)}>{t('Cancel')}</button>
             </div>
           )}
         </div>
@@ -138,34 +139,34 @@ export function FlagsBox({ load, state, carrier, api, toast, changed }: {
       {form ? (
         <div className="fl-form">
           <div className="fl-form-head">
-            <b>{form === 'broker' ? `Team note on ${who}` : 'Team note on a lane'}</b>
+            <b>{form === 'broker' ? t('Team note on {who}', { who }) : t('Team note on a lane')}</b>
             <HelpLink topic="broker-and-lane-notes" />
           </div>
           {form === 'lane' && (
             <div className="ld-grid">
-              <label className="ld-field"><span>From</span><div className="ld-input"><input aria-label="Lane from" placeholder={`${stateOf(load.origin) || 'TX'} or a city`} value={laneFrom} onChange={(e) => setLaneFrom(e.target.value)} /></div></label>
-              <label className="ld-field"><span>To</span><div className="ld-input"><input aria-label="Lane to" placeholder={`${stateOf(load.destination) || 'NY'} or a city`} value={laneTo} onChange={(e) => setLaneTo(e.target.value)} /></div></label>
+              <label className="ld-field"><span>{t('From')}</span><div className="ld-input"><input aria-label={t('Lane from')} placeholder={t('{st} or a city', { st: stateOf(load.origin) || 'TX' })} value={laneFrom} onChange={(e) => setLaneFrom(e.target.value)} /></div></label>
+              <label className="ld-field"><span>{t('To')}</span><div className="ld-input"><input aria-label={t('Lane to')} placeholder={t('{st} or a city', { st: stateOf(load.destination) || 'NY' })} value={laneTo} onChange={(e) => setLaneTo(e.target.value)} /></div></label>
             </div>
           )}
-          <div className="fl-level" role="radiogroup" aria-label="How serious">
+          <div className="fl-level" role="radiogroup" aria-label={t('How serious')}>
             {(['warn', 'block'] as const).map((lv) => (
-              <button key={lv} role="radio" aria-checked={level === lv} className={`seg ${level === lv ? 'on' : ''} ${lv}`} onClick={() => setLevel(lv)}>{LEVEL[lv]}</button>
+              <button key={lv} role="radio" aria-checked={level === lv} className={`seg ${level === lv ? 'on' : ''} ${lv}`} onClick={() => setLevel(lv)}>{t(LEVEL[lv])}</button>
             ))}
           </div>
           <label className="ld-field">
-            <span>Why</span>
-            <div className="ld-input"><input aria-label="Note" autoFocus placeholder={form === 'broker' ? 'Pays 60+ days late, double-brokers…' : 'Tolls, no truck parking, appointment only…'} value={note} onChange={(e) => setNote(e.target.value)}
+            <span>{t('Why')}</span>
+            <div className="ld-input"><input aria-label={t('Note')} autoFocus placeholder={form === 'broker' ? t('Pays 60+ days late, double-brokers…') : t('Tolls, no truck parking, appointment only…')} value={note} onChange={(e) => setNote(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') save() }} /></div>
           </label>
           <div className="fl-form-foot">
-            <button className="ghost" onClick={() => setForm(null)}>Cancel</button>
-            <button className="primary" disabled={busy} onClick={save}>Save for the team</button>
+            <button className="ghost" onClick={() => setForm(null)}>{t('Cancel')}</button>
+            <button className="primary" disabled={busy} onClick={save}>{t('Save for the team')}</button>
           </div>
         </div>
       ) : (
         <div className="fl-add">
-          {hasBroker && <button className="link-btn" onClick={() => { setForm('broker'); setLevel('warn') }}><Icon name="flag" size={13} />Note on {who}</button>}
-          <button className="link-btn" onClick={() => { setForm('lane'); setLevel('warn'); setLaneFrom(stateOf(load.origin)); setLaneTo(stateOf(load.destination)) }}><Icon name="route" size={13} />Note on this lane</button>
+          {hasBroker && <button className="link-btn" onClick={() => { setForm('broker'); setLevel('warn') }}><Icon name="flag" size={13} />{t('Note on {who}', { who })}</button>}
+          <button className="link-btn" onClick={() => { setForm('lane'); setLevel('warn'); setLaneFrom(stateOf(load.origin)); setLaneTo(stateOf(load.destination)) }}><Icon name="route" size={13} />{t('Note on this lane')}</button>
         </div>
       )}
     </section>
@@ -178,26 +179,26 @@ export function PaymentBox({ load, carrier, set }: { load: Load; carrier?: CrmCa
   const cod = codPart(load)
   return (
     <div className="lx-block">
-      <div className="lx-block-head"><b>Payment</b><HelpLink topic="cod-and-accessorials" /></div>
+      <div className="lx-block-head"><b>{t('Payment')}</b><HelpLink topic="cod-and-accessorials" /></div>
       <div className="ld-grid">
         <label className="ld-field">
-          <span>Paid by</span>
+          <span>{t('Paid by')}</span>
           <div className="ld-input">
             <select value={load.payMethod ?? ''} onChange={(e) => set({ payMethod: e.target.value as PayMethod })}>
-              {PAY_METHODS.map(([v, t]) => <option key={v} value={v}>{v === '' ? `${t} (${carrier?.factoring || 'direct'})` : t}</option>)}
+              {PAY_METHODS.map(([v, label]) => <option key={v} value={v}>{v === '' ? `${t(label)} (${carrier?.factoring || t('direct')})` : t(label)}</option>)}
             </select>
           </div>
         </label>
         {pay !== 'cod' ? (
           <label className="ld-field">
-            <span>COD the driver collects</span>
-            <div className="ld-input"><i>$</i><Cell label="COD amount" value={load.cod ? String(load.cod) : ''} placeholder="0" inputMode="decimal" onSave={(v) => set({ cod: money(v) })} /></div>
+            <span>{t('COD the driver collects')}</span>
+            <div className="ld-input"><i>$</i><Cell label={t('COD amount')} value={load.cod ? String(load.cod) : ''} placeholder="0" inputMode="decimal" onSave={(v) => set({ cod: money(v) })} /></div>
           </label>
         ) : <div />}
       </div>
       <dl className="ld-math lx-pay-sum">
-        {cod > 0 && <div><dt>Driver collects at delivery (COD)</dt><dd>{usd(cod)}</dd></div>}
-        <div><dt>{pay === 'cod' ? 'Billed to the broker' : `Billed ${pay === 'factoring' && carrier?.factoring ? `through ${carrier.factoring}` : `· ${PAY_LABEL[pay]}`}`}</dt><dd>{pay === 'cod' ? '—' : usd(billed(load))}</dd></div>
+        {cod > 0 && <div><dt>{t('Driver collects at delivery (COD)')}</dt><dd>{usd(cod)}</dd></div>}
+        <div><dt>{pay === 'cod' ? t('Billed to the broker') : pay === 'factoring' && carrier?.factoring ? t('Billed through {name}', { name: carrier.factoring }) : `${t('Billed')} · ${t(PAY_LABEL[pay])}`}</dt><dd>{pay === 'cod' ? '—' : usd(billed(load))}</dd></div>
       </dl>
     </div>
   )
@@ -212,18 +213,18 @@ export function ChargesBox({ load, set }: { load: Load; set: (p: Partial<LoadInp
     <div className="lx-charges">
       {list.map((c, i) => (
         <div key={i} className="lx-charge">
-          <div className="ld-input"><Cell label="Charge name" value={c.label} onSave={(v) => put(list.map((x, j) => (j === i ? { ...x, label: v } : x)))} /></div>
-          <div className="ld-input"><i>$</i><Cell label={`${c.label} amount`} value={c.amount ? String(c.amount) : ''} placeholder="0" inputMode="decimal"
+          <div className="ld-input"><Cell label={t('Charge name')} value={c.label} onSave={(v) => put(list.map((x, j) => (j === i ? { ...x, label: v } : x)))} /></div>
+          <div className="ld-input"><i>$</i><Cell label={t('{name} amount', { name: c.label })} value={c.amount ? String(c.amount) : ''} placeholder="0" inputMode="decimal"
             onSave={(v) => put(list.map((x, j) => (j === i ? { ...x, amount: money(v) } : x)))} /></div>
-          <button className="x-btn" aria-label={`Remove ${c.label}`} onClick={() => put(list.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+          <button className="x-btn" aria-label={t('Remove {name}', { name: c.label })} onClick={() => put(list.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
         </div>
       ))}
       <label className="add-select">
-        <Icon name="plus" size={14} />Add a charge
-        <select aria-label="Add a charge" value="" onChange={(e) => { if (e.target.value) set({ charges: [...list, { label: e.target.value, amount: 0 }] }) }}>
-          <option value="">Add a charge</option>
-          {unused.map((n) => <option key={n} value={n}>{n}</option>)}
-          <option value="Other">Other…</option>
+        <Icon name="plus" size={14} />{t('Add a charge')}
+        <select aria-label={t('Add a charge')} value="" onChange={(e) => { if (e.target.value) set({ charges: [...list, { label: e.target.value, amount: 0 }] }) }}>
+          <option value="">{t('Add a charge')}</option>
+          {unused.map((n) => <option key={n} value={n}>{t(n)}</option>)}
+          <option value="Other">{t('Other…')}</option>
         </select>
       </label>
     </div>
@@ -247,40 +248,40 @@ export function VehiclesBox({ load, set }: { load: Load; set: (p: Partial<LoadIn
   const inop = cars.filter((c) => c.inop).length
   return (
     <section>
-      <h3 className="lx-h3">Vehicles{cars.length ? <span className="count">{cars.length}</span> : null}{inop ? <span className="tag-pill block">{inop} inop</span> : null}<HelpLink topic="vehicles-and-auctions" /></h3>
+      <h3 className="lx-h3">{t('Vehicles')}{cars.length ? <span className="count">{cars.length}</span> : null}{inop ? <span className="tag-pill block">{t('{n} inop', { n: inop })}</span> : null}<HelpLink topic="vehicles-and-auctions" /></h3>
       {cars.length > 0 && (
         <div className="lx-cars">
-          <div className="lx-car lx-car-head" aria-hidden="true"><span>Year</span><span>Make</span><span>Model</span><span>VIN</span><span>Inop</span><span title="Oversized — takes 2 trailer slots">Big</span><span /></div>
+          <div className="lx-car lx-car-head" aria-hidden="true"><span>{t('Year')}</span><span>{t('Make')}</span><span>{t('Model')}</span><span>VIN</span><span>{t('Inop')}</span><span title={t('Oversized — takes 2 trailer slots')}>{t('Big')}</span><span /></div>
           {cars.map((c, i) => (
             <div key={i} className="lx-car">
-              <Cell className="y" label="Year" placeholder="2021" inputMode="numeric" value={c.year} onSave={(v) => edit(i, { year: v.replace(/\D/g, '').slice(0, 4) })} />
-              <Cell label="Make" placeholder="Toyota" value={c.make} onSave={(v) => edit(i, { make: v })} />
-              <Cell label="Model" placeholder="Camry" value={c.model} onSave={(v) => edit(i, { model: v })} />
-              <Cell className={`vin ${vinOk(c.vin) ? '' : 'bad'}`} label="VIN" placeholder="17 characters" value={c.vin} onSave={(v) => edit(i, { vin: v.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
-              <input type="checkbox" className="lx-inop-box" aria-label="Inoperable" title="Inoperable — needs a winch" checked={c.inop} onChange={(e) => edit(i, { inop: e.target.checked })} />
-              <input type="checkbox" className="lx-big-box" aria-label="Oversized" title="Oversized (SUV / dually / 2-axle) — takes two car slots on the trailer" checked={!!c.oversize} onChange={(e) => edit(i, { oversize: e.target.checked })} />
-              <button className="x-btn" aria-label="Remove vehicle" onClick={() => put(cars.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+              <Cell className="y" label={t('Year')} placeholder="2021" inputMode="numeric" value={c.year} onSave={(v) => edit(i, { year: v.replace(/\D/g, '').slice(0, 4) })} />
+              <Cell label={t('Make')} placeholder="Toyota" value={c.make} onSave={(v) => edit(i, { make: v })} />
+              <Cell label={t('Model')} placeholder="Camry" value={c.model} onSave={(v) => edit(i, { model: v })} />
+              <Cell className={`vin ${vinOk(c.vin) ? '' : 'bad'}`} label="VIN" placeholder={t('17 characters')} value={c.vin} onSave={(v) => edit(i, { vin: v.toUpperCase().replace(/[^A-Z0-9]/g, '') })} />
+              <input type="checkbox" className="lx-inop-box" aria-label={t('Inoperable')} title={t('Inoperable — needs a winch')} checked={c.inop} onChange={(e) => edit(i, { inop: e.target.checked })} />
+              <input type="checkbox" className="lx-big-box" aria-label={t('Oversized')} title={t('Oversized (SUV / dually / 2-axle) — takes two car slots on the trailer')} checked={!!c.oversize} onChange={(e) => edit(i, { oversize: e.target.checked })} />
+              <button className="x-btn" aria-label={t('Remove vehicle')} onClick={() => put(cars.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
             </div>
           ))}
         </div>
       )}
-      {cars.some((c) => !vinOk(c.vin)) && <p className="ld-hint warn">A VIN has 17 letters and digits (no I, O or Q) — check the highlighted one.</p>}
-      {!cars.length && <p className="ld-hint">Auto transport: the cars on this load. Ask AI fills them from the dispatch sheet.</p>}
+      {cars.some((c) => !vinOk(c.vin)) && <p className="ld-hint warn">{t('A VIN has 17 letters and digits (no I, O or Q) — check the highlighted one.')}</p>}
+      {!cars.length && <p className="ld-hint">{t('Auto transport: the cars on this load. Ask AI fills them from the dispatch sheet.')}</p>}
       <div className="lx-actions">
-        <button className="link-btn" onClick={() => put([...cars, blankCar()])}><Icon name="plus" size={13} />Add vehicle</button>
-        {!showAuction && <button className="link-btn" onClick={() => setShowAuction(true)}><Icon name="plus" size={13} />Auction pickup</button>}
+        <button className="link-btn" onClick={() => put([...cars, blankCar()])}><Icon name="plus" size={13} />{t('Add vehicle')}</button>
+        {!showAuction && <button className="link-btn" onClick={() => setShowAuction(true)}><Icon name="plus" size={13} />{t('Auction pickup')}</button>}
       </div>
       {showAuction && (
         <div className="lx-block">
-          <div className="lx-block-head"><b>Auction pickup</b>{load.auction && <button className="link-btn" onClick={() => { set({ auction: null }); setShowAuction(false) }}>Remove</button>}</div>
+          <div className="lx-block-head"><b>{t('Auction pickup')}</b>{load.auction && <button className="link-btn" onClick={() => { set({ auction: null }); setShowAuction(false) }}>{t('Remove')}</button>}</div>
           <div className="ld-grid">
-            <label className="ld-field"><span>Auction / yard</span><div className="ld-input"><Cell label="Auction" placeholder="Copart, IAAI, Manheim…" value={a.name} onSave={(v) => putA({ name: v })} /></div></label>
-            <label className="ld-field"><span>Lot / stock #</span><div className="ld-input"><Cell label="Lot" value={a.lot} onSave={(v) => putA({ lot: v })} /></div></label>
-            <label className="ld-field"><span>Gate pass / PIN</span><div className="ld-input"><Cell label="Gate pass" value={a.gatePass} onSave={(v) => putA({ gatePass: v })} /></div></label>
+            <label className="ld-field"><span>{t('Auction / yard')}</span><div className="ld-input"><Cell label={t('Auction')} placeholder="Copart, IAAI, Manheim…" value={a.name} onSave={(v) => putA({ name: v })} /></div></label>
+            <label className="ld-field"><span>{t('Lot / stock #')}</span><div className="ld-input"><Cell label={t('Lot')} value={a.lot} onSave={(v) => putA({ lot: v })} /></div></label>
+            <label className="ld-field"><span>{t('Gate pass / PIN')}</span><div className="ld-input"><Cell label={t('Gate pass')} value={a.gatePass} onSave={(v) => putA({ gatePass: v })} /></div></label>
             <label className="ld-field">
-              <span>Free storage until</span>
+              <span>{t('Free storage until')}</span>
               <div className="ld-input"><input type="date" value={a.freeUntil ?? ''} onChange={(e) => putA({ freeUntil: e.target.value || null })} /></div>
-              {left != null && <small className={left <= 1 ? 'bad' : left <= 3 ? 'warn' : ''}>{left < 0 ? `Storage fees since ${shortDate(a.freeUntil!)}` : left === 0 ? 'Last free day is today' : `${left} ${left === 1 ? 'day' : 'days'} of free storage left`}</small>}
+              {left != null && <small className={left <= 1 ? 'bad' : left <= 3 ? 'warn' : ''}>{left < 0 ? t('Storage fees since {date}', { date: shortDate(a.freeUntil!) }) : left === 0 ? t('Last free day is today') : tn(left, '{n} day of free storage left', '{n} days of free storage left')}</small>}
             </label>
           </div>
         </div>
@@ -299,30 +300,32 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
   if (trip && !names.includes(trip)) names.unshift(trip)
   const inTrip = trip ? state.loads.filter((l) => l.trip === trip).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id) : []
   const nextName = () => `T-${Math.max(0, ...state.loads.map((l) => Number(/^T-(\d+)$/.exec(l.trip ?? '')?.[1] ?? 0))) + 1}`
-  const t = state.trucks.find((x) => x.id === (inTrip.find((l) => l.truckId != null)?.truckId ?? -1))
-  const pay = tripDriverPay(inTrip, t)
+  const tk = state.trucks.find((x) => x.id === (inTrip.find((l) => l.truckId != null)?.truckId ?? -1))
+  const pay = tripDriverPay(inTrip, tk)
   const slots = inTrip.reduce((s, l) => s + vehicleSlots(l.vehicles), 0)
-  const cap = t?.trailerSlots ?? 0
-  const truckName = t?.unit ? `truck #${t.unit}` : 'this truck'
+  const cap = tk?.trailerSlots ?? 0
+  const truckName = tk?.unit ? t('truck #{unit}', { unit: tk.unit }) : t('this truck')
   return (
     <div className="lx-trip">
       <label className="ld-field">
-        <span>Trip <HelpLink topic="driver-pay-and-trips" label="" /></span>
+        <span>{t('Trip')} <HelpLink topic="driver-pay-and-trips" label="" /></span>
         <div className="ld-input">
-          <select aria-label="Trip" value={trip} onChange={(e) => set({ trip: e.target.value === '+' ? nextName() : e.target.value })}>
-            <option value="">Not part of a trip</option>
+          <select aria-label={t('Trip')} value={trip} onChange={(e) => set({ trip: e.target.value === '+' ? nextName() : e.target.value })}>
+            <option value="">{t('Not part of a trip')}</option>
             {names.map((n) => <option key={n} value={n}>{n}</option>)}
-            <option value="+">New trip ({nextName()})</option>
+            <option value="+">{t('New trip ({name})', { name: nextName() })}</option>
           </select>
         </div>
-        {!trip && <small>Several cars from different brokers on one run: one trip sheet for the driver, separate invoices.</small>}
+        {!trip && <small>{t('Several cars from different brokers on one run: one trip sheet for the driver, separate invoices.')}</small>}
       </label>
       {inTrip.length > 0 && (
         <div className="lx-trip-card">
-          <div className="lx-trip-head"><b>Trip {trip}</b><span>{inTrip.length} {inTrip.length === 1 ? 'load' : 'loads'} · {slots} {slots === 1 ? 'slot' : 'slots'}{cap ? ` of ${cap}` : ''}</span></div>
-          {cap > 0 && slots > cap && <p className="ld-hint bad">⚠ This trip needs {slots} car slots but {truckName} holds {cap}. Move a car to another truck or trip, or raise the trailer size in Trucks.</p>}
-          {cap > 0 && slots <= cap && slots > 0 && <p className="ld-hint">{cap - slots} of {cap} slots free on {truckName}{inTrip.some((l) => (l.vehicles ?? []).some((v) => v.oversize)) ? ' (an oversized car counts as 2)' : ''}.</p>}
-          {cap === 0 && t && <p className="ld-hint">Set {truckName}’s trailer size in Trucks to warn when a trip overbooks it.</p>}
+          <div className="lx-trip-head"><b>{t('Trip {name}', { name: trip })}</b><span>{tn(inTrip.length, '{n} load', '{n} loads')} · {cap ? tn(slots, '{n} slot of {cap}', '{n} slots of {cap}', { cap }) : tn(slots, '{n} slot', '{n} slots')}</span></div>
+          {cap > 0 && slots > cap && <p className="ld-hint bad">⚠ {tn(slots, 'This trip needs {n} car slot but {truck} holds {cap}. Move a car to another truck or trip, or raise the trailer size in Trucks.', 'This trip needs {n} car slots but {truck} holds {cap}. Move a car to another truck or trip, or raise the trailer size in Trucks.', { truck: truckName, cap })}</p>}
+          {cap > 0 && slots <= cap && slots > 0 && <p className="ld-hint">{inTrip.some((l) => (l.vehicles ?? []).some((v) => v.oversize))
+            ? t('{free} of {cap} slots free on {truck} (an oversized car counts as 2).', { free: cap - slots, cap, truck: truckName })
+            : t('{free} of {cap} slots free on {truck}.', { free: cap - slots, cap, truck: truckName })}</p>}
+          {cap === 0 && tk && <p className="ld-hint">{t('Set the trailer size of {truck} in Trucks to warn when a trip overbooks it.', { truck: truckName })}</p>}
           {inTrip.map((l) => (
             <div key={l.id} className={`lx-trip-row ${l.id === load.id ? 'me' : ''}`}>
               <span><small>{shortDate(l.date)}</small> {l.broker || '—'} <em>{place(l.origin)} → {place(l.destination)}</em></span>
@@ -330,11 +333,11 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
             </div>
           ))}
           <dl className="ld-math lx-trip-sum">
-            <div><dt>Gross</dt><dd>{usd(inTrip.reduce((s, l) => s + gross(l), 0))}</dd></div>
-            <div><dt>Driver collects COD</dt><dd>{usd(inTrip.reduce((s, l) => s + codPart(l), 0))}</dd></div>
-            <div><dt>Driver pay{t?.driver ? ` · ${t.driver}` : ''}{t && driverPayLabel(t) ? ` · ${driverPayLabel(t)}` : ''}</dt><dd>{pay != null ? usd(pay) : <span className="muted">set in Trucks</span>}</dd></div>
+            <div><dt>{t('Gross')}</dt><dd>{usd(inTrip.reduce((s, l) => s + gross(l), 0))}</dd></div>
+            <div><dt>{t('Driver collects COD')}</dt><dd>{usd(inTrip.reduce((s, l) => s + codPart(l), 0))}</dd></div>
+            <div><dt>{t('Driver pay')}{tk?.driver ? ` · ${tk.driver}` : ''}{tk && driverPayLabel(tk) ? ` · ${driverPayLabel(tk)}` : ''}</dt><dd>{pay != null ? usd(pay) : <span className="muted">{t('set in Trucks')}</span>}</dd></div>
           </dl>
-          <button className="btn-sm" onClick={() => printTripSheet(state, trip, toast)}><Icon name="file" size={13} />Trip sheet for the driver</button>
+          <button className="btn-sm" onClick={() => printTripSheet(state, trip, toast)}><Icon name="file" size={13} />{t('Trip sheet for the driver')}</button>
         </div>
       )}
     </div>
@@ -345,33 +348,33 @@ export function TripBox({ load, state, set, toast }: { load: Load; state: CrmSta
 export function printTripSheet(state: CrmState, trip: string, toast: (m: string) => void) {
   const loads = state.loads.filter((l) => l.trip === trip).sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
   const w = window.open('', '_blank')
-  if (!w) return toast('Allow pop-ups for this site to print the trip sheet')
+  if (!w) return toast(t('Allow pop-ups for this site to print the trip sheet'))
   const truck = state.trucks.find((t) => t.id === loads.find((l) => l.truckId != null)?.truckId)
   const carrier = state.carriers.find((c) => c.id === loads.find((l) => l.carrierId != null)?.carrierId)
   const cod = loads.reduce((s, l) => s + codPart(l), 0)
   const pay = tripDriverPay(loads, truck)
   const perMile = truck?.payType === 'mile' || truck?.payType === 'allmile'
   const rows = loads.map((l, i) => {
-    const cars = (l.vehicles ?? []).map((v) => `<div class="car">${esc([v.year, v.make, v.model].filter(Boolean).join(' ') || 'Vehicle')}${v.color ? ` · ${esc(v.color)}` : ''}${v.vin ? ` · VIN <b>${esc(v.vin)}</b>` : ''}${v.inop ? ' · <b class="inop">INOP — winch</b>' : ''}</div>`).join('')
+    const cars = (l.vehicles ?? []).map((v) => `<div class="car">${esc([v.year, v.make, v.model].filter(Boolean).join(' ') || t('Vehicle'))}${v.color ? ` · ${esc(v.color)}` : ''}${v.vin ? ` · VIN <b>${esc(v.vin)}</b>` : ''}${v.inop ? ` · <b class="inop">${esc(t('INOP — winch'))}</b>` : ''}</div>`).join('')
     const a = l.auction
-    const auction = a ? `<div class="auc">${esc(a.name || 'Auction')}${a.lot ? ` · lot ${esc(a.lot)}` : ''}${a.gatePass ? ` · gate pass <b>${esc(a.gatePass)}</b>` : ''}${a.freeUntil ? ` · free storage until <b>${esc(shortDate(a.freeUntil))}</b>` : ''}</div>` : ''
+    const auction = a ? `<div class="auc">${esc(a.name || t('Auction'))}${a.lot ? ` · ${esc(t('lot {n}', { n: a.lot }))}` : ''}${a.gatePass ? ` · ${esc(t('gate pass'))} <b>${esc(a.gatePass)}</b>` : ''}${a.freeUntil ? ` · ${esc(t('free storage until'))} <b>${esc(shortDate(a.freeUntil))}</b>` : ''}</div>` : ''
     const c = codPart(l)
     return `<tr><td>${i + 1}</td><td>${esc(shortDate(l.date))}</td><td><b>${esc(place(l.origin))}</b> → <b>${esc(place(l.destination))}</b>${cars}${auction}${l.notes ? `<div class="muted">${esc(l.notes)}</div>` : ''}</td>
       <td>${esc(l.broker)}${l.pro ? `<div class="muted">#${esc(l.pro)}</div>` : ''}</td><td class="n">${c ? `<b>${esc(usd(c))}</b>` : '—'}</td>
       <td class="n">${perMile && !(l.driverPay && l.driverPay > 0) ? '' : (() => { const d = driverPayOf(l, truck); return d != null ? esc(usd(d)) : '—' })()}</td></tr>`
   }).join('')
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Trip ${esc(trip)}</title><style>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(t('Trip {name}', { name: trip }))}</title><style>
     body{font:12.5px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;margin:28px}
     h1{font-size:20px;margin:0 0 4px} .muted{color:#64748b;font-size:11.5px} table{width:100%;border-collapse:collapse;margin-top:14px}
     th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top} th{font-size:10.5px;text-transform:uppercase;color:#64748b;border-bottom:2px solid #0f172a}
     td.n,th.n{text-align:right} .car{margin-top:3px} .auc{margin-top:3px;color:#1d4ed8} .inop{color:#b91c1c} tr{break-inside:avoid}
     .sum{margin-top:16px;font-size:14px} .sum b{font-size:16px}
   </style></head><body>
-    <h1>Trip sheet · ${esc(trip)}</h1>
-    <div class="muted">${[carrier?.name, truck && [truck.unit && `Truck #${truck.unit}`, truck.driver].filter(Boolean).join(' · '), `${loads.length} loads`, `${loads.reduce((s, l) => s + (l.vehicles?.length ?? 0), 0)} vehicles`].filter(Boolean).map(esc).join(' · ')}</div>
-    <table><thead><tr><th>#</th><th>Pickup</th><th>Lane, vehicles, notes</th><th>Broker</th><th class="n">Collect COD</th><th class="n">Driver pay</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="sum">${cod ? `Collect at delivery: <b>${esc(usd(cod))}</b> in total.` : 'Nothing to collect COD on this trip.'}</p>
-    <p class="sum">${pay != null ? `Driver pay for this trip: <b>${esc(usd(pay))}</b>${truck && driverPayLabel(truck) ? ` <span class="muted">(${esc(driverPayLabel(truck))}${perMile ? ', the road counted once for all loads' : ''})</span>` : ''}` : '<span class="muted">Driver pay: not set (Trucks → Driver pay).</span>'}</p>
+    <h1>${esc(t('Trip sheet · {name}', { name: trip }))}</h1>
+    <div class="muted">${[carrier?.name, truck && [truck.unit && t('Truck #{unit}', { unit: truck.unit }), truck.driver].filter(Boolean).join(' · '), tn(loads.length, '{n} load', '{n} loads'), tn(loads.reduce((s, l) => s + (l.vehicles?.length ?? 0), 0), '{n} vehicle', '{n} vehicles')].filter(Boolean).map(esc).join(' · ')}</div>
+    <table><thead><tr><th>#</th><th>${esc(t('Pickup'))}</th><th>${esc(t('Lane, vehicles, notes'))}</th><th>${esc(t('Broker'))}</th><th class="n">${esc(t('Collect COD'))}</th><th class="n">${esc(t('Driver pay'))}</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="sum">${cod ? esc(t('Collect at delivery: {sum} in total.')).replace('{sum}', `<b>${esc(usd(cod))}</b>`) : esc(t('Nothing to collect COD on this trip.'))}</p>
+    <p class="sum">${pay != null ? `${esc(t('Driver pay for this trip: {sum}')).replace('{sum}', `<b>${esc(usd(pay))}</b>`)}${truck && driverPayLabel(truck) ? ` <span class="muted">(${esc(driverPayLabel(truck))}${perMile ? esc(t(', the road counted once for all loads')) : ''})</span>` : ''}` : `<span class="muted">${esc(t('Driver pay: not set (Trucks → Driver pay).'))}</span>`}</p>
     <script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`)
   w.document.close()
 }

@@ -1,3 +1,5 @@
+import { fmtNum, t } from '../i18n'
+
 interface Props {
   current: string
   checked: number
@@ -9,12 +11,12 @@ interface Props {
 
 export function StatsBar(p: Props) {
   const stats: [string, string][] = [
-    ['Carriers found', p.found.toLocaleString('en-US')],
-    ['With phone', p.withPhone.toLocaleString('en-US')],
-    ['MCs checked', p.checked.toLocaleString('en-US')],
-    ['Rejected by SAFER', p.saferRejected.toLocaleString('en-US')],
-    ['Speed', `${p.rate} MC/s`],
-    ['Now at', p.current.split(' … ')[0]],
+    [t('Carriers found'), fmtNum(p.found)],
+    [t('With phone'), fmtNum(p.withPhone)],
+    [t('MCs checked'), fmtNum(p.checked)],
+    [t('Rejected by SAFER'), fmtNum(p.saferRejected)],
+    [t('Speed'), t('{n} MC/s', { n: p.rate })],
+    [t('Now at'), p.current.split(' … ')[0]],
   ]
   return (
     <div className="stats panel">

@@ -3,6 +3,7 @@ import { api, ApiError } from '../api'
 import { carrierKey } from '../lib/carrier'
 import { sleep } from '../lib/format'
 import { verifyWithSafer } from '../lib/safer'
+import { t, tn } from '../i18n'
 import type { LeadKind, ScannedCarrier } from '../types'
 
 /** Stop after this many consecutive batches without census records: the end of the MC range. */
@@ -55,7 +56,7 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
   const [rate, setRate] = useState(0)
   const [status, setStatus] = useState<Status>({
     text: initial.nextMc
-      ? `Restored ${initial.rows?.length ?? 0} records. You can continue from MC ${initial.nextMc}.`
+      ? tn(initial.rows?.length ?? 0, 'Restored {n} record. You can continue from MC {mc}.', 'Restored {n} records. You can continue from MC {mc}.', { mc: initial.nextMc })
       : '',
     tone: 'info',
   })
@@ -65,7 +66,7 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
   const start = useCallback(async (settings: ScanSettings) => {
     const first = parseInt(settings.startMc, 10)
     if (!(first >= 1)) {
-      setStatus({ text: 'Enter a valid start MC number.', tone: 'error' })
+      setStatus({ text: t('Enter a valid start MC number.'), tone: 'error' })
       return
     }
     const endValue = parseInt(settings.endMc, 10)
@@ -86,12 +87,12 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
     try {
       for (;;) {
         if (mc > end) {
-          final = { text: `Done: reached MC ${end}.`, tone: 'info' }
+          final = { text: t('Done: reached MC {mc}.', { mc: end }), tone: 'info' }
           break
         }
         const to = Math.min(end, mc + batchSize - 1)
         setCurrent(`MC-${mc} … MC-${to}`)
-        say(`Checking MC ${mc} – ${to} in FMCSA records…`)
+        say(t('Checking MC {from} – {to} in FMCSA records…', { from: mc, to }))
 
         let result
         for (let attempt = 0; ; attempt++) {
@@ -101,7 +102,9 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
           } catch (e) {
             if (!isTransient(e) || attempt >= RETRY_WAITS_MS.length) throw e
             const wait = RETRY_WAITS_MS[attempt]
-            say(`${(e as Error).message} — trying MC ${mc} – ${to} again in ${wait / 1000} s (attempt ${attempt + 2} of ${RETRY_WAITS_MS.length + 1})…`)
+            say(t('{error} — trying MC {from} – {to} again in {s} s (attempt {attempt} of {max})…', {
+              error: (e as Error).message, from: mc, to, s: wait / 1000, attempt: attempt + 2, max: RETRY_WAITS_MS.length + 1,
+            }))
             await sleep(wait, ctrl.signal)
           }
         }
@@ -132,7 +135,7 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
         emptyStreak = result.censusRecords ? 0 : emptyStreak + 1
         if (emptyStreak >= MAX_EMPTY_BATCHES) {
           final = {
-            text: `${MAX_EMPTY_BATCHES * batchSize} MC numbers in a row without records — probably the end of the range. Stopped at MC ${mc}.`,
+            text: tn(MAX_EMPTY_BATCHES * batchSize, '{n} MC number in a row without records — probably the end of the range. Stopped at MC {mc}.', '{n} MC numbers in a row without records — probably the end of the range. Stopped at MC {mc}.', { mc }),
             tone: 'info',
           }
           break
@@ -142,8 +145,8 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
       }
     } catch (e) {
       final = isAbort(e)
-        ? { text: `Paused. Next MC: ${mc}.`, tone: 'info' }
-        : { text: `Stopped at MC ${mc}: ${(e as Error).message}. Press Start to continue.`, tone: 'error' }
+        ? { text: t('Paused. Next MC: {mc}.', { mc }), tone: 'info' }
+        : { text: t('Stopped at MC {mc}: {error}. Press Start to continue.', { mc, error: (e as Error).message }), tone: 'error' }
     } finally {
       abort.current = null
       setRunning(false)
@@ -161,7 +164,7 @@ export function useScanner(initial: Partial<ScanProgress>, onAdvance: (nextMc: n
     setCurrent('—')
     setRate(0)
     seen.current = new Set()
-    setStatus({ text: 'Cleared.', tone: 'info' })
+    setStatus({ text: t('Cleared.'), tone: 'info' })
   }, [])
 
   return { rows, checked, saferRejected, nextMc, running, current, rate, status, start, stop, clear }

@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { ScannedCarrier } from '../types'
 
 export interface Filters {
@@ -22,29 +23,29 @@ export function trailerPasses(f: Filters, info?: TrailerInfo): boolean {
 
 /** Cargo classes worth filtering new carriers by (FMCSA census names), with what dispatchers call them. */
 export const CARGO_CHOICES: [string, string][] = [
-  ['Motor Vehicles', 'Car haulers (auto transport)'],
-  ['Drive/Tow away', 'Drive / tow away'],
-  ['Refrigerated Food', 'Reefer (refrigerated food)'],
-  ['Fresh Produce', 'Fresh produce'],
-  ['General Freight', 'General freight'],
-  ['Building Materials', 'Building materials'],
-  ['Machinery, Large Objects', 'Machinery, large objects'],
-  ['Metal: sheets, coils, rolls', 'Metal: sheets, coils'],
-  ['Logs, Poles, Beams, Lumber', 'Lumber, logs'],
-  ['Intermodal Cont.', 'Intermodal containers'],
-  ['Household Goods', 'Household goods (movers)'],
-  ['Livestock', 'Livestock'],
-  ['Grain, Feed, Hay', 'Grain, feed, hay'],
-  ['Commodities Dry Bulk', 'Dry bulk'],
-  ['Liquids/Gases', 'Liquids / gases (tanker)'],
-  ['Oilfield Equipment', 'Oilfield equipment'],
+  ['Motor Vehicles', t('Car haulers (auto transport)')],
+  ['Drive/Tow away', t('Drive / tow away')],
+  ['Refrigerated Food', t('Reefer (refrigerated food)')],
+  ['Fresh Produce', t('Fresh produce')],
+  ['General Freight', t('General freight')],
+  ['Building Materials', t('Building materials')],
+  ['Machinery, Large Objects', t('Machinery, large objects')],
+  ['Metal: sheets, coils, rolls', t('Metal: sheets, coils')],
+  ['Logs, Poles, Beams, Lumber', t('Lumber, logs')],
+  ['Intermodal Cont.', t('Intermodal containers')],
+  ['Household Goods', t('Household goods (movers)')],
+  ['Livestock', t('Livestock')],
+  ['Grain, Feed, Hay', t('Grain, feed, hay')],
+  ['Commodities Dry Bulk', t('Dry bulk')],
+  ['Liquids/Gases', t('Liquids / gases (tanker)')],
+  ['Oilfield Equipment', t('Oilfield equipment')],
 ]
 
 export const carrierKey = (c: { mc: number; dot: string }) => `${c.mc}|${c.dot}`
 
 const ENTITY: Record<string, string> = {
-  C: 'Carrier', B: 'Broker', S: 'Shipper', F: 'Freight forwarder', R: 'Registrant', T: 'Cargo tank',
-  I: 'Intermodal equipment provider',
+  C: t('Carrier'), B: t('Broker'), S: t('Shipper'), F: t('Freight forwarder'), R: t('Registrant'), T: t('Cargo tank'),
+  I: t('Intermodal equipment provider'),
 }
 
 /** Census entity codes ("C;B") -> "Carrier + Broker". */
@@ -64,14 +65,20 @@ export function passesFilters(c: ScannedCarrier, f: Filters): boolean {
   return true
 }
 
-export function authorityLabel(c: ScannedCarrier): string {
+/**
+ * "Property + Broker of Property". English by default (exports keep English); `translated` for the screen. The
+ * SAFER part names are the ones in the tools dictionary ("Property", "Broker of Household Goods", …).
+ */
+export function authorityLabel(c: ScannedCarrier, translated = false): string {
+  const tr = (s: string) => (translated ? t(s) : s)
   if (c.safer) {
     return c.safer.authorizedFor
-      .map((t) => t.replace(/ \(Except Household Goods\)/, '').replace(/^Motor Carrier of /, ''))
+      .map((a) => tr(a.replace(/ \(Except Household Goods\)/, '').replace(/^Motor Carrier of /, '')))
       .join(' + ')
   }
   const a = c.authority
   return [a.common === 'A' && 'Common', a.contract === 'A' && 'Contract', a.broker === 'A' && 'Broker']
-    .filter(Boolean)
+    .filter((x): x is string => !!x)
+    .map(tr)
     .join(' + ')
 }

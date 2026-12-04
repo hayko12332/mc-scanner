@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../Icon'
 import { track } from '../../lib/analytics'
+import { t } from '../../i18n'
 
 /** G2's "write a review" page for HaulPanel. */
 export const G2_REVIEW_URL = 'https://www.g2.com/products/haulpanel/take_survey'
@@ -34,12 +35,12 @@ export function ReviewAsk({ loads }: { loads: number }) {
   return (
     <div className="w-review" role="note">
       <span className="w-review-stars" aria-hidden="true">★★★★★</span>
-      <span><b>How is HaulPanel working for you?</b> A short review on G2 helps other dispatchers find us — and tells us what to fix.</span>
+      <span><b>{t('How is HaulPanel working for you?')}</b> {t('A short review on G2 helps other dispatchers find us — and tells us what to fix.')}</span>
       <a className="btn primary" href={G2_REVIEW_URL} target="_blank" rel="noopener" onClick={() => close('done')}>
-        Write a review<Icon name="arrow" size={14} />
+        {t('Write a review')}<Icon name="arrow" size={14} />
       </a>
-      <button className="w-link" onClick={() => close('later')}>Later</button>
-      <button className="w-review-x" aria-label="Don’t ask again" title="Don’t ask again" onClick={() => close('no')}>×</button>
+      <button className="w-link" onClick={() => close('later')}>{t('Later')}</button>
+      <button className="w-review-x" aria-label={t('Don’t ask again')} title={t('Don’t ask again')} onClick={() => close('no')}>×</button>
     </div>
   )
 }

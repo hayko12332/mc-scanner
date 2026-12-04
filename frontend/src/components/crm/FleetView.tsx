@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { GeoJSONSource, Marker } from 'maplibre-gl'
 import type * as GeoJSON from 'geojson'
-import { isBroker, looksLikePlace, shortDate, words, type CrmState, type EldUnit, type LaneResult, type Load, type TrailPoint, type Truck, type TruckPosition } from '../../lib/crm'
+import { isBroker, looksLikePlace, shortDate, type CrmState, type EldUnit, type LaneResult, type Load, type TrailPoint, type Truck, type TruckPosition } from '../../lib/crm'
 import { agoText, cityOf, clockAt, compass, etaHours, milesBetween, splitRoute, type Hos, type LngLat } from '../../lib/geo'
+import { fmtNum, t, tn } from '../../i18n'
 import { place } from './LoadsTable'
 import { addFleetLayers, EMPTY, fit, lineFeature, loadLib, pointFeature, setTruckMarker, truckMarkerEl, useMapLibre, type Theme } from './MapView'
 
@@ -12,20 +13,24 @@ import { addFleetLayers, EMPTY, fit, lineFeature, loadLib, pointFeature, setTruc
 
 type Duty = 'driving' | 'on_duty' | 'stopped' | 'sleeper' | 'off_duty' | 'located' | 'no_signal' | 'none'
 const DUTY: Record<Duty, { label: string; color: string }> = {
-  driving: { label: 'Driving', color: '#16a34a' },
-  on_duty: { label: 'On duty', color: '#d97706' },
-  stopped: { label: 'Stopped', color: '#d97706' },
-  sleeper: { label: 'Sleeper berth', color: '#7c3aed' },
-  off_duty: { label: 'Off duty', color: '#64748b' },
-  located: { label: 'Driver’s location', color: '#2563eb' },
-  no_signal: { label: 'No signal', color: '#94a3b8' },
-  none: { label: 'No location', color: '#cbd5e1' },
+  driving: { label: t('Driving'), color: '#16a34a' },
+  on_duty: { label: t('On duty'), color: '#d97706' },
+  stopped: { label: t('Stopped'), color: '#d97706' },
+  sleeper: { label: t('Sleeper berth'), color: '#7c3aed' },
+  off_duty: { label: t('Off duty'), color: '#64748b' },
+  located: { label: t('Driver’s location'), color: '#2563eb' },
+  no_signal: { label: t('No signal'), color: '#94a3b8' },
+  none: { label: t('No location'), color: '#cbd5e1' },
 }
 type Filter = 'all' | 'driving' | 'on' | 'off' | 'lost'
 const FILTERS: [Filter, string, Duty[]][] = [
-  ['all', 'All', []], ['driving', 'Driving', ['driving']], ['on', 'On duty', ['on_duty', 'stopped', 'located']],
-  ['off', 'Off duty', ['off_duty', 'sleeper']], ['lost', 'No signal', ['no_signal', 'none']],
+  ['all', t('All'), []], ['driving', t('Driving'), ['driving']], ['on', t('On duty'), ['on_duty', 'stopped', 'located']],
+  ['off', t('Off duty'), ['off_duty', 'sleeper']], ['lost', t('No signal'), ['no_signal', 'none']],
 ]
+/** A translated sentence with its {placeholders} filled in bold. */
+const bold = (s: string, vars: Record<string, string>) =>
+  s.split(/(\{\w+\})/).map((part, i) => { const k = /^\{(\w+)\}$/.exec(part)?.[1]; return k && k in vars ? <b key={i}>{vars[k]}</b> : part })
+
 const HOS_MAX = { drive: 11 * 60, shift: 14 * 60, cycle: 70 * 60, break: 8 * 60 }
 
 interface Row {
@@ -70,7 +75,8 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
   tracking?: (loadId: number) => Promise<{ url: string }>
   toast: (m: string) => void
 }) {
-  const who = words(isBroker(state)).customerLower
+  // Brokerage boards send tracking links to their customers, dispatch boards to the brokers.
+  const cust = isBroker(state)
   const [sel, setSel] = useState<number | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [q, setQ] = useState('')
@@ -170,7 +176,7 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
       const road = lanes.get(laneKey(l.origin, l.destination))
       // Stop names only for the selected truck, so the whole-fleet view stays readable.
       const named = sel === r.truck.id
-      if (road) f.push(pointFeature('pickup', road.a, named ? `Pickup · ${place(l.origin)}` : '', dim), pointFeature('drop', road.b, named ? `Delivery · ${place(l.destination)}` : '', dim))
+      if (road) f.push(pointFeature('pickup', road.a, named ? `${t('Pickup')} · ${place(l.origin)}` : '', dim), pointFeature('drop', road.b, named ? `${t('Delivery')} · ${place(l.destination)}` : '', dim))
     }
     if (sel != null && crumbs.length > 1) f.push(lineFeature('trail', crumbs))
     return { type: 'FeatureCollection', features: f }
@@ -197,7 +203,7 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
         const moving = r.duty === 'driving'
         setTruckMarker(mk.getElement(), {
           color: DUTY[r.duty].color, heading: r.heading, moving, selected: sel === r.truck.id, stale: r.duty === 'no_signal',
-          label: `${r.truck.unit ? `#${r.truck.unit}` : r.driver || 'Truck'}${moving && r.speed ? ` · ${Math.round(r.speed)} mph` : ''}`,
+          label: `${r.truck.unit ? `#${r.truck.unit}` : r.driver || t('Truck')}${moving && r.speed ? ` · ${Math.round(r.speed)} mph` : ''}`,
         })
         mk.getElement().style.zIndex = sel === r.truck.id ? '3' : moving ? '2' : '1'
       }
@@ -226,7 +232,7 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
     if (!tracking) return
     try {
       const r = await tracking(loadId)
-      await navigator.clipboard.writeText(r.url).then(() => toast(`Tracking link copied — send it to the ${who}`), () => toast(r.url))
+      await navigator.clipboard.writeText(r.url).then(() => toast(cust ? t('Tracking link copied — send it to the customer') : t('Tracking link copied — send it to the broker')), () => toast(r.url))
     } catch (e) { toast((e as Error).message) }
   }
 
@@ -239,37 +245,37 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
     <div className="fl">
       <header className="fl-head">
         <div>
-          <h2>Fleet</h2>
+          <h2>{t('Fleet')}</h2>
           <p>
-            {rows.length} {rows.length === 1 ? 'truck' : 'trucks'}
-            {sources.length ? ` · from ${sources.map((s) => (s === 'eld' ? eldName : 'drivers’ Telegram')).join(' and ')}` : ''}
-            {newest ? ` · last update ${agoText(newest)}` : ''} · refreshes every minute
+            {tn(rows.length, '{n} truck', '{n} trucks')}
+            {sources.length ? ` · ${sources.length > 1 ? t('from {a} and {b}', { a: eldName, b: t('drivers’ Telegram') }) : t('from {a}', { a: sources[0] === 'eld' ? eldName : t('drivers’ Telegram') })}` : ''}
+            {newest ? ` · ${t('last update {ago}', { ago: agoText(newest) })}` : ''} · {t('refreshes every minute')}
           </p>
         </div>
         <div className="fl-tools">
-          <div className="fl-chips" role="group" aria-label="Show trucks">
+          <div className="fl-chips" role="group" aria-label={t('Show trucks')}>
             {FILTERS.map(([f, label, d]) => (
               <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                 {f !== 'all' && <i style={{ background: DUTY[d[0]].color }} />}{label}<em>{counts.get(f) ?? 0}</em>
               </button>
             ))}
           </div>
-          <input className="fl-search" type="search" placeholder="Truck, driver, city, load #" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search trucks" />
+          <input className="fl-search" type="search" placeholder={t('Truck, driver, city, load #')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Search trucks')} />
         </div>
       </header>
 
       <div className="fl-body">
         <ul className="fl-list">
-          {shown.map((r) => <TruckCard key={r.truck.id} r={r} selected={sel === r.truck.id} who={who}
+          {shown.map((r) => <TruckCard key={r.truck.id} r={r} selected={sel === r.truck.id} cust={cust}
             onSelect={() => setSel(sel === r.truck.id ? null : r.truck.id)} openLoad={openLoad} copyLink={tracking ? copyLink : undefined} />)}
-          {!shown.length && <li className="fl-empty">{rows.length ? 'No trucks match.' : 'No trucks yet. Add them in Trucks, or connect Samsara in Integrations — its vehicles come in by themselves.'}</li>}
+          {!shown.length && <li className="fl-empty">{rows.length ? t('No trucks match.') : t('No trucks yet. Add them in Trucks, or connect Samsara in Integrations — its vehicles come in by themselves.')}</li>}
           {unassigned.length > 0 && (
             <li className="fl-unassigned">
-              <h3>Loads without a truck <em>{unassigned.length}</em></h3>
+              <h3>{t('Loads without a truck')} <em>{unassigned.length}</em></h3>
               {unassigned.slice(0, 12).map((l) => (
                 <button key={l.id} onClick={() => openLoad(l.id)}>
                   <b>{place(l.origin) || '—'} → {place(l.destination) || '—'}</b>
-                  <small>{shortDate(l.date)} · {l.broker || '—'}{l.pro ? ` · #${l.pro}` : ''} · {l.status === 'in_transit' ? 'In transit' : 'Booked'}</small>
+                  <small>{shortDate(l.date)} · {l.broker || '—'}{l.pro ? ` · #${l.pro}` : ''} · {l.status === 'in_transit' ? t('In transit') : t('Booked')}</small>
                 </button>
               ))}
             </li>
@@ -277,17 +283,17 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
         </ul>
 
         <div className="fl-mapwrap">
-          <div className="fl-map" ref={el} role="region" aria-label="Fleet map">
-            {failed && <p className="rm-msg">The map could not load. Check the connection and open the tab again.</p>}
+          <div className="fl-map" ref={el} role="region" aria-label={t('Fleet map')}>
+            {failed && <p className="rm-msg">{t('The map could not load. Check the connection and open the tab again.')}</p>}
           </div>
-          <button className="fl-fit" onClick={fitAll}>Show all trucks</button>
+          <button className="fl-fit" onClick={fitAll}>{t('Show all trucks')}</button>
           <div className="fl-legend" aria-hidden="true">
-            <span><i style={{ background: DUTY.driving.color }} />Driving</span>
-            <span><i style={{ background: DUTY.on_duty.color }} />On duty / stopped</span>
-            <span><i style={{ background: DUTY.off_duty.color }} />Off duty</span>
-            <span><b className="fl-l ahead" />Route ahead</span>
-            <span><b className="fl-l done" />Driven</span>
-            <span><b className="fl-l trail" />GPS trail (24 h)</span>
+            <span><i style={{ background: DUTY.driving.color }} />{t('Driving')}</span>
+            <span><i style={{ background: DUTY.on_duty.color }} />{t('On duty / stopped')}</span>
+            <span><i style={{ background: DUTY.off_duty.color }} />{t('Off duty')}</span>
+            <span><b className="fl-l ahead" />{t('Route ahead')}</span>
+            <span><b className="fl-l done" />{t('Driven')}</span>
+            <span><b className="fl-l trail" />{t('GPS trail (24 h)')}</span>
           </div>
         </div>
       </div>
@@ -297,8 +303,8 @@ export function FleetView({ state, theme, openLoad, lane, trail, refresh, tracki
 
 const order = (d: Duty) => ['driving', 'on_duty', 'stopped', 'located', 'sleeper', 'off_duty', 'no_signal', 'none'].indexOf(d)
 
-function TruckCard({ r, selected, who, onSelect, openLoad, copyLink }: {
-  r: Row; selected: boolean; who: string; onSelect: () => void; openLoad: (id: number) => void; copyLink?: (loadId: number) => void
+function TruckCard({ r, selected, cust, onSelect, openLoad, copyLink }: {
+  r: Row; selected: boolean; cust: boolean; onSelect: () => void; openLoad: (id: number) => void; copyLink?: (loadId: number) => void
 }) {
   const d = DUTY[r.duty]
   const l = r.load, rt = r.route
@@ -306,45 +312,45 @@ function TruckCard({ r, selected, who, onSelect, openLoad, copyLink }: {
     <li id={`fl-${r.truck.id}`} className={`fl-card ${selected ? 'on' : ''}`}>
       <button className="fl-card-main" onClick={onSelect} aria-expanded={selected}>
         <span className="fl-r1">
-          <span className="fl-unit"><i style={{ background: d.color }} />{r.truck.unit ? `#${r.truck.unit}` : 'Truck'}</span>
+          <span className="fl-unit"><i style={{ background: d.color }} />{r.truck.unit ? `#${r.truck.unit}` : t('Truck')}</span>
           <span className="fl-duty" style={{ color: d.color }}>
             {d.label}{r.duty === 'driving' && r.speed ? ` · ${Math.round(r.speed)} mph${r.heading != null ? ` ${compass(r.heading)}` : ''}` : ''}
           </span>
           {r.pos && <small className="fl-ago">{agoText(r.pos.at)}</small>}
         </span>
-        <span className="fl-driver">{r.driver || 'No driver'}</span>
-        <span className="fl-where">{r.address || (r.at ? `${r.at[1].toFixed(3)}, ${r.at[0].toFixed(3)}` : 'No location yet — link it to your ELD in Integrations, or connect the driver’s Telegram in Trucks')}</span>
+        <span className="fl-driver">{r.driver || t('No driver')}</span>
+        <span className="fl-where">{r.address || (r.at ? `${r.at[1].toFixed(3)}, ${r.at[0].toFixed(3)}` : t('No location yet — link it to your ELD in Integrations, or connect the driver’s Telegram in Trucks'))}</span>
 
         {l && (
           <span className="fl-load">
             <span className="fl-load-top">
               <b>{place(l.origin) || '—'} → {place(l.destination) || '—'}</b>
-              <em className={`fl-st ${l.status}`}>{l.status === 'in_transit' ? 'In transit' : `Booked · ${shortDate(l.date)}`}</em>
+              <em className={`fl-st ${l.status}`}>{l.status === 'in_transit' ? t('In transit') : `${t('Booked')} · ${shortDate(l.date)}`}</em>
             </span>
-            {rt?.progress != null && <span className="fl-prog" aria-label={`${Math.round(rt.progress * 100)}% of the way`}><i style={{ width: `${Math.max(3, Math.round(rt.progress * 100))}%` }} /></span>}
+            {rt?.progress != null && <span className="fl-prog" aria-label={t('{n}% of the way', { n: Math.round(rt.progress * 100) })}><i style={{ width: `${Math.max(3, Math.round(rt.progress * 100))}%` }} /></span>}
             <small>
               {l.broker || '—'}{l.pro ? ` · #${l.pro}` : ''}
-              {rt?.leftMiles != null && <> · <b>{rt.leftMiles.toLocaleString('en-US')} mi</b> left</>}
-              {rt?.eta && l.status === 'in_transit' && <> · ETA <b>{clockAt(rt.eta.at)}</b>{rt.eta.rest ? ' (after a 10 h rest)' : ''}</>}
-              {l.status === 'booked' && rt?.deadMiles != null && <> · <b>{rt.deadMiles.toLocaleString('en-US')} mi</b> empty to pickup{rt.eta ? <> · there by <b>{clockAt(rt.eta.at)}</b></> : null}</>}
+              {rt?.leftMiles != null && <> · {bold(t('{miles} left'), { miles: `${fmtNum(rt.leftMiles)} mi` })}</>}
+              {rt?.eta && l.status === 'in_transit' && <> · {bold(t('ETA {time}'), { time: clockAt(rt.eta.at) })}{rt.eta.rest ? ` ${t('(after a 10 h rest)')}` : ''}</>}
+              {l.status === 'booked' && rt?.deadMiles != null && <> · {bold(t('{miles} empty to pickup'), { miles: `${fmtNum(rt.deadMiles)} mi` })}{rt.eta ? <> · {bold(t('there by {time}'), { time: clockAt(rt.eta.at) })}</> : null}</>}
             </small>
           </span>
         )}
 
         {r.hos && (
           <span className="fl-hos">
-            <Clock label="Drive" min={r.hos.driveLeftMin} max={HOS_MAX.drive} low={60} />
-            <Clock label="Shift" min={r.hos.shiftLeftMin} max={HOS_MAX.shift} low={60} />
-            <Clock label="Cycle" min={r.hos.cycleLeftMin} max={HOS_MAX.cycle} low={300} />
-            <Clock label="Break in" min={r.hos.breakLeftMin} max={HOS_MAX.break} low={30} />
+            <Clock label={t('Drive')} min={r.hos.driveLeftMin} max={HOS_MAX.drive} low={60} />
+            <Clock label={t('Shift')} min={r.hos.shiftLeftMin} max={HOS_MAX.shift} low={60} />
+            <Clock label={t('Cycle')} min={r.hos.cycleLeftMin} max={HOS_MAX.cycle} low={300} />
+            <Clock label={t('Break in')} min={r.hos.breakLeftMin} max={HOS_MAX.break} low={30} />
           </span>
         )}
       </button>
       {selected && (
         <span className="fl-actions">
-          {l && <button onClick={() => openLoad(l.id)}>Open load</button>}
-          {l && copyLink && <button onClick={() => copyLink(l.id)}>🔗 Tracking link for the {who}</button>}
-          {r.truck.phone && <a className="btn" href={`tel:${r.truck.phone}`}>Call {r.driver.split(' ')[0] || 'driver'}</a>}
+          {l && <button onClick={() => openLoad(l.id)}>{t('Open load')}</button>}
+          {l && copyLink && <button onClick={() => copyLink(l.id)}>🔗 {cust ? t('Tracking link for the customer') : t('Tracking link for the broker')}</button>}
+          {r.truck.phone && <a className="btn" href={`tel:${r.truck.phone}`}>{t('Call {name}', { name: r.driver.split(' ')[0] || t('driver') })}</a>}
         </span>
       )}
     </li>

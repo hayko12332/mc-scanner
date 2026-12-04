@@ -3,6 +3,8 @@ import { Loading, SkLines } from './Skeleton'
 import { api } from '../api'
 import { track } from '../lib/analytics'
 import { formatDate } from '../lib/format'
+import { t } from '../i18n'
+import { fillIn } from './LeadsPanel'
 import { STATES } from '../lib/states'
 import type { RegistryResult, StateEntity } from '../types'
 import { DetailBox, KeyValues, Pill } from './ui'
@@ -21,17 +23,17 @@ function EntityCard({ e }: { e: StateEntity }) {
     <div className="entity">
       <div className="entity-head">
         <b>{e.name}</b>{' '}
-        <Pill tone={e.active ? 'ok' : e.active === false ? 'bad' : 'warn'}>{e.status || 'Unknown status'}</Pill>{' '}
-        {!e.exact && <span className="muted small-text">similar name</span>}
+        <Pill tone={e.active ? 'ok' : e.active === false ? 'bad' : 'warn'}>{e.status || t('Unknown status')}</Pill>{' '}
+        {!e.exact && <span className="muted small-text">{t('similar name')}</span>}
       </div>
       <KeyValues items={[
-        ['Type', e.type],
-        ['Formed', formatDate(e.formed)],
+        [t('Type'), e.type],
+        [t('Formed'), formatDate(e.formed)],
         ['ID', e.id],
-        ['Address', e.address],
-        ['People', e.people.join('; ')],
-        ['Email', e.email],
-        ['Details', e.detailsUrl && <Ext href={e.detailsUrl}>State record</Ext>],
+        [t('Address'), e.address],
+        [t('People'), e.people.join('; ')],
+        [t('Email'), e.email],
+        [t('Details'), e.detailsUrl && <Ext href={e.detailsUrl}>{t('State record')}</Ext>],
       ]} />
     </div>
   )
@@ -49,18 +51,19 @@ function StateRegistry({ state, name }: { state: string; name: string }) {
     return () => ctrl.abort()
   }, [state, name])
 
-  if (error) return <p className="error">Could not load: {error}</p>
-  if (!result) return <Loading label={`Searching the ${STATES[state].name} registry…`}><p className="muted sk-caption">Searching the {STATES[state].name} registry…</p><SkLines lines={2} /></Loading>
+  const searching = t('Searching the {state} registry…', { state: STATES[state].name })
+  if (error) return <p className="error">{t('Could not load: {error}', { error })}</p>
+  if (!result) return <Loading label={searching}><p className="muted sk-caption">{searching}</p><SkLines lines={2} /></Loading>
   if (!result.supported) {
-    return <p className="muted">{STATES[state].name} publishes no free registry data feed — use the links below.</p>
+    return <p className="muted">{t('{state} publishes no free registry data feed — use the links below.', { state: STATES[state].name })}</p>
   }
   return (
     <>
       {result.entities.length
         ? result.entities.map((e) => <EntityCard key={e.id + e.name} e={e} />)
-        : <p className="muted">No company starting with this name in the {STATES[state].name} registry.</p>}
+        : <p className="muted">{t('No company starting with this name in the {state} registry.', { state: STATES[state].name })}</p>}
       <p className="note">
-        Source: {result.source}.{result.truncated && ' Only the first matches are shown.'}
+        {t('Source: {source}.', { source: result.source })}{result.truncated && ` ${t('Only the first matches are shown.')}`}
       </p>
     </>
   )
@@ -79,9 +82,9 @@ export function PublicRecords({ name, state, officers }: Props) {
 
   return (
     <div className="detail-grid public-records">
-      <DetailBox title="State business registration">
+      <DetailBox title={t('State business registration')}>
         <label className="field inline-field">
-          State
+          {t('State')}
           <select value={st} onChange={(e) => {
             setSt(e.target.value)
             track('registry_state', { state: e.target.value })
@@ -91,31 +94,28 @@ export function PublicRecords({ name, state, officers }: Props) {
         </label>
         <StateRegistry state={st} name={name} />
         <p className="links">
-          <Ext href={links.business}>{`${links.name} Secretary of State`}</Ext>
+          <Ext href={links.business}>{t('{state} Secretary of State', { state: links.name })}</Ext>
           <Ext href={openCorporates(st, name)}>OpenCorporates</Ext>
         </p>
-        <p className="note">Many trucking companies are formed in another state (often Wyoming or Delaware) — switch the state above.</p>
+        <p className="note">{t('Many trucking companies are formed in another state (often Wyoming or Delaware) — switch the state above.')}</p>
       </DetailBox>
 
-      <DetailBox title="Liens (UCC filings)">
+      <DetailBox title={t('Liens (UCC filings)')}>
         <p>
-          Search the debtor name <b>{name}</b> in the {links.name} UCC index. Factoring companies, truck lenders and
-          leasing companies file UCC-1 liens against a carrier’s receivables and equipment.
+          {fillIn(t('Search the debtor name {name} in the {state} UCC index. Factoring companies, truck lenders and leasing companies file UCC-1 liens against a carrier’s receivables and equipment.', { state: links.name }), { name: <b>{name}</b> })}
         </p>
-        <p className="links"><Ext href={links.ucc}>{`${links.name} UCC search`}</Ext></p>
-        <p className="note">There is no free nationwide UCC search; some states charge a small fee or require an account.</p>
+        <p className="links"><Ext href={links.ucc}>{t('{state} UCC search', { state: links.name })}</Ext></p>
+        <p className="note">{t('There is no free nationwide UCC search; some states charge a small fee or require an account.')}</p>
       </DetailBox>
 
-      <DetailBox title="Courts & bankruptcy">
+      <DetailBox title={t('Courts & bankruptcy')}>
         <p className="links">
           <Ext href={courtListener(name)}>{`CourtListener: ${name}`}</Ext>
           {officers.map((o) => <Ext key={o} href={courtListener(o)}>{`CourtListener: ${o}`}</Ext>)}
           <Ext href="https://pcl.uscourts.gov/pcl/index.jsf">PACER Case Locator</Ext>
         </p>
         <p className="note">
-          CourtListener is free and covers federal and bankruptcy dockets that someone has already pulled from PACER,
-          so it is not complete. PACER is complete but needs an account ($0.10 per page, waived under $30 a quarter).
-          State court cases are only on each state’s own court site.
+          {t('CourtListener is free and covers federal and bankruptcy dockets that someone has already pulled from PACER, so it is not complete. PACER is complete but needs an account ($0.10 per page, waived under $30 a quarter). State court cases are only on each state’s own court site.')}
         </p>
       </DetailBox>
     </div>

@@ -7,6 +7,7 @@ import { CheckBadge } from './CheckBadge'
 import { prepare } from './LoadDocs'
 import { place } from './LoadsTable'
 import { RouteMap } from './MapView'
+import { fmtDay, fmtNum, t, tn } from '../../i18n'
 
 // The AI is the board's main screen. You ask or give a job at the bottom; the assistant works the board and the
 // screen shows each step as it happens, the answer as it is written, and the cards it builds (tables, charts,
@@ -27,14 +28,17 @@ const toB64 = async (b: Blob) => {
 }
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
-  return m < 1 ? 'now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`
+  return m < 1 ? t('now') : m < 60 ? t('{n}m', { n: m }) : m < 1440 ? t('{n}h', { n: Math.round(m / 60) }) : t('{n}d', { n: Math.round(m / 1440) })
 }
-const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+const secs = (ms: number) => t('{n}s', { n: fmtNum(ms / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })
 const isSheet = (f: File) => /\.(xlsx|xls|csv|tsv)$/i.test(f.name) || /sheet|excel|csv/.test(f.type)
-const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening' }
-const TOOL: Record<string, string> = { create_load: 'Added load', update_load: 'Updated load', add_carrier: 'Added carrier', send_invoice: 'Invoice email', add_truck: 'Added truck', add_dispatcher: 'Added dispatcher', update_company: 'Company details', save_customer_email: 'Billing email' }
+const greeting = (name: string) => { const h = new Date().getHours(); return h < 12 ? t('Good morning, {name}.', { name }) : h < 18 ? t('Good afternoon, {name}.', { name }) : t('Good evening, {name}.', { name }) }
+/** A translated sentence with parts (bold text, links) put in its {placeholders}. */
+const rich = (text: string, parts: Record<string, ReactNode>): ReactNode[] => text.split(/\{(\w+)\}/).map((x, i) => (i % 2 ? <Fragment key={i}>{parts[x] ?? `{${x}}`}</Fragment> : x))
+const statusLabel = (id: string) => { const l = STATUSES.find((s) => s.id === id)?.label; return l ? t(l) : id }
+const TOOL: Record<string, string> = { create_load: t('Added load'), update_load: t('Updated load'), add_carrier: t('Added carrier'), send_invoice: t('Invoice email'), add_truck: t('Added truck'), add_dispatcher: t('Added dispatcher'), update_company: t('Company details'), save_customer_email: t('Billing email') }
 /** Starts the setup interview: the AI asks for what the board needs, one question at a time. */
-const SETUP_ASK = 'Help me set up my board. I don’t have spreadsheets — ask me what you need, one question at a time.'
+const SETUP_ASK = t('Help me set up my board. I don’t have spreadsheets — ask me what you need, one question at a time.')
 
 export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, contextLoadId, firstName, owner }: {
   state: CrmState
@@ -147,15 +151,15 @@ export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, 
 
   return (
     <div className={`ah ${drag ? 'drag' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false) }} onDrop={onDrop}>
-      <aside className="ah-side" aria-label="Chats">
-        <button className="ah-new" onClick={newChat} disabled={busy}><span aria-hidden="true">＋</span> New chat</button>
-        {owner && <button className="ah-side-btn" onClick={() => setImporting([])}><span aria-hidden="true">⇪</span> Import your data</button>}
-        <div className="ah-side-label">Chats</div>
-        {!history.length && <p className="ah-side-empty">Your chats show up here.</p>}
+      <aside className="ah-side" aria-label={t('Chats')}>
+        <button className="ah-new" onClick={newChat} disabled={busy}><span aria-hidden="true">＋</span> {t('New chat')}</button>
+        {owner && <button className="ah-side-btn" onClick={() => setImporting([])}><span aria-hidden="true">⇪</span> {t('Import your data')}</button>}
+        <div className="ah-side-label">{t('Chats')}</div>
+        {!history.length && <p className="ah-side-empty">{t('Your chats show up here.')}</p>}
         {history.map((h) => (
           <div key={h.id} className={`ah-chat ${view?.threadId === h.id ? 'on' : ''}`}>
             <button onClick={() => openChat(h.id)} title={h.title}><span>{h.title}</span><small>{ago(h.updatedAt)}</small></button>
-            <button className="ah-chat-x" aria-label="Delete chat" onClick={() => { if (confirm('Delete this chat?')) removeChat(h.id) }}>×</button>
+            <button className="ah-chat-x" aria-label={t('Delete chat')} onClick={() => { if (confirm(t('Delete this chat?'))) removeChat(h.id) }}>×</button>
           </div>
         ))}
       </aside>
@@ -187,29 +191,29 @@ export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, 
           <div className="ah-col">
             {live && <div className="ah-status" role="status"><span className="ah-spin" /> {statusLine(live)}</div>}
             <div className={`ah-box ${busy ? 'busy' : ''}`}>
-              {file && <span className="ah-chip">📄 {file.name}<button type="button" aria-label="Remove file" onClick={() => setFile(null)}>×</button></span>}
+              {file && <span className="ah-chip">📄 {file.name}<button type="button" aria-label={t('Remove file')} onClick={() => setFile(null)}>×</button></span>}
               <textarea ref={input} rows={1} value={q} autoFocus
-                placeholder={busy ? 'Working on it — you can type the next job…' : contextLoadId ? `Ask about load #${contextLoadId}, or give a job…` : 'Ask anything or give a job — “invoice everything delivered this week”'}
+                placeholder={busy ? t('Working on it — you can type the next job…') : contextLoadId ? t('Ask about load #{n}, or give a job…', { n: contextLoadId }) : t('Ask anything or give a job — “invoice everything delivered this week”')}
                 onChange={(e) => { setQ(e.target.value); e.target.style.height = 'auto'; e.target.style.height = `${Math.min(200, e.target.scrollHeight)}px` }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(q) } }} />
               <div className="ah-bar">
-                <button type="button" className="ah-icon" onClick={() => picker.current?.click()} title="Attach a rate con, BOL, POD — or spreadsheets to import" aria-label="Attach">
+                <button type="button" className="ah-icon" onClick={() => picker.current?.click()} title={t('Attach a rate con, BOL, POD — or spreadsheets to import')} aria-label={t('Attach')}>
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12.5 12.5 21a5 5 0 0 1-7-7L14 5.5a3.3 3.3 0 0 1 4.7 4.7L10.2 18.7a1.7 1.7 0 0 1-2.4-2.4L15.5 8.6" /></svg>
                 </button>
-                <span className="ah-mode"><i />Does the work · asks before emails</span>
+                <span className="ah-mode"><i />{t('Does the work · asks before emails')}</span>
                 {busy
-                  ? <button type="button" className="ah-send stop" onClick={stop} aria-label="Stop"><span /></button>
-                  : <button type="button" className="ah-send" disabled={!q.trim() && !file} onClick={() => void send(q)} aria-label="Send">
+                  ? <button type="button" className="ah-send stop" onClick={stop} aria-label={t('Stop')}><span /></button>
+                  : <button type="button" className="ah-send" disabled={!q.trim() && !file} onClick={() => void send(q)} aria-label={t('Send')}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
                     </button>}
               </div>
             </div>
-            <div className="ah-foot">Works on your real loads, trucks and money. Every change is listed and can be undone.</div>
+            <div className="ah-foot">{t('Works on your real loads, trucks and money. Every change is listed and can be undone.')}</div>
           </div>
         </div>
         <input ref={picker} type="file" hidden multiple accept="application/pdf,image/*,.xlsx,.xls,.csv,.tsv" onChange={(e) => { void take([...(e.target.files ?? [])]); e.target.value = '' }} />
       </section>
-      {drag && <div className="ah-drop">Drop it here — a rate con becomes a load, spreadsheets fill your board</div>}
+      {drag && <div className="ah-drop">{t('Drop it here — a rate con becomes a load, spreadsheets fill your board')}</div>}
     </div>
   )
 }
@@ -231,8 +235,8 @@ function reduce(l: Live, e: AiEvent): Live {
 function statusLine(l: Live) {
   const running = l.steps.find((s) => s.state === 'running')
   if (running) return `${running.label}…`
-  if (l.text) return 'Writing the answer…'
-  return l.steps.length ? 'Thinking about the next step…' : 'Understanding the request…'
+  if (l.text) return t('Writing the answer…')
+  return l.steps.length ? t('Thinking about the next step…') : t('Understanding the request…')
 }
 
 /**
@@ -338,18 +342,18 @@ function AiMsg({ item, actions, state, theme, openLoad, busy, decide, undo }: {
     <div className="ah-ai">
       <Avatar />
       <div className="ah-ai-body">
-        <div className="ah-who">HaulPanel AI{item.stopped && <em> · stopped</em>}</div>
+        <div className="ah-who">HaulPanel AI{item.stopped && <em> · {t('stopped')}</em>}</div>
         {!!steps.length && <Plan steps={steps} />}
         {item.text && <div className="ah-text"><Markdown text={item.text} /></div>}
         {item.cards?.map((c, i) => <CardView key={i} card={c} state={state} theme={theme} openLoad={openLoad} />)}
         {!!done.length && (
           <div className="ah-card ah-did">
-            <div className="ah-card-h">What I did <small>{done.filter((a) => a.status === 'done').length} change{done.length === 1 ? '' : 's'}</small></div>
+            <div className="ah-card-h">{t('What I did')} <small>{tn(done.filter((a) => a.status === 'done').length, '{n} change', '{n} changes')}</small></div>
             {done.map((a) => (
               <div key={a.id} className={`ah-did-row ${a.status}`}>
                 <span className="ah-ok" aria-hidden="true">{a.status === 'undone' ? '↺' : '✓'}</span>
                 <span><b>{TOOL[a.tool] ?? a.tool}</b> {a.summary.replace(/^(Add load:|Change load|Add carrier)\s*/, '')}</span>
-                {a.status === 'done' && a.undoable ? <button className="ah-undo" onClick={() => undo(a)}>Undo</button> : <small>{a.status === 'undone' ? 'Undone' : ''}</small>}
+                {a.status === 'done' && a.undoable ? <button className="ah-undo" onClick={() => undo(a)}>{t('Undo')}</button> : <small>{a.status === 'undone' ? t('Undone') : ''}</small>}
               </div>
             ))}
           </div>
@@ -371,9 +375,9 @@ function Plan({ steps, running, elapsed, thinking }: { steps: LiveStep[]; runnin
       {running && <div className="ah-plan-bar"><i style={{ width: `${Math.min(92, 18 + steps.filter((s) => s.state !== 'running').length * 16)}%` }} /></div>}
       <button type="button" className="ah-plan-h" onClick={() => !running && setOpen((v) => !v)} aria-expanded={show}>
         {running ? <span className="ah-spin" /> : <span className={`ah-ok ${bad ? 'warn' : ''}`}>{bad ? '!' : '✓'}</span>}
-        <span className={running ? 'ah-shim' : ''}>{running ? (thinking && !steps.length ? 'Understanding the request' : 'Working on it') : `${steps.length} step${steps.length === 1 ? '' : 's'}${bad ? ` · ${bad} problem${bad === 1 ? '' : 's'}` : ''}`}</span>
-        <small>{running ? `${steps.filter((s) => s.state !== 'running').length} done · ${secs(elapsed ?? 0)}` : total ? secs(total) : ''}</small>
-        {!running && <em>{open ? 'Hide' : 'Show'}</em>}
+        <span className={running ? 'ah-shim' : ''}>{running ? (thinking && !steps.length ? t('Understanding the request') : t('Working on it')) : `${tn(steps.length, '{n} step', '{n} steps')}${bad ? ` · ${tn(bad, '{n} problem', '{n} problems')}` : ''}`}</span>
+        <small>{running ? t('{n} done · {time}', { n: steps.filter((s) => s.state !== 'running').length, time: secs(elapsed ?? 0) }) : total ? secs(total) : ''}</small>
+        {!running && <em>{open ? t('Hide') : t('Show')}</em>}
       </button>
       {show && !!steps.length && (
         <ol>
@@ -381,7 +385,7 @@ function Plan({ steps, running, elapsed, thinking }: { steps: LiveStep[]; runnin
             <li key={s.id} className={s.state}>
               <span className="ah-step-i">{s.state === 'running' ? <span className="ah-spin" /> : s.state === 'done' ? '✓' : s.state === 'waiting' ? '…' : '!'}</span>
               <span><span className={s.state === 'running' ? 'ah-shim' : ''}>{s.label}</span>{s.detail && <small>{s.detail}</small>}</span>
-              <em>{s.ms != null ? secs(s.ms) : s.state === 'waiting' ? 'your OK' : ''}</em>
+              <em>{s.ms != null ? secs(s.ms) : s.state === 'waiting' ? t('your OK') : ''}</em>
             </li>
           ))}
         </ol>
@@ -394,17 +398,17 @@ function Plan({ steps, running, elapsed, thinking }: { steps: LiveStep[]; runnin
 function EmailCard({ a, busy, decide }: { a: AiAction; busy: boolean; decide?: (a: AiAction, approve: boolean) => void }) {
   return (
     <div className={`ah-card ah-mail ${a.status}`}>
-      <div className="ah-card-h">Email <span className={`ah-tag ${a.status === 'pending' ? 'warn' : a.status === 'done' ? 'ok' : ''}`}>{a.status === 'pending' ? 'Waiting for your OK' : a.status === 'done' ? 'Sent' : a.status === 'failed' ? 'Failed' : 'Not sent'}</span></div>
+      <div className="ah-card-h">{t('Email')} <span className={`ah-tag ${a.status === 'pending' ? 'warn' : a.status === 'done' ? 'ok' : ''}`}>{a.status === 'pending' ? t('Waiting for your OK') : a.status === 'done' ? t('Sent') : a.status === 'failed' ? t('Failed') : t('Not sent')}</span></div>
       {a.preview ? (
         <>
-          <div className="ah-mail-h"><span>To</span><b>{a.preview.to}</b><span>Subject</span><b>{a.preview.subject}</b></div>
+          <div className="ah-mail-h"><span>{t('To')}</span><b>{a.preview.to}</b><span>{t('Subject')}</span><b>{a.preview.subject}</b></div>
           <div className="ah-mail-b">{a.preview.lines.map((l, i) => <div key={i}>{l}</div>)}</div>
         </>
       ) : <div className="ah-mail-b">{a.summary}</div>}
       {a.status === 'pending' && decide && (
         <div className="ah-mail-f">
-          <button className="primary" disabled={busy} onClick={() => decide(a, true)}>Send</button>
-          <button className="ghost" disabled={busy} onClick={() => decide(a, false)}>Don’t send</button>
+          <button className="primary" disabled={busy} onClick={() => decide(a, true)}>{t('Send')}</button>
+          <button className="ghost" disabled={busy} onClick={() => decide(a, false)}>{t('Don’t send')}</button>
         </div>
       )}
     </div>
@@ -435,43 +439,45 @@ function Briefing({ state, firstName, owner, ask, importData }: { state: CrmStat
   }, [state])
   const needs: { tone: string; title: string; sub: string; ask: string; cta: string }[] = []
   if (b.noTruck.length) needs.push(b.broker
-    ? { tone: 'warn', title: `${b.noTruck.length} booked load${b.noTruck.length === 1 ? '' : 's'} without a carrier`, sub: b.noTruck.slice(0, 2).map((l) => `${l.broker || 'Load'} ${place(l.origin)} → ${place(l.destination)}`).join(' · '), ask: 'Which booked loads have no carrier yet? List them with lane, date and customer rate.', cta: 'Show' }
-    : { tone: 'warn', title: `${b.noTruck.length} booked load${b.noTruck.length === 1 ? '' : 's'} without a truck`, sub: b.noTruck.slice(0, 2).map((l) => `${l.broker || 'Load'} ${place(l.origin)} → ${place(l.destination)}`).join(' · '), ask: 'Which booked loads have no truck yet, and which truck fits each best?', cta: 'Find trucks' })
-  if (b.noPay.length) needs.push({ tone: 'warn', title: `${b.noPay.length} load${b.noPay.length === 1 ? '' : 's'} without carrier pay`, sub: 'Margin can’t be counted, and the carrier’s rate con needs it', ask: 'Which loads have a carrier but no carrier pay set?', cta: 'Show' })
-  if (b.carriersOwed.length) needs.push({ tone: 'acc', title: `${usd(Math.round(b.carriersOwed.reduce((s, l) => s + (l.carrierPay ?? 0), 0)))} owed to carriers`, sub: `${b.carriersOwed.length} delivered load${b.carriersOwed.length === 1 ? '' : 's'} not paid to the carrier`, ask: 'Which carriers do we owe for delivered loads, and how much each?', cta: 'Review' })
-  if (b.toInvoice.length) needs.push({ tone: 'acc', title: `${b.toInvoice.length} delivered, not invoiced — ${usd(Math.round(b.sum(b.toInvoice)))}`, sub: 'Money waiting on an invoice', ask: `Prepare invoices for the ${b.toInvoice.length} delivered loads that aren't invoiced yet`, cta: 'Prepare invoices' })
-  if (b.overdue.length) needs.push({ tone: 'bad', title: `${b.overdue.length} overdue invoice${b.overdue.length === 1 ? '' : 's'} — ${usd(Math.round(b.sum(b.overdue)))}`, sub: 'Past net 30', ask: 'Which invoices are overdue, who owes the most, and what should I do?', cta: 'Review' })
-  if (b.alerts.length) needs.push({ tone: 'bad', title: `${b.alerts.length} carrier${b.alerts.length === 1 ? '' : 's'} with FMCSA problems`, sub: 'Authority or insurance changed', ask: 'Which carriers have problems with FMCSA, and what exactly?', cta: 'Explain' })
+    ? { tone: 'warn', title: tn(b.noTruck.length, '{n} booked load without a carrier', '{n} booked loads without a carrier'), sub: b.noTruck.slice(0, 2).map((l) => `${l.broker || t('Load')} ${place(l.origin)} → ${place(l.destination)}`).join(' · '), ask: t('Which booked loads have no carrier yet? List them with lane, date and customer rate.'), cta: t('Show') }
+    : { tone: 'warn', title: tn(b.noTruck.length, '{n} booked load without a truck', '{n} booked loads without a truck'), sub: b.noTruck.slice(0, 2).map((l) => `${l.broker || t('Load')} ${place(l.origin)} → ${place(l.destination)}`).join(' · '), ask: t('Which booked loads have no truck yet, and which truck fits each best?'), cta: t('Find trucks') })
+  if (b.noPay.length) needs.push({ tone: 'warn', title: tn(b.noPay.length, '{n} load without carrier pay', '{n} loads without carrier pay'), sub: t('Margin can’t be counted, and the carrier’s rate con needs it'), ask: t('Which loads have a carrier but no carrier pay set?'), cta: t('Show') })
+  if (b.carriersOwed.length) needs.push({ tone: 'acc', title: t('{sum} owed to carriers', { sum: usd(Math.round(b.carriersOwed.reduce((s, l) => s + (l.carrierPay ?? 0), 0))) }), sub: tn(b.carriersOwed.length, '{n} delivered load not paid to the carrier', '{n} delivered loads not paid to the carrier'), ask: t('Which carriers do we owe for delivered loads, and how much each?'), cta: t('Review') })
+  if (b.toInvoice.length) needs.push({ tone: 'acc', title: tn(b.toInvoice.length, '{n} delivered, not invoiced — {sum}', '{n} delivered, not invoiced — {sum}', { sum: usd(Math.round(b.sum(b.toInvoice))) }), sub: t('Money waiting on an invoice'), ask: t('Prepare invoices for the {n} delivered loads that aren’t invoiced yet', { n: b.toInvoice.length }), cta: t('Prepare invoices') })
+  if (b.overdue.length) needs.push({ tone: 'bad', title: tn(b.overdue.length, '{n} overdue invoice — {sum}', '{n} overdue invoices — {sum}', { sum: usd(Math.round(b.sum(b.overdue))) }), sub: t('Past net 30'), ask: t('Which invoices are overdue, who owes the most, and what should I do?'), cta: t('Review') })
+  if (b.alerts.length) needs.push({ tone: 'bad', title: tn(b.alerts.length, '{n} carrier with FMCSA problems', '{n} carriers with FMCSA problems'), sub: t('Authority or insurance changed'), ask: t('Which carriers have problems with FMCSA, and what exactly?'), cta: t('Explain') })
   const fresh = state.loads.length < 3
   return (
     <div className="ah-ai ah-brief">
       <Avatar />
       <div className="ah-ai-body">
-        <div className="ah-who">HaulPanel AI <small>Briefing · {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</small></div>
+        <div className="ah-who">HaulPanel AI <small>{t('Briefing · {date}', { date: fmtDay(new Date(), { weekday: 'long', month: 'short', day: 'numeric' }) })}</small></div>
         <div className="ah-text">
-          <p><b>{greeting()}, {firstName}.</b> {fresh
-            ? (b.broker ? 'Your board is almost empty. Bring your loads, customers and carriers in — just drop your files, I’ll sort them out.' : 'Your board is empty. Bring your loads, carriers, trucks and drivers in — just drop your files, I’ll sort them out.')
-            : `This week: ${usd(Math.round(b.weekGross))} gross on ${b.week.length} load${b.week.length === 1 ? '' : 's'}${b.miles ? ` (${fmtRpm(rpm(b.weekGross, b.miles))}/mi)` : ''}. ${b.transit.length} on the road, ${usd(Math.round(b.unpaid))} not paid yet.`}</p>
+          <p><b>{greeting(firstName)}</b> {fresh
+            ? (b.broker ? t('Your board is almost empty. Bring your loads, customers and carriers in — just drop your files, I’ll sort them out.') : t('Your board is empty. Bring your loads, carriers, trucks and drivers in — just drop your files, I’ll sort them out.'))
+            : `${b.miles
+              ? t('This week: {gross} gross on {loads} ({rpm}/mi).', { gross: usd(Math.round(b.weekGross)), loads: tn(b.week.length, '{n} load', '{n} loads'), rpm: fmtRpm(rpm(b.weekGross, b.miles)) })
+              : t('This week: {gross} gross on {loads}.', { gross: usd(Math.round(b.weekGross)), loads: tn(b.week.length, '{n} load', '{n} loads') })} ${t('{n} on the road, {unpaid} not paid yet.', { n: b.transit.length, unpaid: usd(Math.round(b.unpaid)) })}`}</p>
         </div>
         {fresh && owner && (
           <button className="ah-card ah-import-cta" onClick={importData}>
             <span className="ah-import-ico" aria-hidden="true">⇪</span>
-            <span><b>Move your data in</b><small>Excel or CSV load logs, a Google Sheet, carrier lists, rate cons, screenshots of your old TMS — AI fills your board. You check it before anything is saved.</small></span>
-            <em>Start →</em>
+            <span><b>{t('Move your data in')}</b><small>{t('Excel or CSV load logs, a Google Sheet, carrier lists, rate cons, screenshots of your old TMS — AI fills your board. You check it before anything is saved.')}</small></span>
+            <em>{t('Start →')}</em>
           </button>
         )}
         {fresh && owner && (
           <button className="ah-card ah-import-cta" onClick={() => ask(SETUP_ASK)}>
             <span className="ah-import-ico" aria-hidden="true">✦</span>
-            <span><b>No spreadsheets? Let AI ask you</b><small>{b.broker
-              ? 'Your MC, the carriers you book and your customers’ billing emails — answer in a few words, send photos of papers or rate cons. AI looks companies up in FMCSA and fills the board.'
-              : 'Your MC, the carriers you dispatch, their trucks and drivers, your dispatchers — answer in a few words, send photos of papers or rate cons. AI looks companies up in FMCSA and fills the board.'}</small></span>
-            <em>Start →</em>
+            <span><b>{t('No spreadsheets? Let AI ask you')}</b><small>{b.broker
+              ? t('Your MC, the carriers you book and your customers’ billing emails — answer in a few words, send photos of papers or rate cons. AI looks companies up in FMCSA and fills the board.')
+              : t('Your MC, the carriers you dispatch, their trucks and drivers, your dispatchers — answer in a few words, send photos of papers or rate cons. AI looks companies up in FMCSA and fills the board.')}</small></span>
+            <em>{t('Start →')}</em>
           </button>
         )}
         {!!needs.length && (
           <div className="ah-card">
-            <div className="ah-card-h">Needs you <span className="ah-tag">{needs.length}</span></div>
+            <div className="ah-card-h">{t('Needs you')} <span className="ah-tag">{needs.length}</span></div>
             {needs.map((n) => (
               <div key={n.title} className="ah-need">
                 <span className={`ah-dot ${n.tone}`} />
@@ -483,17 +489,17 @@ function Briefing({ state, firstName, owner, ask, importData }: { state: CrmStat
         )}
         {!fresh && (
           <div className="ah-card ah-kpis">
-            <div><span>Gross this week</span><b>{usd(Math.round(b.weekGross))}</b></div>
-            <div><span>Rate per mile</span><b>{b.miles ? fmtRpm(rpm(b.weekGross, b.miles)) : '—'}</b></div>
-            <div><span>In transit</span><b>{b.transit.length}</b></div>
-            <div><span>Not paid yet</span><b>{usd(Math.round(b.unpaid))}</b></div>
+            <div><span>{t('Gross this week')}</span><b>{usd(Math.round(b.weekGross))}</b></div>
+            <div><span>{t('Rate per mile')}</span><b>{b.miles ? fmtRpm(rpm(b.weekGross, b.miles)) : '—'}</b></div>
+            <div><span>{t('In transit')}</span><b>{b.transit.length}</b></div>
+            <div><span>{t('Not paid yet')}</span><b>{usd(Math.round(b.unpaid))}</b></div>
           </div>
         )}
         <div className="ah-try">
           {(b.broker
-            ? ['What was my margin by customer this month?', 'Which customers owe me money?', 'Check carrier MC ', 'Which loads were delivered but not invoiced?']
-            : ['How did each dispatcher do this month?', 'Which brokers pay the best rate per mile?', 'Check broker MC ', 'Which truck ran the most empty miles this month?']).map((t) => (
-            <button key={t} onClick={() => ask(t)}>✦ {t.trim()}</button>
+            ? [t('What was my margin by customer this month?'), t('Which customers owe me money?'), t('Check carrier MC '), t('Which loads were delivered but not invoiced?')]
+            : [t('How did each dispatcher do this month?'), t('Which brokers pay the best rate per mile?'), t('Check broker MC '), t('Which truck ran the most empty miles this month?')]).map((x) => (
+            <button key={x} onClick={() => ask(x)}>✦ {x.trim()}</button>
           ))}
         </div>
       </div>
@@ -510,7 +516,7 @@ export function ImportCard({ initial, close, done, interview }: { initial: File[
   const [err, setErr] = useState('')
   const pick = useRef<HTMLInputElement>(null)
   const read = async () => {
-    setErr(''); setBusy(`Reading ${files.length + (sheet ? 1 : 0)} file${files.length + (sheet ? 1 : 0) === 1 ? '' : 's'}…`)
+    setErr(''); setBusy(tn(files.length + (sheet ? 1 : 0), 'Reading {n} file…', 'Reading {n} files…'))
     try {
       setPlan(await crm.aiImport({ files: await Promise.all(files.map(async (f) => ({ name: f.name, data: await toB64(f) }))), ...(sheet.trim() ? { sheetUrl: sheet.trim() } : {}) }))
     } catch (e) { setErr((e as Error).message) } finally { setBusy('') }
@@ -518,10 +524,11 @@ export function ImportCard({ initial, close, done, interview }: { initial: File[
   useEffect(() => { if (initial.length) void read() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const apply = async () => {
     if (!plan) return
-    setBusy('Saving to your board…'); setErr('')
+    setBusy(t('Saving to your board…')); setErr('')
     try {
       const r = await crm.aiImportApply(plan.id)
-      done(`Imported ${[r.loads && `${r.loads} loads`, r.carriers && `${r.carriers} carriers`, r.trucks && `${r.trucks} trucks`, r.dispatchers && `${r.dispatchers} dispatchers`, r.brokers && `${r.brokers} broker emails`].filter(Boolean).join(', ') || 'nothing new'}`)
+      const what = [r.loads && tn(r.loads, '{n} load', '{n} loads'), r.carriers && tn(r.carriers, '{n} carrier', '{n} carriers'), r.trucks && tn(r.trucks, '{n} truck', '{n} trucks'), r.dispatchers && tn(r.dispatchers, '{n} dispatcher', '{n} dispatchers'), r.brokers && tn(r.brokers, '{n} broker email', '{n} broker emails')].filter(Boolean).join(', ')
+      done(what ? t('Imported {what}', { what }) : t('Imported nothing new'))
     } catch (e) { setErr((e as Error).message); setBusy('') }
   }
   const nNew = (xs: { existing?: boolean; duplicate?: boolean }[]) => xs.filter((x) => !x.existing && !x.duplicate).length
@@ -532,68 +539,68 @@ export function ImportCard({ initial, close, done, interview }: { initial: File[
     <div className="ah-ai">
       <Avatar spin={!!busy} />
       <div className="ah-ai-body">
-        <div className="ah-who">HaulPanel AI <small>Import</small></div>
+        <div className="ah-who">HaulPanel AI <small>{t('Import')}</small></div>
         {!plan ? (
           <div className="ah-card ah-imp">
-            <div className="ah-card-h">Move your data in<button className="ah-x" onClick={close} aria-label="Close">×</button></div>
+            <div className="ah-card-h">{t('Move your data in')}<button className="ah-x" onClick={close} aria-label={t('Close')}>×</button></div>
             <div className="ah-imp-drop" onClick={() => pick.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setFiles((f) => [...f, ...e.dataTransfer.files]) }}>
-              <b>Drop files here or click to choose</b>
-              <small>Excel · CSV · PDF · photos · screenshots — load logs, carrier and driver lists, rate cons, exports from your old TMS</small>
+              <b>{t('Drop files here or click to choose')}</b>
+              <small>{t('Excel · CSV · PDF · photos · screenshots — load logs, carrier and driver lists, rate cons, exports from your old TMS')}</small>
             </div>
-            {interview && <button className="ah-imp-ask" onClick={interview}>✦ No files? <b>Let AI ask you</b> — answer a few questions and it fills the board</button>}
-            {!!files.length && <div className="ah-imp-files">{files.map((f, i) => <span key={i} className="ah-chip">📄 {f.name}<button aria-label="Remove" onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>×</button></span>)}</div>}
-            <label className="ah-imp-sheet"><span>or a Google Sheet</span><input value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder="https://docs.google.com/spreadsheets/d/… (Share → Anyone with the link)" /></label>
+            {interview && <button className="ah-imp-ask" onClick={interview}>✦ {rich(t('No files? {ask} — answer a few questions and it fills the board'), { ask: <b>{t('Let AI ask you')}</b> })}</button>}
+            {!!files.length && <div className="ah-imp-files">{files.map((f, i) => <span key={i} className="ah-chip">📄 {f.name}<button aria-label={t('Remove')} onClick={() => setFiles((x) => x.filter((_, j) => j !== i))}>×</button></span>)}</div>}
+            <label className="ah-imp-sheet"><span>{t('or a Google Sheet')}</span><input value={sheet} onChange={(e) => setSheet(e.target.value)} placeholder={t('https://docs.google.com/spreadsheets/d/… (Share → Anyone with the link)')} /></label>
             <div className="ah-imp-f">
-              {busy ? <span className="ah-status"><span className="ah-spin" /> {busy}</span> : <small>Nothing is saved until you check the preview.</small>}
-              <button className="primary" disabled={!!busy || (!files.length && !sheet.trim())} onClick={() => void read()}>Read with AI</button>
+              {busy ? <span className="ah-status"><span className="ah-spin" /> {busy}</span> : <small>{t('Nothing is saved until you check the preview.')}</small>}
+              <button className="primary" disabled={!!busy || (!files.length && !sheet.trim())} onClick={() => void read()}>{t('Read with AI')}</button>
             </div>
             <input ref={pick} type="file" hidden multiple accept=".xlsx,.xls,.csv,.tsv,application/pdf,image/*" onChange={(e) => { setFiles((f) => [...f, ...(e.target.files ?? [])]); e.target.value = '' }} />
           </div>
         ) : !fresh ? (
           <>
             <div className="ah-text">
-              <p><b>Nothing to add to your board from {plan.sources.length + plan.skipped.length === 1 ? 'this file' : 'these files'}.</b></p>
+              <p><b>{plan.sources.length + plan.skipped.length === 1 ? t('Nothing to add to your board from this file.') : t('Nothing to add to your board from these files.')}</b></p>
               {advice.map((a, i) => <p key={i}>{a.name && advice.length > 1 ? <><b>{a.name}:</b> </> : null}{a.text}</p>)}
             </div>
             <div className="ah-card ah-imp-f">
-              <small>Nothing was saved.</small>
-              <button className="ghost" onClick={close}>Close</button>
-              {interview && <button className="ghost" onClick={interview}>Let AI ask you instead</button>}
-              <button className="primary" onClick={again}>Add other files</button>
+              <small>{t('Nothing was saved.')}</small>
+              <button className="ghost" onClick={close}>{t('Close')}</button>
+              {interview && <button className="ghost" onClick={interview}>{t('Let AI ask you instead')}</button>}
+              <button className="primary" onClick={again}>{t('Add other files')}</button>
             </div>
           </>
         ) : (
           <>
-            <div className="ah-text"><p><b>Here’s what I found.</b> {plan.sources.map((s) => `${s.name} — ${s.what}`).join('; ') || 'Nothing readable.'}</p></div>
+            <div className="ah-text"><p><b>{t('Here’s what I found.')}</b> {plan.sources.map((s) => `${s.name} — ${s.what}`).join('; ') || t('Nothing readable.')}</p></div>
             <div className="ah-card ah-kpis">
-              <div><span>Loads</span><b>{nNew(plan.loads)}</b>{plan.loads.length - nNew(plan.loads) > 0 && <small>{plan.loads.length - nNew(plan.loads)} already on board</small>}</div>
-              <div><span>Carriers</span><b>{nNew(plan.carriers)}</b>{plan.carriers.length - nNew(plan.carriers) > 0 && <small>{plan.carriers.length - nNew(plan.carriers)} already on board</small>}</div>
-              <div><span>Trucks &amp; drivers</span><b>{nNew(plan.trucks)}</b>{plan.trucks.length - nNew(plan.trucks) > 0 && <small>{plan.trucks.length - nNew(plan.trucks)} already on board</small>}</div>
-              <div><span>Dispatchers</span><b>{nNew(plan.dispatchers)}</b></div>
+              <div><span>{t('Loads')}</span><b>{nNew(plan.loads)}</b>{plan.loads.length - nNew(plan.loads) > 0 && <small>{t('{n} already on board', { n: plan.loads.length - nNew(plan.loads) })}</small>}</div>
+              <div><span>{t('Carriers')}</span><b>{nNew(plan.carriers)}</b>{plan.carriers.length - nNew(plan.carriers) > 0 && <small>{t('{n} already on board', { n: plan.carriers.length - nNew(plan.carriers) })}</small>}</div>
+              <div><span>{t('Trucks & drivers')}</span><b>{nNew(plan.trucks)}</b>{plan.trucks.length - nNew(plan.trucks) > 0 && <small>{t('{n} already on board', { n: plan.trucks.length - nNew(plan.trucks) })}</small>}</div>
+              <div><span>{t('Dispatchers')}</span><b>{nNew(plan.dispatchers)}</b></div>
             </div>
             {!!plan.loads.length && (
               <div className="ah-card">
-                <div className="ah-card-h">Loads <small>first {Math.min(8, plan.loads.length)} of {plan.loads.length}</small></div>
+                <div className="ah-card-h">{t('Loads')} <small>{t('first {n} of {total}', { n: Math.min(8, plan.loads.length), total: plan.loads.length })}</small></div>
                 <div className="ah-table-wrap"><table className="ah-table">
-                  <thead><tr><th>Pickup</th><th>Broker</th><th>Lane</th><th>Carrier</th><th className="num">Rate</th><th>Status</th></tr></thead>
+                  <thead><tr><th>{t('Pickup')}</th><th>{t('Broker')}</th><th>{t('Lane')}</th><th>{t('Carrier')}</th><th className="num">{t('Rate')}</th><th>{t('Status')}</th></tr></thead>
                   <tbody>{plan.loads.slice(0, 8).map((l, i) => (
-                    <tr key={i} className={l.duplicate ? 'dim' : ''}><td>{shortDate(l.date)}</td><td><b>{l.broker || '—'}</b>{l.pro && <small>#{l.pro}</small>}</td><td>{place(l.origin) || '—'} → {place(l.destination) || '—'}</td><td>{l.carrier || '—'}</td><td className="num">{usd(l.rate)}</td><td>{l.duplicate ? <span className="ah-tag">On board</span> : <span className={`pill st-${l.status}`}>{STATUSES.find((s) => s.id === l.status)?.label}</span>}</td></tr>
+                    <tr key={i} className={l.duplicate ? 'dim' : ''}><td>{shortDate(l.date)}</td><td><b>{l.broker || '—'}</b>{l.pro && <small>#{l.pro}</small>}</td><td>{place(l.origin) || '—'} → {place(l.destination) || '—'}</td><td>{l.carrier || '—'}</td><td className="num">{usd(l.rate)}</td><td>{l.duplicate ? <span className="ah-tag">{t('On board')}</span> : <span className={`pill st-${l.status}`}>{statusLabel(l.status)}</span>}</td></tr>
                   ))}</tbody>
                 </table></div>
               </div>
             )}
             {!!(plan.carriers.length + plan.trucks.length) && (
               <div className="ah-card ah-imp-lists">
-                {!!plan.carriers.length && <div><div className="ah-card-h">Carriers</div>{plan.carriers.slice(0, 10).map((c, i) => <div key={i} className={c.existing ? 'dim' : ''}><b>{c.name}</b> {c.mc && <small>MC {c.mc}</small>} {c.existing && <span className="ah-tag">On board</span>}</div>)}</div>}
-                {!!plan.trucks.length && <div><div className="ah-card-h">Trucks &amp; drivers</div>{plan.trucks.slice(0, 10).map((t, i) => <div key={i} className={t.existing ? 'dim' : ''}><b>{t.unit ? `#${t.unit}` : 'Truck'}</b> {t.driver} {t.existing && <span className="ah-tag">On board</span>}</div>)}</div>}
+                {!!plan.carriers.length && <div><div className="ah-card-h">{t('Carriers')}</div>{plan.carriers.slice(0, 10).map((c, i) => <div key={i} className={c.existing ? 'dim' : ''}><b>{c.name}</b> {c.mc && <small>MC {c.mc}</small>} {c.existing && <span className="ah-tag">{t('On board')}</span>}</div>)}</div>}
+                {!!plan.trucks.length && <div><div className="ah-card-h">{t('Trucks & drivers')}</div>{plan.trucks.slice(0, 10).map((tk, i) => <div key={i} className={tk.existing ? 'dim' : ''}><b>{tk.unit ? `#${tk.unit}` : t('Truck')}</b> {tk.driver} {tk.existing && <span className="ah-tag">{t('On board')}</span>}</div>)}</div>}
               </div>
             )}
-            {!!plan.skipped.length && <p className="ah-muted">Skipped: {plan.skipped.map((s) => `${s.name} (${s.reason})`).join('; ')}</p>}
+            {!!plan.skipped.length && <p className="ah-muted">{t('Skipped: {list}', { list: plan.skipped.map((s) => `${s.name} (${s.reason})`).join('; ') })}</p>}
             {advice.map((a, i) => <p key={i} className="ah-muted">⚠ {a.name && <b>{a.name}: </b>}{a.text}</p>)}
             <div className="ah-card ah-imp-f">
-              {busy ? <span className="ah-status"><span className="ah-spin" /> {busy}</span> : <small>Items already on your board are not added twice. Carriers with an MC are checked in FMCSA after import.</small>}
-              <button className="ghost" disabled={!!busy} onClick={close}>Cancel</button>
-              <button className="primary" disabled={!!busy || !fresh} onClick={() => void apply()}>Import to my board</button>
+              {busy ? <span className="ah-status"><span className="ah-spin" /> {busy}</span> : <small>{t('Items already on your board are not added twice. Carriers with an MC are checked in FMCSA after import.')}</small>}
+              <button className="ghost" disabled={!!busy} onClick={close}>{t('Cancel')}</button>
+              <button className="primary" disabled={!!busy || !fresh} onClick={() => void apply()}>{t('Import to my board')}</button>
             </div>
           </>
         )}
@@ -612,27 +619,27 @@ function CardView({ card, state, theme, openLoad }: { card: AiCard; state: CrmSt
     return (
       <div className="ah-card">
         <div className="ah-card-h">{card.title}</div>
-        {!loads.length ? <p className="ah-muted ah-pad">No loads.</p> : (
+        {!loads.length ? <p className="ah-muted ah-pad">{t('No loads.')}</p> : (
           <div className="ah-table-wrap">
             <table className="ah-table">
-              <thead><tr><th>Pickup</th><th>{isBroker(state) ? 'Customer' : 'Broker'}</th><th>Lane</th><th className="num">Miles</th><th className="num">Gross</th><th className="num">RPM</th><th>Status</th></tr></thead>
+              <thead><tr><th>{t('Pickup')}</th><th>{isBroker(state) ? t('Customer') : t('Broker')}</th><th>{t('Lane')}</th><th className="num">{t('Miles')}</th><th className="num">{t('Gross')}</th><th className="num">RPM</th><th>{t('Status')}</th></tr></thead>
               <tbody>
                 {shown.map((l) => (
                   <tr key={l.id} className="click" onClick={() => openLoad(l.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') openLoad(l.id) }}>
                     <td>{shortDate(l.date)}</td>
                     <td><b>{l.broker || '—'}</b>{l.pro && <small>#{l.pro}</small>}</td>
                     <td>{place(l.origin) || '—'} → {place(l.destination) || '—'}</td>
-                    <td className="num">{l.loadedMiles ? l.loadedMiles.toLocaleString('en-US') : '—'}</td>
+                    <td className="num">{l.loadedMiles ? fmtNum(l.loadedMiles) : '—'}</td>
                     <td className="num"><b>{usd(gross(l))}</b></td>
                     <td className="num">{fmtRpm(rpm(gross(l), l.loadedMiles))}</td>
-                    <td><span className={`pill st-${l.status}`}>{STATUSES.find((s) => s.id === l.status)?.label}</span></td>
+                    <td><span className={`pill st-${l.status}`}>{statusLabel(l.status)}</span></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-        {loads.length > 8 && <button className="ah-more" onClick={() => setAll((v) => !v)}>{all ? 'Show fewer' : `Show all ${loads.length}`}</button>}
+        {loads.length > 8 && <button className="ah-more" onClick={() => setAll((v) => !v)}>{all ? t('Show fewer') : t('Show all {n}', { n: loads.length })}</button>}
       </div>
     )
   }
@@ -667,16 +674,16 @@ function CardView({ card, state, theme, openLoad }: { card: AiCard; state: CrmSt
       </div>
     )
   }
-  if (card.type === 'check') return <div className="ah-card ah-pad"><div className="ah-card-k">FMCSA check · {card.check.role}</div><CheckBadge check={card.check} details /></div>
+  if (card.type === 'check') return <div className="ah-card ah-pad"><div className="ah-card-k">{card.check.role === 'broker' ? t('FMCSA check · broker') : t('FMCSA check · carrier')}</div><CheckBadge check={card.check} details /></div>
   if (card.type === 'route') {
     return (
       <div className="ah-card">
-        <div className="ah-card-h">Route · {place(card.from)} → {place(card.to)} <small>{card.miles.toLocaleString('en-US')} mi · ~{Math.round(card.hours)} h</small></div>
+        <div className="ah-card-h">{t('Route · {from} → {to}', { from: place(card.from), to: place(card.to) })} <small>{t('{miles} mi · ~{hours} h', { miles: fmtNum(card.miles), hours: Math.round(card.hours) })}</small></div>
         <div className="ah-route"><RouteMap from={card.from} to={card.to} theme={theme} lane={lane} /></div>
       </div>
     )
   }
-  if (card.type === 'link') return <div className="ah-card ah-pad">🔗 {card.label}: <a href={card.url} target="_blank" rel="noopener">{card.url.replace(/^https?:\/\//, '')}</a> <button className="ah-more" onClick={() => void navigator.clipboard.writeText(card.url)}>Copy</button></div>
+  if (card.type === 'link') return <div className="ah-card ah-pad">🔗 {card.label}: <a href={card.url} target="_blank" rel="noopener">{card.url.replace(/^https?:\/\//, '')}</a> <button className="ah-more" onClick={() => void navigator.clipboard.writeText(card.url)}>{t('Copy')}</button></div>
   return <div className="ah-card ah-pad ah-done">✓ {card.text}</div>
 }
 

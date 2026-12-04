@@ -1,5 +1,7 @@
 // Dispatcher CRM: types shared with the backend, the API, and the week math behind "weekly gross".
 
+import { t, LANG, LOCALE } from '../i18n'
+
 export interface CrmUser { id: number; email: string; name: string; picture: string }
 export interface Dispatcher { id: number; name: string; percent: number }
 export type FeeType = 'percent' | 'flat'
@@ -18,7 +20,7 @@ export interface CrmCarrier {
   factoringAuto?: boolean
 }
 export type PayMethod = '' | 'factoring' | 'quickpay' | 'direct' | 'cod'
-export const PAY_METHODS: [PayMethod, string][] = [['', 'Carrier’s usual'], ['factoring', 'Factoring'], ['quickpay', 'QuickPay'], ['direct', 'Direct (ACH / check)'], ['cod', 'COD — driver collects all']]
+export const PAY_METHODS: [PayMethod, string][] = [['', t('Carrier’s usual')], ['factoring', t('Factoring')], ['quickpay', t('QuickPay')], ['direct', t('Direct (ACH / check)')], ['cod', t('COD — driver collects all')]]
 export interface Charge { label: string; amount: number }
 export interface Vehicle { year: string; make: string; model: string; vin: string; color: string; inop: boolean; /** Oversized (SUV / dually / 2-axle): takes two car slots. */ oversize?: boolean }
 /** Trailer slots a set of cars takes: one each, two for an oversized one. */
@@ -42,11 +44,11 @@ export interface Truck {
   trailerSlots?: number
 }
 export const STATUSES = [
-  { id: 'booked', label: 'Booked' },
-  { id: 'in_transit', label: 'In transit' },
-  { id: 'delivered', label: 'Delivered' },
-  { id: 'invoiced', label: 'Invoiced' },
-  { id: 'paid', label: 'Paid' },
+  { id: 'booked', label: t('Booked') },
+  { id: 'in_transit', label: t('In transit') },
+  { id: 'delivered', label: t('Delivered') },
+  { id: 'invoiced', label: t('Invoiced') },
+  { id: 'paid', label: t('Paid') },
 ] as const
 export type LoadStatus = (typeof STATUSES)[number]['id']
 
@@ -104,16 +106,16 @@ export interface Company { name: string; type: CompanyType | ''; mc: string; dot
 export const isBroker = (s: { company?: { type?: string } } | null | undefined) => s?.company?.type === 'broker'
 /** Words that change on a brokerage board. */
 export const words = (broker: boolean) => broker
-  ? { customer: 'Customer', customers: 'Customers', customerLower: 'customer', dispatcher: 'Agent', dispatchers: 'Agents' }
-  : { customer: 'Broker', customers: 'Brokers', customerLower: 'broker', dispatcher: 'Dispatcher', dispatchers: 'Dispatchers' }
+  ? { customer: t('Customer'), customers: t('Customers'), customerLower: t('customer'), dispatcher: t('Agent'), dispatchers: t('Agents') }
+  : { customer: t('Broker'), customers: t('Brokers'), customerLower: t('broker'), dispatcher: t('Dispatcher'), dispatchers: t('Dispatchers') }
 /** Margin of a load on a brokerage board (null until the carrier pay is set). */
 export const margin = (l: Load) => (l.carrierPay && l.carrierPay > 0 ? gross(l) - l.carrierPay : null)
 /** What a dispatcher's / agent's percent is taken from: gross on a dispatch board, margin on a brokerage board. */
 export const payBase = (l: Load, broker: boolean) => (broker ? Math.max(0, margin(l) ?? 0) : gross(l))
 export const COMPANY_TYPES: [CompanyType, string, string][] = [
-  ['dispatch', 'Dispatch service', 'I dispatch trucks for carriers'],
-  ['carrier', 'Carrier / fleet', 'I own or run trucks'],
-  ['broker', 'Freight broker', 'I broker loads'],
+  ['dispatch', t('Dispatch service'), t('I dispatch trucks for carriers')],
+  ['carrier', t('Carrier / fleet'), t('I own or run trucks')],
+  ['broker', t('Freight broker'), t('I broker loads')],
 ]
 export const FLEET_SIZES = ['1', '2–5', '6–20', '21–50', '50+']
 export interface SignUpInput { name: string; email: string; password: string; company: string; companyType: CompanyType | ''; mc: string; dot: string; phone: string; fleetSize: string; invite?: string }
@@ -139,9 +141,9 @@ export interface CrmState {
 export type CreditProvider = 'denim' | 'haulpay' | 'otr'
 export interface FactorLink { carrierId: number; provider: CreditProvider; status: string; error: string; checkedAt: string | null }
 export const CREDIT_PROVIDERS: [CreditProvider, string, string][] = [
-  ['otr', 'OTR Solutions', 'The carrier’s OTR portal username and password'],
-  ['denim', 'Denim', 'API key from Denim → Settings → API Access → Generate API Key'],
-  ['haulpay', 'HaulPay', 'API token from app.haulpay.io (HaulPay turns on API access on request)'],
+  ['otr', 'OTR Solutions', t('The carrier’s OTR portal username and password')],
+  ['denim', 'Denim', t('API key from Denim → Settings → API Access → Generate API Key')],
+  ['haulpay', 'HaulPay', t('API token from app.haulpay.io (HaulPay turns on API access on request)')],
 ]
 /** "OTR Solutions" → otr: factors with an automatic credit check. */
 export const creditProviderFor = (factoring: string): CreditProvider | null => {
@@ -162,7 +164,7 @@ export interface Integrations {
 }
 /** "11h00" from minutes; '' when unknown. */
 export const hoursLeft = (min: number | null | undefined) => (min == null ? '' : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, '0')}`)
-export const dutyLabel = (s: string) => ({ off_duty: 'Off duty', sleeper: 'Sleeper', driving: 'Driving', on_duty: 'On duty', yard_move: 'Yard move', personal_conveyance: 'Personal conveyance' } as Record<string, string>)[s] ?? ''
+export const dutyLabel = (s: string) => ({ off_duty: t('Off duty'), sleeper: t('Sleeper'), driving: t('Driving'), on_duty: t('On duty'), yard_move: t('Yard move'), personal_conveyance: t('Personal conveyance') } as Record<string, string>)[s] ?? ''
 export interface Posting {
   broker: string; contact: string; email: string; phone: string; origin: string; destination: string; pickup_date: string
   equipment: string; weight_lbs: number; rate: number; miles: number; ref: string; notes: string
@@ -198,9 +200,9 @@ export interface DriverPageView {
   company: string; unit: string; driver: string
   load: { pro: string; origin: string; destination: string; date: string; status: LoadStatus } | null
 }
-export const FILE_KINDS = [['ratecon', 'Rate con'], ['bol', 'BOL'], ['pod', 'POD'], ['photos', 'Photos'], ['invoice', 'Invoice'], ['carrier_rc', 'Carrier rate con'], ['other', 'Other']] as const
+export const FILE_KINDS = [['ratecon', t('Rate con')], ['bol', 'BOL'], ['pod', 'POD'], ['photos', t('Photos')], ['invoice', t('Invoice')], ['carrier_rc', t('Carrier rate con')], ['other', t('Other')]] as const
 /** Documents kept on a carrier: what brokers ask for to set it up. */
-export const CARRIER_FILE_KINDS = [['w9', 'W-9'], ['coi', 'Insurance (COI)'], ['authority', 'MC authority letter'], ['agreement', 'Dispatch agreement'], ['other', 'Other']] as const
+export const CARRIER_FILE_KINDS = [['w9', 'W-9'], ['coi', t('Insurance (COI)')], ['authority', t('MC authority letter')], ['agreement', t('Dispatch agreement')], ['other', t('Other')]] as const
 export type FileKind = (typeof FILE_KINDS)[number][0] | (typeof CARRIER_FILE_KINDS)[number][0]
 export interface CrmFile { id: number; loadId: number | null; carrierId?: number | null; kind: FileKind; name: string; mime: string; size: number; createdAt: string }
 export interface SentInvoice { loadId: number; number: string; sentTo: string; sentAt: string; remind: boolean; reminders: number }
@@ -241,7 +243,7 @@ export const gross = (l: Load) => l.rate + extras(l)
 export const codPart = (l: Load) => (l.payMethod === 'cod' ? gross(l) + l.lumper : Math.min(Math.max(0, l.cod ?? 0), gross(l) + l.lumper))
 /** How the broker pays this load: its own setting, else factoring when the carrier factors, else direct. */
 export const payOf = (l: Load, c?: Pick<CrmCarrier, 'factoring'>): Exclude<PayMethod, ''> => l.payMethod || (c?.factoring ? 'factoring' : 'direct')
-export const PAY_LABEL: Record<Exclude<PayMethod, ''>, string> = { factoring: 'Factoring', quickpay: 'QuickPay', direct: 'Direct', cod: 'COD' }
+export const PAY_LABEL: Record<Exclude<PayMethod, ''>, string> = { factoring: t('Factoring'), quickpay: t('QuickPay'), direct: t('Direct'), cod: 'COD' }
 /** What's billed to the broker: everything minus what the driver collected, minus accessorials billed on their own. */
 export const billed = (l: Load) => Math.max(0, gross(l) + l.lumper - codPart(l) - (l.extrasInvoicedOn ? extras(l) + l.lumper : 0))
 /** Dollars per loaded mile, or null without miles. */
@@ -278,8 +280,8 @@ export function withStatusDates(l: Load, status: LoadStatus, on = today()): Pick
 }
 
 /** "25% of gross", "$0.65 / loaded mi", "$300 / load"; '' when not set. */
-export const driverPayLabel = (t?: Pick<Truck, 'payType' | 'payRate'>) => !t?.payType || !t.payRate ? '' : t.payType === 'percent' ? `${t.payRate}% of gross`
-  : t.payType === 'mile' ? `$${t.payRate.toFixed(2)} / loaded mi` : t.payType === 'allmile' ? `$${t.payRate.toFixed(2)} / mi incl. empty` : `${usd(t.payRate)} / load`
+export const driverPayLabel = (tk?: Pick<Truck, 'payType' | 'payRate'>) => !tk?.payType || !tk.payRate ? '' : tk.payType === 'percent' ? t('{n}% of gross', { n: tk.payRate })
+  : tk.payType === 'mile' ? t('{amount} / loaded mi', { amount: `$${tk.payRate.toFixed(2)}` }) : tk.payType === 'allmile' ? t('{amount} / mi incl. empty', { amount: `$${tk.payRate.toFixed(2)}` }) : t('{amount} / load', { amount: usd(tk.payRate) })
 /** What the driver earns on one load: the amount typed on the load, else from the truck's pay; null when neither is set. */
 export function driverPayOf(l: Load, t?: Pick<Truck, 'payType' | 'payRate'>): number | null {
   if (l.driverPay && l.driverPay > 0) return l.driverPay
@@ -312,7 +314,7 @@ export function carrierFee(c: Pick<CrmCarrier, 'feeType' | 'fee' | 'feeBase'> | 
   return (loads.reduce((s, l) => s + feeBaseOf(l, c), 0) * c.fee) / 100
 }
 export const feeLabel = (c: Pick<CrmCarrier, 'feeType' | 'fee' | 'feeBase'> | undefined) =>
-  !c || !c.fee ? 'No fee set' : c.feeType === 'flat' ? `${usd(c.fee)} / week` : `${c.fee}% of ${c.feeBase === 'linehaul' ? 'linehaul' : 'gross'}`
+  !c || !c.fee ? t('No fee set') : c.feeType === 'flat' ? t('{amount} / week', { amount: usd(c.fee) }) : c.feeBase === 'linehaul' ? t('{n}% of linehaul', { n: c.fee }) : t('{n}% of gross', { n: c.fee })
 export interface CrmConfig { googleClientId: string; devLogin: boolean; enabled: boolean; emailAuth?: boolean; ai?: boolean; loadAlerts?: boolean }
 /** Ask AI: the conversation as the panel shows it. */
 export type AiCard =
@@ -385,7 +387,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new CrmError('Server is not reachable', 0)
+    throw new CrmError(t('Server is not reachable'), 0)
   }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new CrmError((Array.isArray(data?.message) ? data.message.join('; ') : data?.message) || `HTTP ${res.status}`, res.status)
@@ -402,7 +404,7 @@ async function stream(path: string, body: unknown, on: (e: AiEvent) => void, sig
     res = await fetch(`/api/crm${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify(body), signal })
   } catch (e) {
     if (signal?.aborted) return
-    throw new CrmError('Server is not reachable', 0)
+    throw new CrmError(t('Server is not reachable'), 0)
   }
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => null)
@@ -435,7 +437,7 @@ async function sendBytes<T>(path: string, file: Blob): Promise<T> {
   try {
     res = await fetch(`/api/crm${path}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file })
   } catch {
-    throw new CrmError('Server is not reachable', 0)
+    throw new CrmError(t('Server is not reachable'), 0)
   }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new CrmError(data?.message || `HTTP ${res.status}`, res.status)
@@ -450,7 +452,7 @@ async function upload(loadId: number, file: Blob, name: string, kind: FileKind):
       method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
     })
   } catch {
-    throw new CrmError('Server is not reachable', 0)
+    throw new CrmError(t('Server is not reachable'), 0)
   }
   const data = await res.json().catch(() => null)
   if (!res.ok) throw new CrmError(data?.message || `HTTP ${res.status}`, res.status)
@@ -588,7 +590,10 @@ export function addDays(date: string, days: number): string {
   return iso(d)
 }
 
-export const shortDate = (date: string) => parse(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** "Dec 2" in the page's language ("2 dic", "2 дек."). */
+export const shortDate = (date: string) => parse(date).toLocaleDateString(LOCALE[LANG], { month: 'short', day: 'numeric', timeZone: 'UTC' })
+/** Always English, for documents that go to carriers and brokers (statements). */
+export const shortDateEn = (date: string) => parse(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
 
 export interface WeekGroup {
   start: string

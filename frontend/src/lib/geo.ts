@@ -1,6 +1,8 @@
 // Small map math for the fleet map and the tracking page: distances, where a truck is along a route, ETA with
 // the driver's hours of service. Points are [lon, lat] like GeoJSON.
 
+import { LANG, LOCALE, t } from '../i18n'
+
 export type LngLat = [number, number]
 
 const rad = (d: number) => (d * Math.PI) / 180
@@ -70,17 +72,21 @@ export function etaHours(drive: number, hos: Hos | null | undefined): { hours: n
   return { hours, rest }
 }
 
-/** "8:40 PM" today, "Thu 6:10 AM" another day. */
+/** "8:40 PM" today, "Thu 6:10 AM" another day (in the page's language: "20:40", "jue 6:10"…). */
 export function clockAt(ms: number): string {
   const d = new Date(ms)
-  const t = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-  return new Date().toDateString() === d.toDateString() ? t : `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${t}`
+  const loc = LOCALE[LANG]
+  const time = d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' })
+  return new Date().toDateString() === d.toDateString() ? time : `${d.toLocaleDateString(loc, { weekday: 'short' })} ${time}`
 }
 
-/** "just now", "4 min ago", "3 h ago". */
+const rel = LANG === 'en' ? null : new Intl.RelativeTimeFormat(LOCALE[LANG], { style: 'short', numeric: 'always' })
+/** "just now", "4 min ago", "3 h ago" ("hace 4 min", "4 мин. назад"). */
 export function agoText(iso: string): string {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000)
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+  if (m < 1) return t('just now')
+  if (!rel) return m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`
+  return m < 60 ? rel.format(-m, 'minute') : m < 48 * 60 ? rel.format(-Math.round(m / 60), 'hour') : rel.format(-Math.round(m / 1440), 'day')
 }
 
 const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
