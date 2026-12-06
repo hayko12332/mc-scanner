@@ -5,10 +5,11 @@ import type { TelegramUser } from '../analytics/analytics.types.js';
 import { RateLimiter } from '../analytics/rate-limiter.js';
 import { config } from '../config.js';
 import { DriverBot, type DriverMessage } from '../crm/driver-bot.js';
+import { GroupGuard } from './group-guard.js';
 
 interface TgUser { id: number; is_bot?: boolean; first_name?: string; last_name?: string; username?: string; language_code?: string }
 interface TgChat { id: number; type: string; title?: string }
-interface TgMessage extends Omit<DriverMessage, 'chat' | 'from'> { message_id: number; chat: TgChat; from?: TgUser; text?: string; caption?: string; reply_to_message?: TgMessage }
+interface TgMessage extends Omit<DriverMessage, 'chat' | 'from'> { message_id: number; chat: TgChat; from?: TgUser; text?: string; caption?: string; reply_to_message?: TgMessage; new_chat_members?: TgUser[] }
 export interface TgUpdate {
   update_id: number;
   message?: TgMessage;
@@ -113,6 +114,13 @@ export class TelegramService implements OnApplicationBootstrap {
     },
   });
 
+  /** Keeps spam bots out of the community group: "I'm human" button for newcomers, bans CJK spam. */
+  private readonly guard = new GroupGuard({
+    call: (method, body) => this.call(method, body),
+    groupId: () => config.telegramGroupId,
+    track: (event, user, props) => this.track(event, this.tgUser(user), props),
+  });
+
   constructor(private readonly analytics: AnalyticsService) {}
 
   get enabled() {
@@ -186,9 +194,14 @@ export class TelegramService implements OnApplicationBootstrap {
   }
 
   async handle(update: TgUpdate): Promise<unknown> {
-    if (update.callback_query) return this.handleButton(update.callback_query);
+    if (update.callback_query) {
+      if (await this.guard.handleButton(update.callback_query)) return;
+      return this.handleButton(update.callback_query);
+    }
     if (update.my_chat_member) return this.handleMembership(update.my_chat_member);
     const driverMsg = update.message ?? update.edited_message;
+    // Spam bots in the community group are dealt with before anything else (edits too: they edit spam in).
+    if (driverMsg && isGroup(driverMsg.chat) && (await this.guard.handleMessage(driverMsg))) return;
     if (driverMsg && (await this.drivers.handle(driverMsg as DriverMessage, !!update.edited_message))) return;
     if (update.edited_message) return;
     const msg = update.message;
