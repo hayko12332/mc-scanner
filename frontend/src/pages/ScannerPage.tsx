@@ -5,7 +5,7 @@ import { Icon } from '../components/Icon'
 import { ScanPanel } from '../components/ScanPanel'
 import { StatsBar } from '../components/StatsBar'
 import { LeadsPanel } from '../components/LeadsPanel'
-import { SignUpDialog } from '../components/SignUpGate'
+import { AUTO_LEADS_KEY, SignUpDialog } from '../components/SignUpGate'
 import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
@@ -189,6 +189,18 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     startLeads(go)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navKey])
+
+  // Just signed up from the New MC leads dialog: load the leads they came for, no second "Get leads" click.
+  useEffect(() => {
+    if (me) setGate(false)
+    if (!me || mode !== 'leads') return
+    let want = false
+    try { want = sessionStorage.getItem(AUTO_LEADS_KEY) === '1'; if (want) sessionStorage.removeItem(AUTO_LEADS_KEY) } catch { /* they press the button */ }
+    if (!want || leads.running || leads.rows.length > 0 || backendOk === false) return
+    track('leads_after_signup', { days: period })
+    startLeads(period)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [me, mode])
 
   return (
     <>

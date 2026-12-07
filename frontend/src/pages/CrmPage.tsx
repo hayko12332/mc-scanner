@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { CarriersView, DispatchersView, TrucksView } from '../components/crm/PeopleViews'
 import { StatementsView } from '../components/crm/StatementsView'
-import { AFTER_SIGN_IN_KEY } from '../components/SignUpGate'
+import { AFTER_SIGN_IN_KEY, AUTO_LEADS_KEY } from '../components/SignUpGate'
 import { ReviewAsk } from '../components/crm/ReviewAsk'
 import { LoadDrawer, NewLoadDrawer } from '../components/crm/LoadDrawer'
 import { LoadsTable } from '../components/crm/LoadsTable'
@@ -277,8 +277,11 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     // Signed in from the New MC leads or scanner sign-up screen: back to that tool.
     let after = ''
     try { after = sessionStorage.getItem(AFTER_SIGN_IN_KEY) ?? ''; sessionStorage.removeItem(AFTER_SIGN_IN_KEY) } catch { /* stays on the board */ }
-    if (after === 'leads') setTool('leads')
-    else if (after === 'scan') location.hash = '#/scan'
+    if (after === 'leads') {
+      // They signed up to get leads: show them at once, loading (not the onboarding, not another "Get leads" click).
+      try { sessionStorage.setItem(AUTO_LEADS_KEY, '1') } catch { /* they press the button themselves */ }
+      setTool('leads')
+    } else if (after === 'scan') location.hash = '#/scan'
   }, [reload, toast, setTool, onMe])
 
   /** Runs a change, shows errors as a toast, then refreshes from the server so totals always match it. */
@@ -387,12 +390,13 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
 
   const openLoad = openId == null ? null : state.loads.find((l) => l.id === openId) ?? null
 
-  // Right after sign-up, on an empty board: move the office in (files → AI fills the board). Shown once per person.
+  // Right after sign-up, on an empty board: move the office in (files → AI fills the board). Shown once per person —
+  // but not to someone who came for a tool (New MC leads, company lookup): they get the tool, the board can wait.
   const obKey = `haulpanel.onboarded.${state.user.id}`
   let obSeen = onboarded
   try { obSeen ||= !!localStorage.getItem(obKey) } catch { /* no storage: show it until dismissed in this session */ }
   const emptyBoard = !state.loads.length && !state.carriers.length && !state.trucks.length
-  if (config?.ai && !demo && state.me?.role !== 'dispatcher' && emptyBoard && !obSeen) {
+  if (config?.ai && !demo && state.me?.role !== 'dispatcher' && emptyBoard && !obSeen && !tool) {
     return shell(<Onboarding firstName={state.user.name.split(' ')[0] || t('there')} done={(note) => {
       try { localStorage.setItem(obKey, '1') } catch { /* fine */ }
       setOnboarded(true)

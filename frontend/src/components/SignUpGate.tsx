@@ -5,6 +5,8 @@ import { t } from '../i18n'
 
 /** Which tool to open again after signing in from the dialog ('leads' or 'scan'); read by the board once signed in. */
 export const AFTER_SIGN_IN_KEY = 'haulpanel.afterSignIn'
+/** Set by the board after a sign-up from the New MC leads dialog: the leads tool loads them without another click. */
+export const AUTO_LEADS_KEY = 'haulpanel.autoLeads'
 
 const POINTS = {
   leads: [
@@ -40,6 +42,8 @@ export function SignUpDialog({ mode, onClose }: { mode: 'leads' | 'range' | 'loo
   const remember = (how: 'signup' | 'login') => () => {
     track('tool_gate_click', { tool: mode, how })
     try { sessionStorage.setItem(AFTER_SIGN_IN_KEY, email ? 'lookup' : leads ? 'leads' : 'scan') } catch { /* opens the board instead */ }
+    // The tools stay mounted while the person signs up: without this the dialog would still be over the leads after.
+    onClose()
   }
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
