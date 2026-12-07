@@ -7,29 +7,8 @@ import { track } from '../../lib/analytics'
 import { formatPhone } from '../../lib/format'
 import { Icon, type IconName } from '../Icon'
 import { HTML_LANG, LANG, t } from '../../i18n'
+import { loadGsi } from '../../lib/gsi'
 import { LangSwitch } from '../../i18n/LangSwitch'
-
-interface GoogleId {
-  initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string }): void
-  renderButton(el: HTMLElement, o: Record<string, unknown>): void
-}
-declare global {
-  interface Window { google?: { accounts: { id: GoogleId } } }
-}
-
-const GSI = `https://accounts.google.com/gsi/client?hl=${HTML_LANG[LANG]}`
-
-function loadGsi(): Promise<GoogleId> {
-  if (window.google?.accounts?.id) return Promise.resolve(window.google.accounts.id)
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script')
-    s.src = GSI
-    s.async = true
-    s.onload = () => (window.google?.accounts?.id ? resolve(window.google.accounts.id) : reject(new Error(t('Google sign-in did not load'))))
-    s.onerror = () => reject(new Error(t('Google sign-in did not load')))
-    document.head.appendChild(s)
-  })
-}
 
 /** A translated sentence with parts (links, bold text) put in its {placeholders}. */
 function rich(text: string, parts: Record<string, ReactNode>): ReactNode[] {

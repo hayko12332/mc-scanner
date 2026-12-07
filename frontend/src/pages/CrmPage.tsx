@@ -273,20 +273,35 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     })()
   }, [state, demo, reload, toast, setTool])
 
-  const onSignedIn = useCallback((u: CrmUser) => {
-    track('crm_sign_in', { email_domain: u.email.split('@')[1] ?? '' })
-    toast(t('Welcome, {name} — you’re signed in', { name: u.name.split(' ')[0] || u.email }))
-    void reload()
-    onMe?.(u)
-    // Signed in from the New MC leads or scanner sign-up screen: back to that tool.
+  /** Signed in from a tool's sign-up dialog (New MC leads, company lookup, scanner): back to that tool. */
+  const resumeAfterSignIn = useCallback(() => {
     let after = ''
     try { after = sessionStorage.getItem(AFTER_SIGN_IN_KEY) ?? ''; sessionStorage.removeItem(AFTER_SIGN_IN_KEY) } catch { /* stays on the board */ }
     if (after === 'leads') {
       // They signed up to get leads: show them at once, loading (not the onboarding, not another "Get leads" click).
       try { sessionStorage.setItem(AUTO_LEADS_KEY, '1') } catch { /* they press the button themselves */ }
       setTool('leads')
-    } else if (after === 'scan') location.hash = '#/scan'
-  }, [reload, toast, setTool, onMe])
+    } else if (after === 'lookup') setTool('lookup')
+    else if (after === 'scan') location.hash = '#/scan'
+  }, [setTool])
+
+  const onSignedIn = useCallback((u: CrmUser) => {
+    track('crm_sign_in', { email_domain: u.email.split('@')[1] ?? '' })
+    toast(t('Welcome, {name} — you’re signed in', { name: u.name.split(' ')[0] || u.email }))
+    void reload()
+    onMe?.(u)
+    resumeAfterSignIn()
+  }, [reload, toast, onMe, resumeAfterSignIn])
+
+  // Signed in from the dialog itself (Google, right on the leads or lookup page): the board opens already signed in.
+  // Tell the site who it is and go back to the tool, as after a sign-in here.
+  const signedInId = !demo && state ? state.user.id : null
+  useEffect(() => {
+    if (signedInId == null || !state) return
+    onMe?.(state.user)
+    resumeAfterSignIn()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInId])
 
   /** Runs a change, shows errors as a toast, then refreshes from the server so totals always match it. */
   const act = useCallback(async (fn: () => Promise<unknown>, done?: string) => {

@@ -85,6 +85,11 @@ export default {
     'Spot other companies that share the same email — a common fraud sign': 'Detecta otras empresas que comparten el mismo correo, una señal común de fraude',
     'Create a free account to search by email': 'Crea una cuenta gratis para buscar por correo',
     'Create a free account to get the leads': 'Crea una cuenta gratis para obtener los leads',
+    'Sign up with email': 'Regístrate con email',
+    'Takes about a minute': 'Toma alrededor de un minuto',
+    'The list loads right where you left off.': 'La lista se carga justo donde la dejaste.',
+    'The scan starts right where you left off.': 'El escaneo empieza justo donde lo dejaste.',
+    'Your search runs right where you left off.': 'Tu búsqueda se ejecuta justo donde la dejaste.',
     'Create a free account to start scanning': 'Crea una cuenta gratis para empezar a escanear',
     'Searching a company by its email address is part of HaulPanel. Sign up once — it takes about a minute — and your search runs right where you left off.':
       'La búsqueda de empresas por correo es parte de HaulPanel. Regístrate una vez (toma como un minuto) y tu búsqueda sigue justo donde la dejaste.',
@@ -485,6 +490,11 @@ export default {
     'Spot other companies that share the same email — a common fraud sign': 'Другие компании с тем же email — частый признак мошенничества',
     'Create a free account to search by email': 'Создайте бесплатный аккаунт, чтобы искать по email',
     'Create a free account to get the leads': 'Создайте бесплатный аккаунт, чтобы получить лиды',
+    'Sign up with email': 'Регистрация по email',
+    'Takes about a minute': 'Займёт около минуты',
+    'The list loads right where you left off.': 'Список загрузится там же, где вы остановились.',
+    'The scan starts right where you left off.': 'Сканирование начнётся там же, где вы остановились.',
+    'Your search runs right where you left off.': 'Поиск запустится там же, где вы остановились.',
     'Create a free account to start scanning': 'Создайте бесплатный аккаунт, чтобы начать сканирование',
     'Searching a company by its email address is part of HaulPanel. Sign up once — it takes about a minute — and your search runs right where you left off.':
       'Поиск компании по email — часть HaulPanel. Зарегистрируйтесь один раз (это около минуты), и поиск продолжится с того же места.',
