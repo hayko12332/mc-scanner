@@ -8,7 +8,9 @@ import { LoadsTable } from '../components/crm/LoadsTable'
 import { FleetView } from '../components/crm/FleetView'
 import { ReportsView } from '../components/crm/ReportsView'
 import { AiHome } from '../components/crm/AiHome'
-import { Onboarding } from '../components/crm/Onboarding'
+import { Onboarding, type StartChoice } from '../components/crm/Onboarding'
+import { FirstSteps } from '../components/crm/FirstSteps'
+import { AUTO_LEADS_EVENT, firstStepsHidden, hideFirstSteps } from '../lib/progress'
 import { IntegrationsView } from '../components/crm/IntegrationsView'
 import { LoadAlertsView } from '../components/crm/LoadAlertsView'
 import { DocsDialog } from '../components/crm/DocsDialog'
@@ -167,6 +169,8 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   const [error, setError] = useState('')
   const [theme, setThemeState] = useState<Theme>(readTheme)
   const [demo, setDemoState] = useState(() => hashParams().has('demo'))
+  /** The demo was opened from a signed-in account ("See an example board"): its banner leads back to the account. */
+  const [example, setExample] = useState(false)
   const api = demo ? crmDemo : crm
   const setDemo = (on: boolean) => {
     history.replaceState(null, '', on ? '#/crm?demo=1' : '#/crm')
@@ -368,7 +372,22 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state?.loads, demo])
 
-  const banner = demo && state ? (
+  /** New MC leads, loading right away (the person asked for leads: no second click). */
+  const openLeads = () => {
+    try { sessionStorage.setItem(AUTO_LEADS_KEY, '1') } catch { /* they press the button themselves */ }
+    setTool('leads')
+    dispatchEvent(new Event(AUTO_LEADS_EVENT))
+    scrollTo(0, 0)
+  }
+  const openExample = () => { track('example_board'); setTool(null); setTab('loads'); setExample(true); setDemo(true) }
+  const [stepsHidden, setStepsHidden] = useState(false)
+
+  const banner = demo && state && example ? (
+    <div className="w-demo">
+      <b>{t('Example board')}</b> {t('Sample loads to look around — nothing here is saved to your account.')}
+      <button className="primary" onClick={() => { setExample(false); setDemo(false) }}>{t('Back to my board')}</button>
+    </div>
+  ) : demo && state ? (
     <div className="w-demo">
       <b>{t('Demo')}</b> {t('Sample data, saved only in this browser. Try anything — add loads, change statuses, import your sheet.')}
       <button className="w-link" onClick={() => { crmDemo.reset(); void reload() }}>{t('Reset demo')}</button>
@@ -397,13 +416,20 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   try { obSeen ||= !!localStorage.getItem(obKey) } catch { /* no storage: show it until dismissed in this session */ }
   const emptyBoard = !state.loads.length && !state.carriers.length && !state.trucks.length
   if (config?.ai && !demo && state.me?.role !== 'dispatcher' && emptyBoard && !obSeen && !tool) {
-    return shell(<Onboarding firstName={state.user.name.split(' ')[0] || t('there')} done={(note) => {
-      try { localStorage.setItem(obKey, '1') } catch { /* fine */ }
-      setOnboarded(true)
-      setTab('ai')
-      if (note) toast(note)
-      void reload()
-    }} />, true)
+    const seen = () => { try { localStorage.setItem(obKey, '1') } catch { /* fine */ } setOnboarded(true) }
+    return shell(<Onboarding firstName={state.user.name.split(' ')[0] || t('there')} broker={isBroker(state)}
+      choose={(c: StartChoice) => {
+        seen()
+        if (c === 'leads') openLeads()
+        else if (c === 'lookup') { setTool('lookup'); scrollTo(0, 0) }
+        else { setTool(null); setTab('loads') }
+      }}
+      done={(note) => {
+        seen()
+        setTab('ai')
+        if (note) toast(note)
+        void reload()
+      }} />, true)
   }
 
   const aiOn = !!config?.ai && !demo
@@ -443,6 +469,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
           newLoad={newLoad}
           goTab={setTab}
           addDocs={aiOn ? () => { track('docs_open'); setDocsOpen(true) } : undefined}
+          example={demo ? undefined : openExample}
           updateMany={(loads, patch) => optimistic(
             patchLoads(new Set(loads.map((l) => l.id)), (l) => ({ ...l, ...patch(l) })),
             () => Promise.all(loads.map((l) => api.updateLoad(l.id, { ...l, ...patch(l) }))),
@@ -523,7 +550,14 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
       {!tool && tab === 'reports' && <ReportsView state={state} />}
       {!tool && tab === 'ai' && aiOn && (
         <AiHome state={state} theme={theme} openLoad={setOpenId} changed={() => void reload()} prompt={aiPrompt} onPromptUsed={() => setAiPrompt(null)}
-          contextLoadId={aiLoad} firstName={state.user.name.split(' ')[0] || t('there')} owner={state.me?.role !== 'dispatcher'} />
+          contextLoadId={aiLoad} firstName={state.user.name.split(' ')[0] || t('there')} owner={state.me?.role !== 'dispatcher'}
+          firstSteps={state.me?.role !== 'dispatcher' && !stepsHidden && !firstStepsHidden(state.user.id)
+            ? ({ pickFile, importData }) => (
+              <FirstSteps state={state} onLeads={openLeads} onLookup={() => { setTool('lookup'); scrollTo(0, 0) }} onRateCon={pickFile} onImport={importData}
+                onExample={openExample}
+                onHide={() => { hideFirstSteps(state.user.id); setStepsHidden(true) }} />
+            )
+            : undefined} />
       )}
       {!tool && tab === 'statements' && <StatementsView state={state} toast={toast} />}
       {!tool && tab === 'alerts' && !demo && config?.loadAlerts && <LoadAlertsView owner={state.me?.role !== 'dispatcher'} toast={toast} changed={() => void reload()} />}

@@ -91,6 +91,8 @@ interface Props {
   goTab: (tab: 'statements' | 'carriers' | 'trucks' | 'dispatchers') => void
   /** Opens "Add BOL / POD" (AI reads the documents and finds their loads); only when AI is on. */
   addDocs?: () => void
+  /** A new account: open the example board with sample loads. */
+  example?: () => void
 }
 
 /**
@@ -104,7 +106,7 @@ function flagMark(state: Props['state'], l: Props['state']['loads'][number]) {
   return f ? <span className={`lb-flag ${f.level}`} title={`${f.level === 'block' ? t('Do not book') : t('Careful')}: ${f.note}`}><Icon name="flag" size={13} /></span> : null
 }
 
-export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLoads, openLoad, newLoad, goTab, addDocs }: Props) {
+export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLoads, openLoad, newLoad, goTab, addDocs, example }: Props) {
   const { carriers, dispatchers, trucks } = state
   const broker = isBroker(state)
   const wd = words(broker)
@@ -279,7 +281,7 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
       <>
         <GettingStarted state={state} add={() => { track('setup_step', { step: 'new_load' }); add() }}
           importFile={() => { track('setup_step', { step: 'import' }); setImporting(true) }}
-          goTab={(t) => { track('setup_step', { step: t }); goTab(t) }} />
+          goTab={(t) => { track('setup_step', { step: t }); goTab(t) }} example={example} />
         {importing && (
           <ImportDialog carriers={carriers} onClose={() => setImporting(false)}
             onImport={async (rows2) => { await importLoads(rows2); setImporting(false) }} />
@@ -495,8 +497,8 @@ export function LoadsTable({ state, updateLoad, updateMany, removeMany, importLo
 }
 
 /** First steps for a new account, the way TMS onboarding checklists look: carriers, trucks, first loads. */
-function GettingStarted({ state, add, importFile, goTab }: {
-  state: CrmState; add: () => void; importFile: () => void; goTab: Props['goTab']
+function GettingStarted({ state, add, importFile, goTab, example }: {
+  state: CrmState; add: () => void; importFile: () => void; goTab: Props['goTab']; example?: () => void
 }) {
   const broker = isBroker(state)
   const added = (n: number) => t('{n} added · Manage', { n })
@@ -523,6 +525,7 @@ function GettingStarted({ state, add, importFile, goTab }: {
       <div className="gs-head">
         <h2>{state.company?.name ? t('Welcome to HaulPanel, {name}', { name: state.company.name }) : t('Welcome to HaulPanel')}</h2>
         <p>{t('Set up your board in a few minutes. You can change everything later.')}</p>
+        {example && <button type="button" className="fs-example" onClick={example}>{t('See an example board with sample loads →')}</button>}
       </div>
       <div className="gs-grid">
         <ol className="gs-steps">

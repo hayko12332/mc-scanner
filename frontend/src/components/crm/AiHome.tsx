@@ -40,7 +40,7 @@ const TOOL: Record<string, string> = { create_load: t('Added load'), update_load
 /** Starts the setup interview: the AI asks for what the board needs, one question at a time. */
 const SETUP_ASK = t('Help me set up my board. I don’t have spreadsheets — ask me what you need, one question at a time.')
 
-export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, contextLoadId, firstName, owner }: {
+export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, contextLoadId, firstName, owner, firstSteps }: {
   state: CrmState
   theme: Theme
   openLoad: (id: number) => void
@@ -51,6 +51,8 @@ export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, 
   firstName: string
   /** Only the owner can import data (adds carriers, trucks, dispatchers). */
   owner: boolean
+  /** A new account's "First steps" checklist, shown above the briefing on an empty chat; given this screen's file picker and import. */
+  firstSteps?: (h: { pickFile: () => void; importData: () => void }) => ReactNode
 }) {
   const [view, setView] = useState<AiView | null>(null)
   const [history, setHistory] = useState<History[]>([])
@@ -67,7 +69,8 @@ export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, 
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const handled = useRef<object | null>(null)
-  const scroller = useFollow(!!live)
+  // A new account opens on "First steps" at the top of an empty chat: don't pull it down to the composer.
+  const scroller = useFollow(!!live, !firstSteps)
   const busy = !!live
 
   const loadHistory = useCallback(() => { crm.aiThreads().then(setHistory, () => undefined) }, [])
@@ -167,7 +170,8 @@ export function AiHome({ state, theme, openLoad, changed, prompt, onPromptUsed, 
       <section className="ah-main">
         <div className="ah-scroll" ref={scroller}>
           <div className="ah-col">
-            {empty && !importing && <Briefing state={state} firstName={firstName} owner={owner} ask={(t) => void send(t)} importData={() => setImporting([])} />}
+            {empty && !importing && firstSteps?.({ pickFile: () => picker.current?.click(), importData: () => setImporting([]) })}
+            {empty && !importing && <Briefing state={state} firstName={firstName} owner={owner} ask={(t) => void send(t)} importData={() => setImporting([])} hideImport={!!firstSteps} />}
             {importing && <ImportCard initial={importing} close={() => setImporting(null)} done={(msg) => { setImporting(null); changed(); setErr(''); setNote(msg) }} interview={() => { setImporting(null); void send(SETUP_ASK) }} />}
             {items.map((it, i) => (
               <Fragment key={i}>
@@ -243,9 +247,9 @@ function statusLine(l: Live) {
  * Keeps the thread scrolled to the newest content while the assistant writes — unless the person scrolls up
  * themselves (wheel, touch, keys). Scrolling back near the bottom follows again.
  */
-function useFollow(active: boolean) {
+function useFollow(active: boolean, startAtBottom = true) {
   const el = useRef<HTMLDivElement | null>(null)
-  const pinned = useRef(true)
+  const pinned = useRef(startAtBottom)
   const [node, setNode] = useState<HTMLDivElement | null>(null)
   useEffect(() => {
     if (!node) return
@@ -416,7 +420,7 @@ function EmailCard({ a, busy, decide }: { a: AiAction; busy: boolean; decide?: (
 }
 
 /** A new chat: what is going on with the board today, with the request that handles each thing. */
-function Briefing({ state, firstName, owner, ask, importData }: { state: CrmState; firstName: string; owner: boolean; ask: (t: string) => void; importData: () => void }) {
+function Briefing({ state, firstName, owner, ask, importData, hideImport }: { state: CrmState; firstName: string; owner: boolean; ask: (t: string) => void; importData: () => void; hideImport?: boolean }) {
   const b = useMemo(() => {
     const now = today()
     const overdue = state.loads.filter((l) => l.status === 'invoiced' && l.invoicedOn && addDays(l.invoicedOn, 30) < now)
@@ -459,7 +463,7 @@ function Briefing({ state, firstName, owner, ask, importData }: { state: CrmStat
               ? t('This week: {gross} gross on {loads} ({rpm}/mi).', { gross: usd(Math.round(b.weekGross)), loads: tn(b.week.length, '{n} load', '{n} loads'), rpm: fmtRpm(rpm(b.weekGross, b.miles)) })
               : t('This week: {gross} gross on {loads}.', { gross: usd(Math.round(b.weekGross)), loads: tn(b.week.length, '{n} load', '{n} loads') })} ${t('{n} on the road, {unpaid} not paid yet.', { n: b.transit.length, unpaid: usd(Math.round(b.unpaid)) })}`}</p>
         </div>
-        {fresh && owner && (
+        {fresh && owner && !hideImport && (
           <button className="ah-card ah-import-cta" onClick={importData}>
             <span className="ah-import-ico" aria-hidden="true">⇪</span>
             <span><b>{t('Move your data in')}</b><small>{t('Excel or CSV load logs, a Google Sheet, carrier lists, rate cons, screenshots of your old TMS — AI fills your board. You check it before anything is saved.')}</small></span>

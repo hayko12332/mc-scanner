@@ -3270,6 +3270,48 @@ button.hp3-shot { margin: 0 auto; max-width: 1120px; }
 .ob-muted { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 @media (max-width: 900px) { .ob-grid { grid-template-columns: minmax(0, 1fr); } .ob-main { padding: 24px 14px 40px; } .ob-head h1 { font-size: 22px; } .ob-top { padding: 0 14px; } .ob-step { display: none; } }
 
+/* "What do you want to do first?" — the start screen after sign-up. */
+.ob-choose { max-width: 1000px; }
+.ob-choose .ob-head { text-align: center; }
+.ob-choose .ob-head p { margin: 0 auto; }
+.ob-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 32px; }
+.work .ob-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-height: 230px; padding: 24px 22px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.work .ob-choice:hover, .work .ob-choice:focus-visible { border-color: var(--accent); box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 45%, transparent); transform: translateY(-2px); }
+.ob-choice b { margin-top: 8px; font-size: 17px; letter-spacing: -0.01em; }
+.ob-choice small { color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.ob-choice em { margin-top: auto; padding-top: 12px; color: var(--accent); font-style: normal; font-weight: 700; font-size: 13.5px; }
+.ob-choice-ico { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 13px; color: #fff; background: linear-gradient(135deg, #2563eb, #4f46e5); box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.45); }
+.ob-choice-ico.leads { background: linear-gradient(135deg, #f97316, #ea580c); box-shadow: 0 6px 16px -4px rgba(234, 88, 12, 0.45); }
+.ob-choice-ico.lookup { background: linear-gradient(135deg, #0ea5e9, #0284c7); box-shadow: 0 6px 16px -4px rgba(2, 132, 199, 0.45); }
+.work .ob-more, .work .ob-back { display: block; margin: 24px auto 0; padding: 8px 12px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 13.5px; cursor: pointer; }
+.work .ob-back { margin: 0 0 16px; padding: 6px 0; }
+.work .ob-more:hover, .work .ob-back:hover { color: var(--accent); }
+@media (max-width: 900px) { .ob-choices { grid-template-columns: minmax(0, 1fr); } .work .ob-choice { min-height: 0; } }
+
+/* "First steps" checklist on the board's home for a new account. */
+.fs { margin: 0 0 18px; padding: 18px 20px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.fs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fs-head b { font-size: 15px; }
+.fs-count { margin-left: 10px; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.work .fs-hide { padding: 4px 8px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.work .fs-hide:hover { color: var(--text); }
+.fs-bar { height: 4px; margin: 12px 0 6px; border-radius: 99px; background: var(--surface-2, #eef2f7); overflow: hidden; }
+.fs-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width .3s; }
+.fs-list { margin: 0; padding: 0; list-style: none; }
+.fs-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.fs-list li:first-child { border-top: 0; }
+.fs-ico { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--accent-soft, #eef3fe); color: var(--accent); }
+.fs-list li.done .fs-ico { background: var(--ok-soft); color: var(--ok); }
+.fs-txt { flex: 1; min-width: 0; }
+.fs-txt b { display: block; font-size: 13.5px; }
+.fs-txt small { display: block; margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.fs-list li.done .fs-txt b { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 50%, transparent); }
+.fs-list li.done .fs-txt small { display: none; }
+.work .fs-list .primary, .work .fs-list .ghost { flex: none; padding: 7px 14px; font-size: 13px; white-space: nowrap; }
+.work .fs-example { margin-top: 6px; padding: 6px 0; border: 0; background: none; color: var(--accent); font-weight: 600; font-size: 13px; cursor: pointer; }
+.work .fs-example:hover { text-decoration: underline; }
+@media (max-width: 640px) { .fs-list li { flex-wrap: wrap; } .work .fs-list .primary, .work .fs-list .ghost { margin-left: 42px; } }
+
 /* Integrations */
 /* Integrations: an app marketplace — connected strip, category tabs, app cards, a side panel per app */
 .ig { max-width: 1240px; display: grid; gap: 26px; }

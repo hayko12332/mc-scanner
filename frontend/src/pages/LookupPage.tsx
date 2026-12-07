@@ -8,6 +8,7 @@ import { Icon, type IconName } from '../components/Icon'
 import { CompanySkeleton } from '../components/Skeleton'
 import { Pill, StatusPill } from '../components/ui'
 import { track } from '../lib/analytics'
+import { markDone } from '../lib/progress'
 import { entityLabel } from '../lib/carrier'
 import { formatPhone } from '../lib/format'
 import { fmtNum, t, tn } from '../i18n'
@@ -157,6 +158,7 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
       .then((r) => {
         setResult(r)
         track('lookup', { q, type, kinds: r.kinds.join('+'), results: r.profiles.length })
+        if (me) markDone('lookup')
       }, (e: Error) => {
         if (ctrl.signal.aborted) return
         setError(e.message)

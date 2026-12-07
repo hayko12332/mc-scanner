@@ -6,6 +6,7 @@ import { ScanPanel } from '../components/ScanPanel'
 import { StatsBar } from '../components/StatsBar'
 import { LeadsPanel } from '../components/LeadsPanel'
 import { AUTO_LEADS_KEY, SignUpDialog } from '../components/SignUpGate'
+import { AUTO_LEADS_EVENT, markDone } from '../lib/progress'
 import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
@@ -122,6 +123,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   const startLeads = (days = period) => {
     if (!me) return setGate(true)
     track('leads_start', { days, kind: leadKind })
+    markDone('leads')
     void leads.start(days)
   }
 
@@ -190,17 +192,26 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navKey])
 
-  // Just signed up from the New MC leads dialog: load the leads they came for, no second "Get leads" click.
-  useEffect(() => {
-    if (me) setGate(false)
+  // Just signed up from the New MC leads dialog, or picked "Find carriers" / "Get leads" on the board: load the leads
+  // they came for, no second "Get leads" click. Checked on sign-in and whenever the board asks (AUTO_LEADS_EVENT).
+  const autoStart = useRef<() => void>(() => {})
+  autoStart.current = () => {
     if (!me || mode !== 'leads') return
     let want = false
     try { want = sessionStorage.getItem(AUTO_LEADS_KEY) === '1'; if (want) sessionStorage.removeItem(AUTO_LEADS_KEY) } catch { /* they press the button */ }
     if (!want || leads.running || leads.rows.length > 0 || backendOk === false) return
     track('leads_after_signup', { days: period })
     startLeads(period)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }
+  useEffect(() => {
+    if (me) setGate(false)
+    autoStart.current()
   }, [me, mode])
+  useEffect(() => {
+    const on = () => autoStart.current()
+    addEventListener(AUTO_LEADS_EVENT, on)
+    return () => removeEventListener(AUTO_LEADS_EVENT, on)
+  }, [])
 
   return (
     <>
