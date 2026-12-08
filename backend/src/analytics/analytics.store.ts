@@ -55,7 +55,11 @@ const EVENT_COLUMNS = [
 /** Events go to analytics_events, suggestions to feedback; both tables are created on first start. */
 export class PostgresStore implements AnalyticsStore {
   private readonly pool: pg.Pool;
-  private readonly ready: Promise<unknown>;
+  private made: Promise<unknown> | null = null;
+  /** Tables are there; a failure (database down at start) is retried on the next call, not kept forever. */
+  private get ready(): Promise<unknown> {
+    return (this.made ??= this.pool.query(SCHEMA).catch((e: Error) => { this.made = null; throw e; }));
+  }
 
   constructor(url: string) {
     // Hosted Postgres (Neon, Render, Supabase) requires TLS; local servers usually don't offer it.
@@ -64,7 +68,7 @@ export class PostgresStore implements AnalyticsStore {
     // An idle connection dropped by the network or by Neon must not crash the server.
     this.pool.on('error', (e) => new Logger('Analytics').warn(`Database connection dropped: ${e.message}`));
     this.pool.on('connect', (client) => client.on('error', (e) => new Logger('Analytics').warn(`Database connection dropped mid-query: ${e.message}`)));
-    this.ready = this.pool.query(SCHEMA);
+    this.ready.catch(() => undefined);
   }
 
   async insert(events: StoredEvent[]): Promise<void> {

@@ -402,11 +402,17 @@ export type TruckInput = Omit<Truck, 'id'>;
 
 /** Every query is scoped to one workspace, so a user can only ever touch their own rows. */
 export class CrmStore {
-  /** Tables are there (other stores whose tables reference these wait for it). */
-  readonly ready: Promise<unknown>;
+  private made: Promise<unknown> | null = null;
+  /**
+   * Tables are there (other stores whose tables reference these wait for it). A failure is not kept: when the
+   * database was down at start (or over its plan's quota), the next call tries again instead of failing forever.
+   */
+  get ready(): Promise<unknown> {
+    return (this.made ??= this.pool.query(SCHEMA).catch((e: Error) => { this.made = null; throw e; }));
+  }
 
   constructor(private readonly pool: pg.Pool) {
-    this.ready = pool.query(SCHEMA);
+    this.ready.catch(() => undefined);
   }
 
   private toUser = (r: Record<string, unknown>): CrmUser => ({ id: Number(r.id), email: String(r.email), name: String(r.name), picture: String(r.picture ?? '') });

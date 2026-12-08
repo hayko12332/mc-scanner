@@ -71,11 +71,15 @@ export interface EldView {
 const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
 
 export class IntegrationsStore {
-  private readonly ready: Promise<unknown>;
+  private made: Promise<unknown> | null = null;
+  /** Tables are there; a failure (database down at start) is retried on the next call, not kept forever. */
+  private get ready(): Promise<unknown> {
+    return (this.made ??= this.after.catch(() => undefined).then(() => this.pool.query(SCHEMA)).catch((e: Error) => { this.made = null; throw e; }));
+  }
 
   /** `after`: the board's own tables (workspaces, trucks) exist first. */
-  constructor(private readonly pool: pg.Pool, after: Promise<unknown> = Promise.resolve()) {
-    this.ready = after.then(() => pool.query(SCHEMA));
+  constructor(private readonly pool: pg.Pool, private readonly after: Promise<unknown> = Promise.resolve()) {
+    this.ready.catch(() => undefined);
   }
 
   async connect(ws: number, provider: string, region: EldRegion | 'us', secret: string, label = '') {

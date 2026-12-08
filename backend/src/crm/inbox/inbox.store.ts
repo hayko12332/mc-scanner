@@ -50,10 +50,14 @@ export interface PostingRow { id: number; createdAt: string; status: 'new' | 'em
 const iso = (v: unknown) => (v == null ? null : new Date(v as string).toISOString());
 
 export class InboxStore {
-  private readonly ready: Promise<unknown>;
+  private made: Promise<unknown> | null = null;
+  /** Tables are there; a failure (database down at start) is retried on the next call, not kept forever. */
+  private get ready(): Promise<unknown> {
+    return (this.made ??= this.after.catch(() => undefined).then(() => this.pool.query(SCHEMA)).catch((e: Error) => { this.made = null; throw e; }));
+  }
 
-  constructor(private readonly pool: pg.Pool, after: Promise<unknown> = Promise.resolve()) {
-    this.ready = after.then(() => pool.query(SCHEMA));
+  constructor(private readonly pool: pg.Pool, private readonly after: Promise<unknown> = Promise.resolve()) {
+    this.ready.catch(() => undefined);
   }
 
   /** The board's inbox (made on first use with a random, unguessable address). */
