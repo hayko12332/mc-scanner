@@ -10,6 +10,10 @@ import { isSitePath, sitePage } from './site/router.js';
 
 const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
+// A failed background query (database down, over its plan's quota) must not take the whole site down with it:
+// log it and keep serving — the pages and the app that don't need the database still work.
+process.on('unhandledRejection', (e) => Logger.error(`Unhandled rejection: ${(e as Error)?.message ?? String(e)}`, (e as Error)?.stack, 'Process'));
+
 async function bootstrap() {
   // rawBody: webhooks (Resend receiving) are checked against the exact bytes that were signed.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });

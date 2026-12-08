@@ -39,8 +39,16 @@ export class EldSyncService implements OnApplicationBootstrap, OnModuleDestroy {
     return config.motiveEnabled ? ['samsara', 'motive'] : ['samsara'];
   }
 
+  /**
+   * With no ELD connected anywhere, the database is asked again only every 30 minutes (not every 2): Neon puts an idle
+   * database to sleep after 5 minutes, and a query every 2 minutes kept it awake around the clock for nothing.
+   * A new connection (sync) wakes the 2-minute rounds at once.
+   */
+  private idleUntil = 0
+
   /** Reads one fleet and saves it. Throws EldError with a message for the dispatcher. */
   async sync(ws: number, c: EldCredential) {
+    this.idleUntil = 0;
     const fleet = await readFleet(c);
     const r = { ...(await this.store!.applyFleet(ws, c.provider, fleet.units, fleet.hos)), hos: fleet.hos.length };
     // In the background: the dispatcher doesn't wait for 24 hours of history.
@@ -65,12 +73,14 @@ export class EldSyncService implements OnApplicationBootstrap, OnModuleDestroy {
   private pruned = 0;
 
   async syncAll() {
-    if (this.running || !this.store) return;
+    if (this.running || !this.store || Date.now() < this.idleUntil) return;
     const store = this.store;
     this.running = true;
     try {
       if (Date.now() - this.pruned > 6 * 3600_000) { this.pruned = Date.now(); await store.pruneTrail(); }
-      for (const c of await store.allOf(this.providers())) {
+      const all = await store.allOf(this.providers());
+      if (!all.length) this.idleUntil = Date.now() + 30 * 60_000;
+      for (const c of all) {
         try {
           await this.sync(c.ws, { provider: c.provider as EldProvider, region: c.region as EldRegion, token: c.secret });
         } catch (e) {
