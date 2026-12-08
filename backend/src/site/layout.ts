@@ -5,6 +5,11 @@ import {
   HREFLANG, HTML_LANG, LANG_NAMES, LANG_SHORT, LANGS, localizeLinks, localizeUrl, localPath, makeT, OG_LOCALE, stateIn, type Lang,
 } from './i18n.js';
 
+
+/** Google Tag Manager (GA4 is set up in the container). Loads only on haulpanel.com, never in development. */
+const GTM_HEAD = "<script>if(location.hostname==='haulpanel.com'){(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-NXLL2S8B');}</script>";
+const GTM_BODY = '<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NXLL2S8B" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>';
+
 export const SITE = 'https://haulpanel.com';
 
 /** The pricing page is public only with PRICING_PAGE=1 on the server (see pricing.ts). */
@@ -194,6 +199,7 @@ export function page(o: PageOpts): string {
     `<a href="${esc(localPath(l, o.path))}" hreflang="${HREFLANG[l]}" lang="${HTML_LANG[l]}"${l === lang ? ' class="on" aria-current="true"' : ''} title="${LANG_NAMES[l]}">${cls === 'langs' ? LANG_SHORT[l] : LANG_NAMES[l]}</a>`).join('')}</nav>`;
   return `<!doctype html>
 <html lang="${HTML_LANG[lang]}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${GTM_HEAD}
 <title>${esc(o.title)}</title><meta name="description" content="${esc(o.description)}">
 ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" content="index, follow, max-image-preview:large"><link rel="canonical" href="${esc(url)}">`}${alternates}
 <meta property="og:type" content="website"><meta property="og:site_name" content="HaulPanel"><meta property="og:url" content="${esc(url)}"><meta property="og:locale" content="${OG_LOCALE[lang]}">
@@ -203,7 +209,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" co
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>${CSS}</style>${ld}
-</head><body>
+</head><body>${GTM_BODY}
 <header class="top"><div class="wrap">
 <a class="brand" href="${L('/')}"><img src="/logo.svg" alt="" width="28" height="28">HaulPanel</a>
 <nav class="nav"><a href="${L('/truck-dispatch-software')}">${t('Dispatchers')}</a><a href="${L('/freight-broker-tms')}">${t('Brokers')}</a><a href="${L('/mc-number-lookup')}">${t('MC lookup')}</a><a href="${L('/new-mc-leads')}">${t('New MC leads')}</a><a href="${L('/free-trucking-tools')}">${t('Free tools')}</a>${pricingLive() ? `<a href="${L('/pricing')}">${t('Pricing')}</a>` : ''}</nav>

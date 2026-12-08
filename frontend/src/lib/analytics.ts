@@ -60,8 +60,43 @@ export function setAnalyticsUser(uid: number | null, role = ''): void {
   account = uid ? { crm_uid: uid, crm_role: role } : {}
 }
 
+/**
+ * Key actions also go to Google Tag Manager (GA4 is configured there), under GA's own names where one exists.
+ * Only these, and only the listed props: never emails, phones, MC numbers or search text.
+ */
+const TO_GOOGLE: Record<string, { name: string; keep: string[] }> = {
+  crm_signup: { name: 'sign_up', keep: [] },
+  crm_google_signup: { name: 'sign_up', keep: ['from'] },
+  crm_sign_in: { name: 'login', keep: [] },
+  page_view: { name: 'virtual_page_view', keep: ['page'] },
+  leads_start: { name: 'leads_start', keep: ['days', 'kind'] },
+  leads_after_signup: { name: 'leads_after_signup', keep: ['days'] },
+  scan_start: { name: 'scan_start', keep: ['kind'] },
+  lookup: { name: 'lookup', keep: ['type', 'results'] },
+  tool_gate: { name: 'signup_prompt', keep: ['tool'] },
+  tool_gate_click: { name: 'signup_prompt_click', keep: ['tool', 'how'] },
+  start_choice: { name: 'start_choice', keep: ['choice'] },
+  first_step: { name: 'first_step', keep: ['step'] },
+  example_board: { name: 'example_board', keep: [] },
+  crm_demo: { name: 'demo_open', keep: [] },
+  copy_all: { name: 'copy_all', keep: ['what', 'count'] },
+}
+declare global { interface Window { dataLayer?: unknown[] } }
+
+function toGoogle(event: string, props: Props) {
+  const m = TO_GOOGLE[event]
+  if (!m || !window.dataLayer) return // no Tag Manager on this page (development, blocked)
+  const out: Record<string, unknown> = { event: m.name }
+  if (event === 'crm_signup') out.method = 'email'
+  if (event === 'crm_google_signup' || event === 'crm_sign_in') out.method = event === 'crm_google_signup' ? 'google' : 'any'
+  for (const k of m.keep) if (props[k] !== undefined) out[k] = props[k]
+  if (event === 'page_view') out.page_location = location.href
+  window.dataLayer.push(out)
+}
+
 /** Record something the user did. Keep props small: they are stored as-is. */
 export function track(event: string, props: Props = {}): void {
+  try { toGoogle(event, props) } catch { /* never let Google break our own analytics */ }
   queue.push({ event, props: { ...account, ...props }, path: location.hash || '#/', at: new Date().toISOString() })
   if (queue.length >= 20) flush()
   else timer ??= setTimeout(flush, FLUSH_MS)
