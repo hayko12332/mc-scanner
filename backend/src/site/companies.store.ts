@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type pg from 'pg';
 import { db } from '../db.js';
+import { CARGO_FIX } from './corrections.js';
 
 // Every company with an MC number and an active USDOT (from the FMCSA census, refreshed weekly) for the public
 // company pages (/mc/<number>), the state and city lists and the sitemap. Only what those pages show is kept —
@@ -63,7 +64,7 @@ const toCompany = (r: Record<string, unknown>): PublicCompany => ({
   mc: Number(r.mc), dot: Number(r.dot), name: String(r.name), dba: String(r.dba ?? ''), city: String(r.city ?? ''), state: String(r.state ?? ''),
   kinds: String(r.kinds ?? ''), operation: String(r.operation ?? ''),
   powerUnits: r.power_units == null ? null : Number(r.power_units), drivers: r.drivers == null ? null : Number(r.drivers),
-  cargo: String(r.cargo ?? '').split('|').filter(Boolean), addedOn: day(r.added_on), mcs150On: day(r.mcs150_on),
+  cargo: CARGO_FIX[Number(r.mc)] ?? String(r.cargo ?? '').split('|').filter(Boolean), addedOn: day(r.added_on), mcs150On: day(r.mcs150_on),
 });
 
 export interface PlaceStats {

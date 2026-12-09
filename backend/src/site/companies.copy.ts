@@ -101,7 +101,8 @@ const EN: CompanyCopy = {
       const ratio = c.drivers && c.powerUnits ? ` — about ${(c.drivers / c.powerUnits).toFixed(1)} driver${c.drivers / c.powerUnits === 1 ? '' : 's'} per truck` : '';
       parts.push(`Its census record lists ${enN(c.powerUnits)} ${s1(c.powerUnits, 'power unit')}${c.drivers ? ` and ${enN(c.drivers)} ${s1(c.drivers, 'driver')}${ratio}` : ''}.`);
     }
-    if (!broker && c.cargo.length) parts.push(`It is authorized to haul ${c.cargo.slice(0, 6).map((v) => v.toLowerCase()).join(', ')}${c.cargo.length > 6 ? ', among others' : ''}.`);
+    if (!broker && c.cargo.length) parts.push(`Its FMCSA census record lists these cargo types: ${c.cargo.slice(0, 6).map((v) => v.toLowerCase()).join(', ')}${c.cargo.length > 6 ? ', among others' : ''}.`);
+    if (!broker && (c.operation === 'B' || c.operation === 'C')) parts.push('An active USDOT number is not interstate operating authority: as an intrastate carrier, it is not registered for interstate for-hire operation.');
     if (x.age != null) parts.push(`${broker ? 'It' : 'The company'} has been in the FMCSA register since ${EN.since(c.addedOn)}${x.age > 0 ? ` (about ${x.age} ${s1(x.age, 'year')})` : ''}${c.mcs150On ? `, with its most recent MCS-150 update in ${EN.since(c.mcs150On)}` : ''}.`);
     return parts.join(' ');
   },
@@ -178,8 +179,8 @@ const EN: CompanyCopy = {
   placeH1: (p) => `Trucking companies in ${p.where}`,
   placeTitle: (p, total, page) => `Trucking Companies in ${p.where} (${total.toLocaleString('en-US')}) — List with MC & USDOT${page > 1 ? `, page ${page}` : ''}`,
   placeLeadFallback: (p, total) => (p.city
-    ? `${total.toLocaleString('en-US')} carrier${total === 1 ? '' : 's'} and freight broker${total === 1 ? '' : 's'} based in ${p.where} with an active USDOT number and MC authority, largest fleets first.`
-    : `${total.toLocaleString('en-US')} carriers and freight brokers based in ${p.where} with an active USDOT number and MC authority.`),
+    ? `${total.toLocaleString('en-US')} carrier${total === 1 ? '' : 's'} and freight broker${total === 1 ? '' : 's'} based in ${p.where} with an active USDOT number and an MC number, largest fleets first.`
+    : `${total.toLocaleString('en-US')} carriers and freight brokers based in ${p.where} with an active USDOT number and an MC number.`),
   placeDescriptionFallback: (p, total) => (p.city
     ? `${total} trucking companies and freight brokers in ${p.where}: MC and USDOT numbers, fleet size and a live authority and insurance check for each.`
     : `${total.toLocaleString('en-US')} trucking companies and freight brokers in ${p.where} with active USDOT and MC numbers, by city: fleet size, MC, USDOT and a live authority check.`),
@@ -192,7 +193,7 @@ const EN: CompanyCopy = {
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${b.trucks.toLocaleString('en-US')} truck${b.trucks === 1 ? '' : 's'})`;
     const num = (v: number) => v.toLocaleString('en-US');
     return [
-      `${num(s.total)} trucking ${s.total === 1 ? 'company is' : 'companies are'} based in ${where} with an active USDOT number and MC authority: ${num(s.carriers)} motor carrier${s.carriers === 1 ? '' : 's'} and ${num(s.brokers)} freight broker${s.brokers === 1 ? '' : 's'}.`,
+      `${num(s.total)} trucking ${s.total === 1 ? 'company is' : 'companies are'} based in ${where} with an active USDOT number and an MC number: ${num(s.carriers)} motor carrier${s.carriers === 1 ? '' : 's'} and ${num(s.brokers)} freight broker${s.brokers === 1 ? '' : 's'}.`,
       s.trucks ? `Together they run ${num(s.trucks)} truck${s.trucks === 1 ? '' : 's'}${s.drivers ? ` with ${num(s.drivers)} driver${s.drivers === 1 ? '' : 's'}` : ''}${s.solo ? `; ${pct(s.solo, s.total)}% are one-truck owner-operators` : ''}.` : '',
       big[0] ? `By trucks reported to FMCSA, the largest fleet is ${fw(big[0])}${big.length > 1 ? `, followed by ${big.slice(1).map(fw).join(' and ')}` : ''}.` : '',
       s.newYear ? `${num(s.newYear)} got their USDOT number in the last 12 months.` : '',
@@ -213,7 +214,7 @@ const EN: CompanyCopy = {
     const num = (v: number) => v.toLocaleString('en-US');
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${num(b.trucks)} truck${b.trucks === 1 ? '' : 's'})`;
     return [
-      [`How many trucking companies are in ${where}?`, `${num(s.total)} companies based in ${where} have an active USDOT number and MC authority: ${num(s.carriers)} motor carriers and ${num(s.brokers)} freight brokers. The list comes from the FMCSA company census and is updated weekly.`],
+      [`How many trucking companies are in ${where}?`, `${num(s.total)} companies based in ${where} have an active USDOT number and an MC number: ${num(s.carriers)} motor carriers and ${num(s.brokers)} freight brokers. The list comes from the FMCSA company census and is updated weekly.`],
       ...(big[0] ? [[`What is the largest trucking company in ${where}?`, `By trucks reported to FMCSA, ${big[0].nm} (MC ${big[0].mc}) is the largest with ${num(big[0].trucks)} truck${big[0].trucks === 1 ? '' : 's'}${big[1] ? `, then ${big.slice(1).map(fw).join(' and ')}` : ''}.`] as [string, string]] : []),
       [`How many new trucking companies are in ${where}?`, `${num(s.newYear)} companies in ${where} got their USDOT number in the last 12 months. Carriers that got their MC authority this week, with phone and email, are in HaulPanel’s New MC leads.`],
       [`How do I check a trucking company in ${where} before booking a load?`, `Open the company’s page and press “Check authority & insurance live”: it shows the operating authority and its history, insurance on file, and other companies that share the same phone or email — a common sign of fraud.`],
@@ -247,7 +248,8 @@ const ES: CompanyCopy = {
       const ratio = r ? ` — unos ${r.toFixed(1)} ${r === 1 ? 'conductor' : 'conductores'} por camión` : '';
       parts.push(`Su registro en el censo indica ${esN(c.powerUnits)} ${esW(c.powerUnits, 'unidad motriz', 'unidades motrices')}${c.drivers ? ` y ${esN(c.drivers)} ${esW(c.drivers, 'conductor', 'conductores')}${ratio}` : ''}.`);
     }
-    if (!broker && c.cargo.length) parts.push(`Está autorizado para transportar ${c.cargo.slice(0, 6).map((v) => esCargo(v).toLowerCase()).join(', ')}${c.cargo.length > 6 ? ', entre otros' : ''}.`);
+    if (!broker && c.cargo.length) parts.push(`Su registro en el censo de la FMCSA indica estos tipos de carga: ${c.cargo.slice(0, 6).map((v) => esCargo(v).toLowerCase()).join(', ')}${c.cargo.length > 6 ? ', entre otros' : ''}.`);
+    if (!broker && (c.operation === 'B' || c.operation === 'C')) parts.push('Un número USDOT activo no es autoridad operativa interestatal: como transportista intraestatal, no está registrado para el transporte interestatal por contrato.');
     if (x.age != null) parts.push(`${broker ? 'Figura' : 'La empresa figura'} en el registro de la FMCSA desde ${ES.since(c.addedOn)}${x.age > 0 ? ` (unos ${x.age} ${esW(x.age, 'año', 'años')})` : ''}${c.mcs150On ? `, y su última actualización del MCS-150 fue en ${ES.since(c.mcs150On)}` : ''}.`);
     return parts.join(' ');
   },
@@ -323,7 +325,7 @@ const ES: CompanyCopy = {
   companiesInState: (st) => `Empresas de transporte en ${st}`,
   placeH1: (p) => `Empresas de transporte en ${p.where}`,
   placeTitle: (p, total, page) => `Empresas de transporte en ${p.where} (${fmt('es', total)}) — Lista con MC y USDOT${page > 1 ? `, página ${page}` : ''}`,
-  placeLeadFallback: (p, total) => `${fmt('es', total)} ${esW(total, 'transportista o bróker de carga', 'transportistas y brókers de carga')} con sede en ${p.where}, con número USDOT activo y autoridad MC${p.city ? ', primero las flotas más grandes' : ''}.`,
+  placeLeadFallback: (p, total) => `${fmt('es', total)} ${esW(total, 'transportista o bróker de carga', 'transportistas y brókers de carga')} con sede en ${p.where}, con número USDOT activo y número MC${p.city ? ', primero las flotas más grandes' : ''}.`,
   placeDescriptionFallback: (p, total) => `${fmt('es', total)} empresas de transporte y brókers de carga en ${p.where}: números MC y USDOT, tamaño de flota y verificación en vivo de autoridad y seguro de cada una.`,
   appBoxTitle: (p) => `¿Reservas o despachas transportistas en ${p.where}?`,
   largest: (page, city, total) => `${!city || total > 1 ? 'Las flotas más grandes' + (city ? ' primero' : '') : 'Empresa'}${page > 1 ? ` — página ${page}` : ''}`,
@@ -334,7 +336,7 @@ const ES: CompanyCopy = {
     const num = (v: number) => fmt('es', v);
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${num(b.trucks)} ${esW(b.trucks, 'camión', 'camiones')})`;
     return [
-      `${num(s.total)} ${esW(s.total, 'empresa de transporte tiene', 'empresas de transporte tienen')} sede en ${where} con número USDOT activo y autoridad MC: ${num(s.carriers)} ${esW(s.carriers, 'transportista', 'transportistas')} y ${num(s.brokers)} ${esW(s.brokers, 'bróker de carga', 'brókers de carga')}.`,
+      `${num(s.total)} ${esW(s.total, 'empresa de transporte tiene', 'empresas de transporte tienen')} sede en ${where} con número USDOT activo y número MC: ${num(s.carriers)} ${esW(s.carriers, 'transportista', 'transportistas')} y ${num(s.brokers)} ${esW(s.brokers, 'bróker de carga', 'brókers de carga')}.`,
       s.trucks ? `En conjunto operan ${num(s.trucks)} ${esW(s.trucks, 'camión', 'camiones')}${s.drivers ? ` con ${num(s.drivers)} ${esW(s.drivers, 'conductor', 'conductores')}` : ''}${s.solo ? `; el ${pct(s.solo, s.total)}% son propietarios-operadores de un solo camión` : ''}.` : '',
       big[0] ? `Según los camiones declarados ante la FMCSA, la flota más grande es la de ${fw(big[0])}${big.length > 1 ? `, seguida de ${big.slice(1).map(fw).join(' y ')}` : ''}.` : '',
       s.newYear ? `${num(s.newYear)} ${esW(s.newYear, 'obtuvo', 'obtuvieron')} su número USDOT en los últimos 12 meses.` : '',
@@ -355,7 +357,7 @@ const ES: CompanyCopy = {
     const num = (v: number) => fmt('es', v);
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${num(b.trucks)} ${esW(b.trucks, 'camión', 'camiones')})`;
     return [
-      [`¿Cuántas empresas de transporte hay en ${where}?`, `${num(s.total)} empresas con sede en ${where} tienen número USDOT activo y autoridad MC: ${num(s.carriers)} transportistas y ${num(s.brokers)} brókers de carga. La lista viene del censo de empresas de la FMCSA y se actualiza cada semana.`],
+      [`¿Cuántas empresas de transporte hay en ${where}?`, `${num(s.total)} empresas con sede en ${where} tienen número USDOT activo y número MC: ${num(s.carriers)} transportistas y ${num(s.brokers)} brókers de carga. La lista viene del censo de empresas de la FMCSA y se actualiza cada semana.`],
       ...(big[0] ? [[`¿Cuál es la empresa de transporte más grande de ${where}?`, `Según los camiones declarados ante la FMCSA, ${big[0].nm} (MC ${big[0].mc}) es la más grande, con ${num(big[0].trucks)} ${esW(big[0].trucks, 'camión', 'camiones')}${big[1] ? `; le siguen ${big.slice(1).map(fw).join(' y ')}` : ''}.`] as [string, string]] : []),
       [`¿Cuántas empresas de transporte nuevas hay en ${where}?`, `${num(s.newYear)} empresas de ${where} obtuvieron su número USDOT en los últimos 12 meses. Los transportistas que obtuvieron su autoridad MC esta semana, con teléfono y correo, están en Nuevos leads MC de HaulPanel.`],
       [`¿Cómo verifico una empresa de transporte de ${where} antes de reservar una carga?`, `Abre la página de la empresa y pulsa “Verificar autoridad y seguro en vivo”: muestra la autoridad operativa y su historial, el seguro registrado y otras empresas que comparten el mismo teléfono o correo — una señal común de fraude.`],
@@ -403,7 +405,8 @@ const RU: CompanyCopy = {
       const ratio = r ? ` — примерно ${r.toFixed(1).replace('.', ',')} водителя на трак` : '';
       parts.push(`По данным переписи FMCSA, у компании ${ruN(c.powerUnits)} ${ruW(c.powerUnits, 'тягач', 'тягача', 'тягачей')}${c.drivers ? ` и ${ruN(c.drivers)} ${ruW(c.drivers, 'водитель', 'водителя', 'водителей')}${ratio}` : ''}.`);
     }
-    if (!broker && c.cargo.length) parts.push(`Компании разрешено возить: ${c.cargo.slice(0, 6).map((v) => ruCargo(v).toLowerCase()).join(', ')}${c.cargo.length > 6 ? ' и другое' : ''}.`);
+    if (!broker && c.cargo.length) parts.push(`В переписи FMCSA указаны виды грузов: ${c.cargo.slice(0, 6).map((v) => ruCargo(v).toLowerCase()).join(', ')}${c.cargo.length > 6 ? ' и другое' : ''}.`);
+    if (!broker && (c.operation === 'B' || c.operation === 'C')) parts.push('Активный номер USDOT — это не лицензия на межштатные перевозки: компания работает только внутри штата и не зарегистрирована для коммерческих перевозок между штатами.');
     if (x.age != null && c.addedOn) parts.push(`Компания в реестре FMCSA с ${ruGen(c.addedOn)}${x.age > 0 ? ` (${aboutYearsRu(x.age)})` : ''}${c.mcs150On ? `, последнее обновление MCS-150 — ${RU.since(c.mcs150On)}` : ''}.`);
     return endRu(parts.join(' '));
   },
@@ -479,7 +482,7 @@ const RU: CompanyCopy = {
   companiesInState: (st) => `Траковые компании в штате ${st}`,
   placeH1: (p) => `Траковые компании ${ruIn(p.where, p.city)}`,
   placeTitle: (p, total, page) => `Траковые компании ${ruIn(p.where, p.city)} (${fmt('ru', total)}) — список с MC и USDOT${page > 1 ? `, страница ${page}` : ''}`,
-  placeLeadFallback: (p, total) => `${fmt('ru', total)} ${ruW(total, 'перевозчик или фрейт-брокер', 'перевозчика и фрейт-брокера', 'перевозчиков и фрейт-брокеров')} ${ruIn(p.where, p.city)} с активным номером USDOT и MC-авторити${p.city ? '; сначала крупные флоты' : ''}.`,
+  placeLeadFallback: (p, total) => `${fmt('ru', total)} ${ruW(total, 'перевозчик или фрейт-брокер', 'перевозчика и фрейт-брокера', 'перевозчиков и фрейт-брокеров')} ${ruIn(p.where, p.city)} с активным номером USDOT и номером MC${p.city ? '; сначала крупные флоты' : ''}.`,
   placeDescriptionFallback: (p, total) => `${fmt('ru', total)} ${ruW(total, 'траковая компания', 'траковые компании', 'траковых компаний')} и фрейт-брокеров ${ruIn(p.where, p.city)}: номера MC и USDOT, размер флота и проверка авторити и страховки онлайн для каждой.`,
   appBoxTitle: (p) => `Букаете или диспетчите перевозчиков ${ruInP(p)}?`,
   largest: (page, city, total) => `${!city || total > 1 ? 'Крупнейшие флоты' : 'Компания'}${page > 1 ? ` — страница ${page}` : ''}`,
@@ -490,7 +493,7 @@ const RU: CompanyCopy = {
     const num = (v: number) => fmt('ru', v);
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${trucksRu(b.trucks)})`;
     return [
-      `${cap(ruInP(p))} — ${num(s.total)} ${ruW(s.total, 'траковая компания', 'траковые компании', 'траковых компаний')} с активным номером USDOT и MC-авторити: ${num(s.carriers)} ${ruW(s.carriers, 'перевозчик', 'перевозчика', 'перевозчиков')} и ${num(s.brokers)} ${ruW(s.brokers, 'фрейт-брокер', 'фрейт-брокера', 'фрейт-брокеров')}.`,
+      `${cap(ruInP(p))} — ${num(s.total)} ${ruW(s.total, 'траковая компания', 'траковые компании', 'траковых компаний')} с активным номером USDOT и номером MC: ${num(s.carriers)} ${ruW(s.carriers, 'перевозчик', 'перевозчика', 'перевозчиков')} и ${num(s.brokers)} ${ruW(s.brokers, 'фрейт-брокер', 'фрейт-брокера', 'фрейт-брокеров')}.`,
       s.trucks ? `Вместе у них ${trucksRu(s.trucks)}${s.drivers ? ` и ${num(s.drivers)} ${ruW(s.drivers, 'водитель', 'водителя', 'водителей')}` : ''}${s.solo ? `; ${pct(s.solo, s.total)}% — овнер-операторы с одним траком` : ''}.` : '',
       big[0] ? `По числу траков в FMCSA крупнейший флот у ${fw(big[0])}${big.length > 1 ? `, дальше — ${big.slice(1).map(fw).join(' и ')}` : ''}.` : '',
       s.newYear ? `${num(s.newYear)} ${ruW(s.newYear, 'компания получила', 'компании получили', 'компаний получили')} номер USDOT за последние 12 месяцев.` : '',
@@ -512,7 +515,7 @@ const RU: CompanyCopy = {
     const inP = ruInP(p);
     const fw = (b: { nm: string; trucks: number }) => `${b.nm} (${trucksRu(b.trucks)})`;
     return [
-      [`Сколько траковых компаний ${inP}?`, `${cap(inP)} — ${num(s.total)} ${ruW(s.total, 'компания', 'компании', 'компаний')} с активным номером USDOT и MC-авторити — ${num(s.carriers)} ${ruW(s.carriers, 'перевозчик', 'перевозчика', 'перевозчиков')} и ${num(s.brokers)} ${ruW(s.brokers, 'фрейт-брокер', 'фрейт-брокера', 'фрейт-брокеров')}. Список взят из переписи компаний FMCSA и обновляется каждую неделю.`],
+      [`Сколько траковых компаний ${inP}?`, `${cap(inP)} — ${num(s.total)} ${ruW(s.total, 'компания', 'компании', 'компаний')} с активным номером USDOT и номером MC — ${num(s.carriers)} ${ruW(s.carriers, 'перевозчик', 'перевозчика', 'перевозчиков')} и ${num(s.brokers)} ${ruW(s.brokers, 'фрейт-брокер', 'фрейт-брокера', 'фрейт-брокеров')}. Список взят из переписи компаний FMCSA и обновляется каждую неделю.`],
       ...(big[0] ? [[`Какая траковая компания самая большая ${inP}?`, `По числу траков в FMCSA самая большая — ${big[0].nm} (MC ${big[0].mc}), у неё ${trucksRu(big[0].trucks)}${big[1] ? `; дальше — ${big.slice(1).map(fw).join(' и ')}` : ''}.`] as [string, string]] : []),
       [`Сколько новых траковых компаний ${inP}?`, `${cap(inP)} ${num(s.newYear)} ${ruW(s.newYear, 'компания получила', 'компании получили', 'компаний получили')} номер USDOT за последние 12 месяцев. Перевозчики, получившие MC-авторити на этой неделе, — с телефоном и email — в разделе «Новые MC-лиды» HaulPanel.`],
       [`Как проверить траковую компанию ${inP} перед тем, как брать груз?`, `Откройте страницу компании и нажмите «Проверить авторити и страховку онлайн»: там видно авторити и его историю, страховку и другие компании с тем же телефоном или email — частый признак мошенничества.`],
