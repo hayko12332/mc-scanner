@@ -10,6 +10,7 @@ import { ReportsView } from '../components/crm/ReportsView'
 import { AiHome } from '../components/crm/AiHome'
 import { Onboarding, type StartChoice } from '../components/crm/Onboarding'
 import { FirstSteps } from '../components/crm/FirstSteps'
+import { PipelineView } from '../components/crm/PipelineView'
 import { AUTO_LEADS_EVENT, firstStepsHidden, hideFirstSteps } from '../lib/progress'
 import { IntegrationsView } from '../components/crm/IntegrationsView'
 import { LoadAlertsView } from '../components/crm/LoadAlertsView'
@@ -28,7 +29,7 @@ import type { BoardTool } from '../App'
 import { lp, t, tn } from '../i18n'
 import { LangSwitch } from '../i18n/LangSwitch'
 
-type Tab = 'ai' | 'loads' | 'map' | 'statements' | 'reports' | 'customers' | 'carriers' | 'trucks' | 'dispatchers' | 'integrations' | 'alerts'
+type Tab = 'ai' | 'loads' | 'map' | 'statements' | 'reports' | 'customers' | 'carriers' | 'trucks' | 'dispatchers' | 'integrations' | 'alerts' | 'pipeline'
 type Theme = 'light' | 'dark'
 
 const THEME_KEY = 'leadhaul.work.theme'
@@ -72,7 +73,7 @@ type NavItem = [Tab, string, IconName, number]
  * Signed in: the TMS layout — a dark sidebar that stays put (your company on top, the sections, tools, and you
  * at the bottom) and one work area that scrolls with the page, so there is a single scroll, never a box inside a box.
  */
-function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, company, demo, onLeave, banner, children, role, onAskBar, onCompany }: {
+function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, company, demo, onLeave, banner, children, role, onAskBar, onCompany, pipelineDue }: {
   theme: Theme; setTheme: (t: Theme) => void; items: NavItem[]; tab: Tab; setTab: (t: Tab) => void
   tool: BoardTool | null; setTool: (t: BoardTool | null) => void
   user: CrmUser; company?: Company; demo: boolean; onLeave: () => void; banner?: ReactNode; children: ReactNode; role?: 'owner' | 'dispatcher'
@@ -80,6 +81,8 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
   onAskBar?: (text: string) => void
   /** Opens the company's settings (owner only). */
   onCompany?: () => void
+  /** The sales pipeline (signed-in boards): how many call-backs are due today; undefined hides it. */
+  pipelineDue?: number
 }) {
   const bar = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -113,6 +116,12 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
           <button title={t('New MC leads')} className={tool === 'leads' ? 'on' : ''} onClick={() => { setTool('leads'); scrollTo(0, 0) }}>
             <Icon name="zap" size={16} /><span>{t('New MC leads')}</span>
           </button>
+          {pipelineDue !== undefined && (
+            <button title={t('Sales pipeline')} className={!tool && tab === 'pipeline' ? 'on' : ''} aria-current={!tool && tab === 'pipeline' ? 'page' : undefined}
+              onClick={() => { setTool(null); setTab('pipeline'); scrollTo(0, 0) }}>
+              <Icon name="funnel" size={16} /><span>{t('Sales pipeline')}</span>{pipelineDue > 0 && <em className="due" title={t('Call-backs due today')}>{pipelineDue}</em>}
+            </button>
+          )}
 
         </nav>
         <div className="w-side-foot">
@@ -226,7 +235,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     if (config?.ai && !demo && !openedOnAi.current) { openedOnAi.current = true; setTab('ai') }
   }, [config?.ai, demo])
   // The demo board has no Integrations page: a link that opens it lands on Loads instead of an empty screen.
-  useEffect(() => { if (demo && tab === 'integrations') setTab('loads') }, [demo, tab])
+  useEffect(() => { if (demo && (tab === 'integrations' || tab === 'pipeline')) setTab('loads') }, [demo, tab])
   // Back from connecting a partner (QuickBooks sends the owner back to #/crm?integrations=<message>).
   useEffect(() => {
     const msg = hashParams().get('integrations')
@@ -237,6 +246,16 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     if (msg) toast(msg)
     history.replaceState(null, '', '#/crm')
   }, [toast])
+
+  // #/crm?pipeline (the morning email's call-back list) opens the sales pipeline.
+  useEffect(() => {
+    if (!hashParams().has('pipeline')) return
+    openedOnAi.current = true
+    setTool(null)
+    setTab('pipeline')
+    history.replaceState(null, '', '#/crm')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // From a public company page: remember the MC (it survives the sign-up and email code), add it once signed in.
   useEffect(() => {
@@ -353,6 +372,17 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   const role = state?.me?.role ?? ''
   useEffect(() => { setAnalyticsUser(uid, role) }, [uid, role])
   useEffect(() => { if (uid) track('crm_view', { view: tool ?? tab }) }, [uid, tab, tool])
+  // Call-backs due today, for the sidebar badge; refreshed whenever the person moves around the board.
+  const [pipelineDue, setPipelineDue] = useState(0)
+  useEffect(() => {
+    if (!uid) return
+    let live = true
+    const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    crm.prospects().then((list) => {
+      if (live) setPipelineDue(list.filter((p) => !['signed', 'lost'].includes(p.status) && p.nextOn && p.nextOn <= today).length)
+    }, () => undefined)
+    return () => { live = false }
+  }, [uid, tab, tool])
   useEffect(() => { if (uid && creating) track('crm_new_load_open') }, [uid, creating])
   const newLoad = useCallback((d: { carrierId: string; dispatcherId: string }) => setCreating(d), [])
 
@@ -470,7 +500,8 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   return (
     <AppShell theme={theme} setTheme={setTheme} items={items} tab={tab} setTab={setTab} tool={tool} setTool={setTool} user={state.user} company={state.company}
       demo={demo} onLeave={leave} banner={banner} role={state.me?.role} onAskBar={aiOn ? (t) => askAi(t) : undefined}
-      onCompany={!demo && state.me?.role !== 'dispatcher' && state.company ? () => setCompanyOpen(true) : undefined}>
+      onCompany={!demo && state.me?.role !== 'dispatcher' && state.company ? () => setCompanyOpen(true) : undefined}
+      pipelineDue={demo ? undefined : pipelineDue}>
       {companyOpen && state.company && (
         <CompanyEdit company={state.company} close={() => setCompanyOpen(false)}
           saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === 'statements' && c.type === 'broker') setTab('loads'); toast(t('Company saved')); void reload() }} />
@@ -575,6 +606,9 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
             : undefined} />
       )}
       {!tool && tab === 'statements' && <StatementsView state={state} toast={toast} />}
+      {!tool && tab === 'pipeline' && !demo && (
+        <PipelineView toast={toast} openLeads={openLeads} openCarriers={() => { setTab('carriers'); scrollTo(0, 0) }} changed={() => void reload()} />
+      )}
       {!tool && tab === 'alerts' && !demo && config?.loadAlerts && <LoadAlertsView owner={state.me?.role !== 'dispatcher'} toast={toast} changed={() => void reload()} />}
       {!tool && tab === 'integrations' && !demo && <IntegrationsView state={state} owner={state.me?.role !== 'dispatcher'} changed={() => void reload()} toast={toast} openTab={(t) => { setTab(t); scrollTo(0, 0) }} initialApp={igApp} />}
       {!tool && tab === 'trucks' && (

@@ -16,7 +16,7 @@ import { crm } from '../lib/crm'
 import { copyForSheets, downloadCsv, downloadVcf, downloadXlsx, onExportNotice, printCallSheet } from '../lib/export'
 import { formatPhone } from '../lib/format'
 import { loadState, saveState } from '../lib/storage'
-import type { LeadKind } from '../types'
+import type { LeadKind, ScannedCarrier } from '../types'
 import { t, tn } from '../i18n'
 
 const KIND_KEY = 'leadhaul.leadKind'
@@ -108,6 +108,26 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
     })()
     return () => { stop = true }
   }, [me, filters.cargo, leadsRaw, visibleRaw])
+  // Sales pipeline: which of these companies the dispatcher already saved, and saving one more.
+  const [savedMcs, setSavedMcs] = useState<Set<number>>(() => new Set())
+  useEffect(() => {
+    if (!me) return setSavedMcs(new Set())
+    let live = true
+    crm.prospects().then((list) => { if (live) setSavedMcs(new Set(list.map((p) => Number(p.mc)))) }, () => undefined)
+    return () => { live = false }
+  }, [me])
+  const saveLead = useCallback((c: ScannedCarrier) => {
+    setSavedMcs((s) => new Set(s).add(c.mc))
+    track('pipeline_save', { kind: c.entityTypes.includes('B') && !c.entityTypes.includes('C') ? 'broker' : 'carrier', from: mode })
+    crm.addProspect({
+      mc: String(c.mc), dot: c.dot, name: c.legalName || c.dbaName || `MC ${c.mc}`,
+      kind: c.entityTypes.includes('B') && !c.entityTypes.includes('C') ? 'broker' : 'carrier',
+      phone: formatPhone(c.phone || c.cellPhone || ''), email: c.email, state: c.state, trucks: c.powerUnits,
+    }).then(
+      () => toast(t('{name} saved to your sales pipeline', { name: c.legalName || `MC ${c.mc}` })),
+      (e: Error) => { setSavedMcs((s) => { const n = new Set(s); n.delete(c.mc); return n }); toast(e.message) },
+    )
+  }, [mode, toast])
   const tagTrailer = useCallback((dot: string, kind: TrailerInfo['kind']) => {
     setTrailers((m) => new Map(m).set(dot, kind ? { dot, kind, source: 'your tag', sure: true } : { dot, kind: '', source: '', sure: false }))
     track('trailer_tag', { kind })
@@ -287,6 +307,8 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
             fresh={isLeads ? leads.fresh : undefined}
             trailers={filters.cargo === CAR_HAULERS && me ? trailers : undefined}
             onTagTrailer={tagTrailer}
+            saved={me ? savedMcs : undefined}
+            onSave={me ? saveLead : undefined}
             onCopyList={(kind, list) => kind === 'emails'
               ? copyAll(list.map((c) => c.email), 'new emails', (n) => tn(n, '{n} new email', '{n} new emails'))
               : copyAll(list.flatMap((c) => [c.phone, c.cellPhone]).filter(Boolean).map(formatPhone), 'new phones', (n) => tn(n, '{n} new phone', '{n} new phones'))}

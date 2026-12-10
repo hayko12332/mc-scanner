@@ -5,6 +5,7 @@ import { CarriersService } from '../fmcsa/carriers.service.js';
 import type { Carrier } from '../fmcsa/fmcsa.types.js';
 import { mailReady, sendMail } from '../mail/mailer.js';
 import { CrmStore } from './crm.store.js';
+import { ProspectsStore, type Prospect } from './prospects.store.js';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
@@ -19,6 +20,7 @@ export class LeadsDigestService implements OnApplicationBootstrap, OnModuleDestr
   private readonly logger = new Logger(LeadsDigestService.name);
   private timer?: NodeJS.Timeout;
   private store: CrmStore | null = null;
+  private pipeline: ProspectsStore | null = null;
 
   constructor(private readonly carriers: CarriersService) {}
 
@@ -56,20 +58,33 @@ export class LeadsDigestService implements OnApplicationBootstrap, OnModuleDestr
     const recipients = await this.store.digestRecipients(today);
     if (!recipients.length) return 0;
     const leads = await this.latestLeads();
-    if (!leads || !leads.carriers.length) return 0;
+    // Call-backs the dispatcher set for today (or missed) in the sales pipeline come first in their email.
+    this.pipeline ??= new ProspectsStore(pool, this.store.ready);
+    const due = await this.pipeline.dueFor(recipients.map((u) => u.id), today).catch((e: Error) => {
+      this.logger.warn(`Digest call-backs: ${e.message}`);
+      return new Map<number, Prospect[]>();
+    });
+    const news = leads?.carriers.length ? this.content(leads.carriers, leads.date) : null;
 
-    const { subject, text, htmlBody } = this.content(leads.carriers, leads.date);
     let sent = 0;
     for (const u of recipients) {
+      const calls = due.get(u.id) ?? [];
+      // Only real content: no fresh leads and nothing to call back → no email today.
+      if (!news && !calls.length) continue;
+      const cb = calls.length ? this.callbacks(calls) : null;
+      const subject = cb ? (news ? `${cb.subject} · ${news.subject}` : `${cb.subject} — HaulPanel`) : news!.subject;
       const unsub = `${config.publicUrl}/api/crm/digest/off?u=${u.id}&t=${encodeURIComponent(u.token)}`;
+      const button = news
+        ? { href: `${config.publicUrl}/new-mc-leads`, label: "See today's new leads" }
+        : { href: `${config.publicUrl}/#/crm?pipeline`, label: 'Open your pipeline' };
       try {
         await sendMail({
           to: u.email,
           subject,
-          text: `${text}\n\nSee them: ${config.publicUrl}/new-mc-leads\n\nStop these emails: ${unsub}`,
-          html: `${htmlBody}
-      <p style="margin:24px 0"><a href="${config.publicUrl}/new-mc-leads" style="background:#111;color:#fff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600">See today's new leads</a></p>
-      <p style="color:#8a8a8a;font-size:12px;line-height:1.6">You get this because you have a HaulPanel account. <a href="${unsub}" style="color:#8a8a8a">Unsubscribe from the daily leads email</a>.</p>`,
+          text: `${[cb?.text, news?.text].filter(Boolean).join('\n\n')}\n\n${news ? `See them: ${config.publicUrl}/new-mc-leads\n` : ''}${cb ? `Your pipeline: ${config.publicUrl}/#/crm?pipeline\n` : ''}\nStop these emails: ${unsub}`,
+          html: `<div style="font-family:system-ui,-apple-system,Arial,sans-serif;max-width:560px">${cb?.html ?? ''}${news?.htmlBody ?? ''}
+      <p style="margin:24px 0"><a href="${button.href}" style="background:#111;color:#fff;padding:11px 20px;border-radius:8px;text-decoration:none;font-weight:600">${button.label}</a></p>
+      <p style="color:#8a8a8a;font-size:12px;line-height:1.6">You get this because you have a HaulPanel account. <a href="${unsub}" style="color:#8a8a8a">Unsubscribe from the daily leads email</a>.</p></div>`,
         });
         await this.store.digestSent(u.id, u.token, today);
         sent++;
@@ -77,8 +92,22 @@ export class LeadsDigestService implements OnApplicationBootstrap, OnModuleDestr
         this.logger.warn(`Digest to ${u.email}: ${(e as Error).message}`);
       }
     }
-    if (sent) this.logger.log(`Leads digest sent to ${sent} user(s): ${leads.carriers.length} new carriers on ${leads.date}`);
+    if (sent) this.logger.log(`Leads digest sent to ${sent} user(s)${leads ? `: ${leads.carriers.length} new carriers on ${leads.date}` : ''}`);
     return sent;
+  }
+
+  /** Today's call-backs from the sales pipeline: who, their phone, and the last note. */
+  callbacks(list: Prospect[]) {
+    const n = list.length;
+    const subject = `${n} call-back${n === 1 ? '' : 's'} due today`;
+    const shown = list.slice(0, 10);
+    const more = n > shown.length ? n - shown.length : 0;
+    const line = (p: Prospect) => [p.name, p.phone, p.notes ? `“${p.notes.slice(0, 80)}${p.notes.length > 80 ? '…' : ''}”` : ''].filter(Boolean).join(' · ');
+    const text = `${subject}:\n${shown.map((p) => `• ${line(p)}`).join('\n')}${more ? `\n…and ${more} more` : ''}`;
+    const html = `<h2 style="margin:0 0 4px;font-size:20px">${esc(subject)}</h2>
+      <p style="color:#444;margin:4px 0 12px;line-height:1.5">From your sales pipeline:</p>
+      <ul style="color:#222;line-height:1.8;padding-left:18px;margin:0 0 24px">${shown.map((p) => `<li>${esc(line(p))}</li>`).join('')}${more ? `<li>…and ${more} more</li>` : ''}</ul>`;
+    return { subject, text, html };
   }
 
   /** The email body: how many new carriers, with a handful of example company names/states. */
@@ -91,7 +120,7 @@ export class LeadsDigestService implements OnApplicationBootstrap, OnModuleDestr
     const line = (name: string, state: string) => `${name}${state ? `, ${state}` : ''}`;
     const text = `${n} new motor carrier${s} were granted FMCSA operating authority on ${nice} — fresh MC numbers you can reach before anyone else.\n\n${sample.map((x) => `• ${line(x.name, x.state)}`).join('\n')}`;
     const htmlList = sample.map((x) => `<li>${esc(line(x.name, x.state))}</li>`).join('');
-    const htmlBody = `<div style="font-family:system-ui,-apple-system,Arial,sans-serif;max-width:560px">
+    const htmlBody = `
       <h2 style="margin:0 0 4px;font-size:20px">${n} new motor carrier${s} today</h2>
       <p style="color:#444;margin:4px 0 16px;line-height:1.5">Granted FMCSA operating authority on ${esc(nice)} — fresh MC numbers you can reach before anyone else.</p>
       <ul style="color:#222;line-height:1.8;padding-left:18px;margin:0">${htmlList}</ul>`;

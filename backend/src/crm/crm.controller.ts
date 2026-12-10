@@ -7,7 +7,8 @@ import type { Request, Response } from 'express';
 import { RateLimiter } from '../analytics/rate-limiter.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
-import { carrierInput, dispatcherInput, flagInput, importRows, isoDate, loadInput, truckInput } from './crm.input.js';
+import { carrierInput, dispatcherInput, flagInput, importRows, isoDate, loadInput, prospectInput, prospectPatch, truckInput } from './crm.input.js';
+import { ProspectsStore } from './prospects.store.js';
 import { CrmStore } from './crm.store.js';
 import type { CrmUser } from './crm.types.js';
 import { verifyGoogleIdToken } from './google-auth.js';
@@ -79,6 +80,8 @@ function readCookie(req: Request, name: string): string {
 @UseInterceptors(CrmActivityInterceptor)
 export class CrmController {
   private readonly store: CrmStore | null;
+  /** Leads saved to the dispatcher's sales pipeline. */
+  private readonly prospects: ProspectsStore | null;
   private readonly placesService = new PlacesService();
   private readonly milesService = new MilesService(fetch, this.placesService);
   /** Sign-up, log-in and code checks per IP: enough for people, not for password guessing. */
@@ -96,6 +99,7 @@ export class CrmController {
   constructor(private readonly checks: CompanyCheckService, private readonly telegram: TelegramService, private readonly lookup: LookupService, private readonly eld: EldSyncService, private readonly qbo: QboService, private readonly inbox: InboxService, private readonly mcp: McpService, private readonly carriers: CarriersService, private readonly trailers: TrailerService) {
     const pool = db();
     this.store = pool ? new CrmStore(pool) : null;
+    this.prospects = pool && this.store ? new ProspectsStore(pool, this.store.ready) : null;
     // A signed POD on a load of a carrier that asked for it sends the factoring packet by itself (after the upload answers).
     const store = this.store;
     if (store) {
@@ -974,6 +978,52 @@ export class CrmController {
     const { ws } = await this.owner(req);
     await this.store!.archiveCarrier(ws, id);
     return { ok: true };
+  }
+
+  // Sales pipeline: leads saved from New MC leads, called, signed → a carrier on the board
+
+  private pipeline() {
+    if (!this.prospects) throw new ServiceUnavailableException('The board is not available right now');
+    return this.prospects;
+  }
+
+  @Get('prospects')
+  async listProspects(@Req() req: Request) {
+    const { ws } = await this.auth(req);
+    return this.pipeline().list(ws);
+  }
+
+  @Post('prospects')
+  async addProspect(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    const { ws } = await this.auth(req);
+    return this.pipeline().add(ws, prospectInput(body));
+  }
+
+  @Patch('prospects/:id')
+  async updateProspect(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() body: Record<string, unknown>) {
+    const { ws } = await this.auth(req);
+    return found(await this.pipeline().update(ws, id, prospectPatch(body)));
+  }
+
+  @Delete('prospects/:id')
+  async removeProspect(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
+    const { ws } = await this.auth(req);
+    await this.pipeline().remove(ws, id);
+    return { ok: true };
+  }
+
+  /** Signed: the lead becomes a carrier on the board (or is linked to the one with the same MC) with its contacts filled in. */
+  @Post('prospects/:id/sign')
+  async signProspect(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
+    const { ws } = await this.auth(req);
+    const p = found(await this.pipeline().byId(ws, id));
+    let carrierId = p.carrierId ?? await this.pipeline().carrierByMc(ws, p.mc);
+    if (carrierId == null) {
+      const c = await this.store!.addCarrier(ws, carrierInput({ name: p.name, mc: p.mc, dot: p.dot, phone: p.phone, email: p.email, notes: p.notes }));
+      carrierId = c.id;
+      this.checkCarrierSoon(ws, p.mc);
+    }
+    return found(await this.pipeline().signed(ws, id, carrierId));
   }
 
   // Trucks

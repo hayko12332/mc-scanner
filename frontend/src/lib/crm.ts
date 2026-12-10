@@ -378,6 +378,20 @@ export class CrmError extends Error {
   }
 }
 
+/** Sales pipeline: a carrier (or broker) saved from New MC leads, from "new" to "signed". */
+export const PROSPECT_STATUSES = ['new', 'called', 'interested', 'agreement', 'signed', 'lost'] as const
+export type ProspectStatus = (typeof PROSPECT_STATUSES)[number]
+export interface Prospect {
+  id: number; mc: string; dot: string; name: string; kind: 'carrier' | 'broker'; phone: string; email: string; state: string; trucks: number | null
+  status: ProspectStatus; notes: string
+  /** Day to call back (YYYY-MM-DD), or null. */
+  nextOn: string | null
+  /** The board carrier it became when signed. */
+  carrierId: number | null
+  createdAt: string; updatedAt: string
+}
+export type ProspectInput = Pick<Prospect, 'mc' | 'dot' | 'name' | 'kind' | 'phone' | 'email' | 'state' | 'trucks'>
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
@@ -480,6 +494,11 @@ export const crm = {
   addCarrier: (c: CarrierInput) => call<CrmCarrier>('POST', '/carriers', c),
   updateCarrier: (id: number, c: CarrierInput) => call<CrmCarrier>('PATCH', `/carriers/${id}`, c),
   removeCarrier: (id: number) => call('DELETE', `/carriers/${id}`),
+  prospects: () => call<Prospect[]>('GET', '/prospects'),
+  addProspect: (p: ProspectInput) => call<Prospect>('POST', '/prospects', p),
+  updateProspect: (id: number, p: { status?: ProspectStatus; notes?: string; nextOn?: string | null }) => call<Prospect>('PATCH', `/prospects/${id}`, p),
+  removeProspect: (id: number) => call('DELETE', `/prospects/${id}`),
+  signProspect: (id: number) => call<Prospect>('POST', `/prospects/${id}/sign`),
   addTruck: (t: TruckInput) => call<Truck>('POST', '/trucks', t),
   updateTruck: (id: number, t: TruckInput) => call<Truck>('PATCH', `/trucks/${id}`, t),
   removeTruck: (id: number) => call('DELETE', `/trucks/${id}`),

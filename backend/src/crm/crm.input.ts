@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { CarrierInput, LoadInput, TruckInput } from './crm.store.js';
 import type { FlagInput } from './crm.store.js';
 import { DRIVER_PAY_TYPES, FEE_TYPES, FLAG_KINDS, FLAG_LEVELS, LOAD_STATUSES, PAY_METHODS, type Auction, type Charge, type DriverPayType, type FeeType, type FlagKind, type FlagLevel, type ImportRow, type LoadStatus, type PayMethod, type Vehicle } from './crm.types.js';
+import { PROSPECT_STATUSES, type ProspectInput, type ProspectPatch, type ProspectStatus } from './prospects.store.js';
 
 const text = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const money = (v: unknown) => {
@@ -175,4 +176,29 @@ export function importRows(b: unknown): ImportRow[] {
       rate: money(r.rate), dispatcher: text(r.dispatcher, 80), carrier: text(r.carrier), loadedMiles: miles(r.loadedMiles),
     };
   });
+}
+
+/** A lead saved to the sales pipeline (from New MC leads): the MC and a name are required. */
+export function prospectInput(b: Record<string, unknown> = {}): ProspectInput {
+  const mc = text(String(b.mc ?? ''), 20).replace(/\D/g, '');
+  const name = text(b.name, 200);
+  if (!mc) throw new BadRequestException('MC number is required');
+  if (!name) throw new BadRequestException('Company name is required');
+  const trucks = typeof b.trucks === 'number' && Number.isFinite(b.trucks) && b.trucks >= 0 ? Math.min(Math.round(b.trucks), 100000) : null;
+  return {
+    mc, dot: text(String(b.dot ?? ''), 20).replace(/\D/g, ''), name, kind: b.kind === 'broker' ? 'broker' : 'carrier',
+    phone: text(b.phone, 40), email: text(b.email, 120), state: text(b.state, 2).toUpperCase(), trucks,
+  };
+}
+
+/** Status, notes and the call-back day of a pipeline lead; anything left out stays as it is. */
+export function prospectPatch(b: Record<string, unknown> = {}): ProspectPatch {
+  const out: ProspectPatch = {};
+  if (b.status !== undefined) {
+    if (!(PROSPECT_STATUSES as readonly unknown[]).includes(b.status)) throw new BadRequestException('Unknown status');
+    out.status = b.status as ProspectStatus;
+  }
+  if (b.notes !== undefined) out.notes = text(b.notes, 4000);
+  if (b.nextOn !== undefined) out.nextOn = b.nextOn === null || b.nextOn === '' ? null : isoDate(b.nextOn);
+  return out;
 }

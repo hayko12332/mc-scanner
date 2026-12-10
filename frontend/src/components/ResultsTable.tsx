@@ -102,9 +102,13 @@ function TrailerChip({ info, dot, onTag }: { info?: TrailerInfo; dot: string; on
   )
 }
 
-const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, trailer, showTrailer, onTagTrailer }: {
+const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, trailer, showTrailer, onTagTrailer, saved, onSave }: {
   carrier: ScannedCarrier; index: number; isNew?: boolean; onCopy: (text: string) => void
   trailer?: TrailerInfo; showTrailer?: boolean; onTagTrailer?: (dot: string, kind: TrailerInfo['kind']) => void
+  /** In the sales pipeline already. */
+  saved?: boolean
+  /** Saves the company to the sales pipeline (signed-in users). */
+  onSave?: (c: ScannedCarrier) => void
 }) {
   const [open, setOpen] = useState(false)
   const year = c.addedOn ? new Date(c.addedOn).getFullYear() : null
@@ -138,6 +142,9 @@ const CarrierRow = memo(function CarrierRow({ carrier: c, index, isNew, onCopy, 
           {year && <span className="fleet-item muted"><Icon name="calendar" size={14} />{t('Since {year}', { year })}</span>}
         </div>
         <div className="cell carrier-act">
+          {onSave && (saved
+            ? <span className="save-btn saved" title={t('In your sales pipeline')}><Icon name="check" size={14} />{t('Saved')}</span>
+            : <button className="save-btn" title={t('Save to your sales pipeline to track calls until they sign')} onClick={() => onSave(c)}><Icon name="plus" size={14} />{t('Save')}</button>)}
           <button className={`details-btn ${open ? 'on' : ''}`} aria-expanded={open} onClick={() => {
             if (!open) track('details_open', { mc: c.mc, from: 'scanner' })
             setOpen(!open)
@@ -199,6 +206,9 @@ interface Props {
   /** Car haulers: open / enclosed per USDOT (shown when the car-hauler filter is on), and the dispatcher's tag. */
   trailers?: Map<string, TrailerInfo>
   onTagTrailer?: (dot: string, kind: TrailerInfo['kind']) => void
+  /** MC numbers already in the sales pipeline, and saving one more (signed-in users). */
+  saved?: Set<number>
+  onSave?: (c: ScannedCarrier) => void
   /** Copies the emails or phones of a group of carriers. */
   onCopyList?: (kind: 'emails' | 'phones', carriers: ScannedCarrier[]) => void
   onExport: (format: ExportFormat) => void
@@ -216,7 +226,7 @@ function foundText(n: number, broker: boolean, leads: boolean) {
   return leads ? tn(n, '{n} new carrier found', '{n} new carriers found') : tn(n, '{n} carrier found', '{n} carriers found')
 }
 
-export function ResultsTable({ carriers, running, kind = 'carrier', leads = false, fresh, onCopy, onCopyList, trailers, onTagTrailer, ...actions }: Props) {
+export function ResultsTable({ carriers, running, kind = 'carrier', leads = false, fresh, onCopy, onCopyList, trailers, onTagTrailer, saved, onSave, ...actions }: Props) {
   const n = carriers.length
   const broker = kind === 'broker'
   const [limit, setLimit] = useState(PAGE)
@@ -261,7 +271,7 @@ export function ResultsTable({ carriers, running, kind = 'carrier', leads = fals
             {!isFresh && c.grantedOn && (!prev || prevFresh || c.grantedOn !== prev.grantedOn) && (
               <DayHead iso={c.grantedOn} count={perDay.get(c.grantedOn) ?? 0} broker={broker} />
             )}
-            <CarrierRow carrier={c} index={i} isNew={isFresh} onCopy={onCopy} showTrailer={!!trailers} trailer={trailers?.get(String(Number(c.dot)))} onTagTrailer={onTagTrailer} />
+            <CarrierRow carrier={c} index={i} isNew={isFresh} onCopy={onCopy} showTrailer={!!trailers} trailer={trailers?.get(String(Number(c.dot)))} onTagTrailer={onTagTrailer} saved={saved?.has(c.mc)} onSave={onSave} />
           </Fragment>
           )
         })}
