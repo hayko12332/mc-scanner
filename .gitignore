@@ -7,3 +7,4 @@ backend/data/
 
 # Secrets — never commit (GSC key etc.)
 .secrets/
+.shots/

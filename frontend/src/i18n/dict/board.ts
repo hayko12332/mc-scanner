@@ -5,6 +5,12 @@
 export default {
   es: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Calling these carriers? Press “Save” on the ones you call.": "¿Vas a llamar a estos transportistas? Pulsa “Guardar” en los que llames.",
+    "Log calls, set call-backs and mark them signed — signed carriers go straight onto your board.": "Anota llamadas, fija cuándo volver a llamar y márcalos como firmados: los firmados pasan directo a tu tablero.",
+    "Open pipeline": "Abrir embudo",
+    "They go to your sales pipeline: notes, call-back reminders in your morning email, and one click to add them as your carrier when they sign.": "Van a tu embudo de ventas: notas, recordatorios de llamadas en tu correo de la mañana y un clic para agregarlos como tu transportista cuando firmen.",
+    "Your sales pipeline": "Tu embudo de ventas",
+    "{n} to call today": "{n} para llamar hoy",
     "Sales pipeline": "Embudo de ventas",
     "Call-backs due today": "Llamadas pendientes para hoy",
     "{name} saved to your sales pipeline": "{name} se guardó en tu embudo de ventas",
@@ -484,6 +490,12 @@ export default {
   } as Record<string, string>,
   ru: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Calling these carriers? Press “Save” on the ones you call.": "Звоните этим перевозчикам? Нажимайте «Сохранить» у тех, кому звоните.",
+    "Log calls, set call-backs and mark them signed — signed carriers go straight onto your board.": "Записывайте звонки, ставьте дни перезвона и отмечайте подписание — подписанные перевозчики сразу попадают на вашу доску.",
+    "Open pipeline": "Открыть воронку",
+    "They go to your sales pipeline: notes, call-back reminders in your morning email, and one click to add them as your carrier when they sign.": "Они попадут в вашу воронку продаж: заметки, напоминания о звонках в утреннем письме и один клик, чтобы добавить перевозчика к себе, когда он подпишет.",
+    "Your sales pipeline": "Ваша воронка продаж",
+    "{n} to call today": "{n} позвонить сегодня",
     "Sales pipeline": "Воронка продаж",
     "Call-backs due today": "Звонки на сегодня",
     "{name} saved to your sales pipeline": "{name} — в вашей воронке продаж",

@@ -8,6 +8,17 @@ const KEY = 'hp.firstSteps'
 export const PROGRESS_EVENT = 'hp-progress'
 /** Fired on window to make the New MC leads tool load leads now (if AUTO_LEADS_KEY is set). */
 export const AUTO_LEADS_EVENT = 'hp-auto-leads'
+/** Fired on window when a lead is saved to the sales pipeline: the board's sidebar counts it and lights up. */
+export const PIPELINE_SAVED_EVENT = 'hp-pipeline-saved'
+/** Fired on window to open the sales pipeline on the board (from New MC leads inside the board). */
+export const OPEN_PIPELINE_EVENT = 'hp-open-pipeline'
+
+/** Today as YYYY-MM-DD in the person's own time zone (call-back days are local days). */
+export function localDay(plus = 0) {
+  const d = new Date()
+  d.setDate(d.getDate() + plus)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 export function doneSteps(): Step[] {
   try { return JSON.parse(localStorage.getItem(KEY) || '[]') as Step[] } catch { return [] }

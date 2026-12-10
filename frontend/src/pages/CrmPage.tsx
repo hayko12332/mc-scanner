@@ -11,7 +11,7 @@ import { AiHome } from '../components/crm/AiHome'
 import { Onboarding, type StartChoice } from '../components/crm/Onboarding'
 import { FirstSteps } from '../components/crm/FirstSteps'
 import { PipelineView } from '../components/crm/PipelineView'
-import { AUTO_LEADS_EVENT, firstStepsHidden, hideFirstSteps } from '../lib/progress'
+import { AUTO_LEADS_EVENT, firstStepsHidden, hideFirstSteps, localDay, OPEN_PIPELINE_EVENT, PIPELINE_SAVED_EVENT } from '../lib/progress'
 import { IntegrationsView } from '../components/crm/IntegrationsView'
 import { LoadAlertsView } from '../components/crm/LoadAlertsView'
 import { DocsDialog } from '../components/crm/DocsDialog'
@@ -73,7 +73,7 @@ type NavItem = [Tab, string, IconName, number]
  * Signed in: the TMS layout — a dark sidebar that stays put (your company on top, the sections, tools, and you
  * at the bottom) and one work area that scrolls with the page, so there is a single scroll, never a box inside a box.
  */
-function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, company, demo, onLeave, banner, children, role, onAskBar, onCompany, pipelineDue }: {
+function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, company, demo, onLeave, banner, children, role, onAskBar, onCompany, pipelineDue, pipelinePulse }: {
   theme: Theme; setTheme: (t: Theme) => void; items: NavItem[]; tab: Tab; setTab: (t: Tab) => void
   tool: BoardTool | null; setTool: (t: BoardTool | null) => void
   user: CrmUser; company?: Company; demo: boolean; onLeave: () => void; banner?: ReactNode; children: ReactNode; role?: 'owner' | 'dispatcher'
@@ -83,6 +83,8 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
   onCompany?: () => void
   /** The sales pipeline (signed-in boards): how many call-backs are due today; undefined hides it. */
   pipelineDue?: number
+  /** Changes when a lead is saved: the pipeline item lights up for a moment, so people see where it went. */
+  pipelinePulse?: number
 }) {
   const bar = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -117,7 +119,7 @@ function AppShell({ theme, setTheme, items, tab, setTab, tool, setTool, user, co
             <Icon name="zap" size={16} /><span>{t('New MC leads')}</span>
           </button>
           {pipelineDue !== undefined && (
-            <button title={t('Sales pipeline')} className={!tool && tab === 'pipeline' ? 'on' : ''} aria-current={!tool && tab === 'pipeline' ? 'page' : undefined}
+            <button key={`pipe-${pipelinePulse ?? 0}`} title={t('Sales pipeline')} className={`${!tool && tab === 'pipeline' ? 'on' : ''} ${pipelinePulse ? 'pulse' : ''}`} aria-current={!tool && tab === 'pipeline' ? 'page' : undefined}
               onClick={() => { setTool(null); setTab('pipeline'); scrollTo(0, 0) }}>
               <Icon name="funnel" size={16} /><span>{t('Sales pipeline')}</span>{pipelineDue > 0 && <em className="due" title={t('Call-backs due today')}>{pipelineDue}</em>}
             </button>
@@ -374,15 +376,24 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
   useEffect(() => { if (uid) track('crm_view', { view: tool ?? tab }) }, [uid, tab, tool])
   // Call-backs due today, for the sidebar badge; refreshed whenever the person moves around the board.
   const [pipelineDue, setPipelineDue] = useState(0)
+  const [pipelinePulse, setPipelinePulse] = useState(0)
   useEffect(() => {
     if (!uid) return
     let live = true
-    const d = new Date(); const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+    const today = localDay()
     crm.prospects().then((list) => {
       if (live) setPipelineDue(list.filter((p) => !['signed', 'lost'].includes(p.status) && p.nextOn && p.nextOn <= today).length)
     }, () => undefined)
     return () => { live = false }
-  }, [uid, tab, tool])
+  }, [uid, tab, tool, pipelinePulse])
+  // New MC leads (inside the board) saved a lead, or asked to open the pipeline.
+  useEffect(() => {
+    const saved = () => setPipelinePulse((n) => n + 1)
+    const open = () => { setTool(null); setTab('pipeline'); scrollTo(0, 0) }
+    addEventListener(PIPELINE_SAVED_EVENT, saved)
+    addEventListener(OPEN_PIPELINE_EVENT, open)
+    return () => { removeEventListener(PIPELINE_SAVED_EVENT, saved); removeEventListener(OPEN_PIPELINE_EVENT, open) }
+  }, [setTool])
   useEffect(() => { if (uid && creating) track('crm_new_load_open') }, [uid, creating])
   const newLoad = useCallback((d: { carrierId: string; dispatcherId: string }) => setCreating(d), [])
 
@@ -501,7 +512,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     <AppShell theme={theme} setTheme={setTheme} items={items} tab={tab} setTab={setTab} tool={tool} setTool={setTool} user={state.user} company={state.company}
       demo={demo} onLeave={leave} banner={banner} role={state.me?.role} onAskBar={aiOn ? (t) => askAi(t) : undefined}
       onCompany={!demo && state.me?.role !== 'dispatcher' && state.company ? () => setCompanyOpen(true) : undefined}
-      pipelineDue={demo ? undefined : pipelineDue}>
+      pipelineDue={demo ? undefined : pipelineDue} pipelinePulse={pipelinePulse}>
       {companyOpen && state.company && (
         <CompanyEdit company={state.company} close={() => setCompanyOpen(false)}
           saved={(c) => { setCompanyOpen(false); if (c.type !== state.company?.type && tab === 'statements' && c.type === 'broker') setTab('loads'); toast(t('Company saved')); void reload() }} />

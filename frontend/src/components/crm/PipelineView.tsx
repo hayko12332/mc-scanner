@@ -3,10 +3,9 @@ import { Icon } from '../Icon'
 import { track } from '../../lib/analytics'
 import { crm, type Prospect, type ProspectStatus } from '../../lib/crm'
 import { formatPhone } from '../../lib/format'
+import { localDay as dayStr } from '../../lib/progress'
 import { LOCALE, LANG, t, tn } from '../../i18n'
 
-/** Today and a few days ahead, as YYYY-MM-DD in the person's own time zone. */
-const dayStr = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const OPEN: ProspectStatus[] = ['new', 'called', 'interested', 'agreement']
 
 const STATUS_LABEL: Record<ProspectStatus, string> = {

@@ -6,7 +6,7 @@ import { ScanPanel } from '../components/ScanPanel'
 import { StatsBar } from '../components/StatsBar'
 import { LeadsPanel } from '../components/LeadsPanel'
 import { AUTO_LEADS_KEY, SignUpDialog } from '../components/SignUpGate'
-import { AUTO_LEADS_EVENT, markDone } from '../lib/progress'
+import { AUTO_LEADS_EVENT, localDay, markDone, OPEN_PIPELINE_EVENT, PIPELINE_SAVED_EVENT } from '../lib/progress'
 import { useMe } from '../lib/me'
 import { useLeads } from '../hooks/useLeads'
 import { useScanner, type ScanProgress, type ScanSettings } from '../hooks/useScanner'
@@ -110,12 +110,25 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
   }, [me, filters.cargo, leadsRaw, visibleRaw])
   // Sales pipeline: which of these companies the dispatcher already saved, and saving one more.
   const [savedMcs, setSavedMcs] = useState<Set<number>>(() => new Set())
+  /** Call-backs due today in the pipeline (for the strip above the list). */
+  const [dueToday, setDueToday] = useState(0)
   useEffect(() => {
-    if (!me) return setSavedMcs(new Set())
+    if (!me) { setSavedMcs(new Set()); setDueToday(0); return }
     let live = true
-    crm.prospects().then((list) => { if (live) setSavedMcs(new Set(list.map((p) => Number(p.mc)))) }, () => undefined)
+    crm.prospects().then((list) => {
+      if (!live) return
+      setSavedMcs(new Set(list.map((p) => Number(p.mc))))
+      const today = localDay()
+      setDueToday(list.filter((p) => !['signed', 'lost'].includes(p.status) && p.nextOn && p.nextOn <= today).length)
+    }, () => undefined)
     return () => { live = false }
   }, [me])
+  /** Opens the pipeline: inside the board it switches the section; on the site it goes to the board. */
+  const openPipeline = useCallback(() => {
+    track('pipeline_open', { from: embedded ? 'leads_board' : 'leads_site' })
+    if (embedded) dispatchEvent(new Event(OPEN_PIPELINE_EVENT))
+    else location.hash = '#/crm?pipeline'
+  }, [embedded])
   const saveLead = useCallback((c: ScannedCarrier) => {
     setSavedMcs((s) => new Set(s).add(c.mc))
     track('pipeline_save', { kind: c.entityTypes.includes('B') && !c.entityTypes.includes('C') ? 'broker' : 'carrier', from: mode })
@@ -124,7 +137,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
       kind: c.entityTypes.includes('B') && !c.entityTypes.includes('C') ? 'broker' : 'carrier',
       phone: formatPhone(c.phone || c.cellPhone || ''), email: c.email, state: c.state, trucks: c.powerUnits,
     }).then(
-      () => toast(t('{name} saved to your sales pipeline', { name: c.legalName || `MC ${c.mc}` })),
+      () => { toast(t('{name} saved to your sales pipeline', { name: c.legalName || `MC ${c.mc}` })); dispatchEvent(new Event(PIPELINE_SAVED_EVENT)) },
       (e: Error) => { setSavedMcs((s) => { const n = new Set(s); n.delete(c.mc); return n }); toast(e.message) },
     )
   }, [mode, toast])
@@ -286,6 +299,7 @@ export function ScannerPage({ mode, hash, navKey, backendOk, copy, toast, embedd
 
       {started && (
         <section ref={resultsRef} id="results" className="section-anchor">
+          {isLeads && <PipelineStrip saved={savedMcs.size} due={dueToday} onOpen={openPipeline} />}
           <ResultsTable
             carriers={shown}
             running={runningNow}
@@ -354,6 +368,30 @@ const HERO = {
     lead: t('Walk MC numbers one by one and keep only authorized carriers or freight brokers with a phone and email — each one re-checked on SAFER.'),
     facts: [t('Carriers or brokers'), t('Live SAFER check'), t('Excel, Sheets and CSV export')],
   },
+}
+
+/**
+ * Above the leads: what the "Save" buttons are for, and the pipeline they fill. Before the first save it explains the
+ * idea (call → save → call-back → signed carrier); after, it counts what's in the pipeline and opens it.
+ */
+function PipelineStrip({ saved, due, onOpen }: { saved: number; due: number; onOpen: () => void }) {
+  return (
+    <div className={`pipe-strip ${saved ? 'has' : ''}`}>
+      <span className="pipe-strip-ico"><Icon name="funnel" size={18} /></span>
+      {saved ? (
+        <div className="pipe-strip-text">
+          <b>{t('Your sales pipeline')}: {tn(saved, '{n} carrier', '{n} carriers')}{due > 0 && <em> · {tn(due, '{n} to call today', '{n} to call today')}</em>}</b>
+          <span>{t('Log calls, set call-backs and mark them signed — signed carriers go straight onto your board.')}</span>
+        </div>
+      ) : (
+        <div className="pipe-strip-text">
+          <b>{t('Calling these carriers? Press “Save” on the ones you call.')}</b>
+          <span>{t('They go to your sales pipeline: notes, call-back reminders in your morning email, and one click to add them as your carrier when they sign.')}</span>
+        </div>
+      )}
+      <button className={saved ? 'primary' : ''} onClick={onOpen}>{saved ? t('Open pipeline') : t('How it works')}<Icon name="arrow" size={15} /></button>
+    </div>
+  )
 }
 
 /** The page header on the site (inside the board the tool shows only its panel). */
