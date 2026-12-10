@@ -10,6 +10,13 @@ import { isSitePath, sitePage } from './site/router.js';
 
 const DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url));
 
+/** What a site page shows while its data can't be read: a person gets a way on, a crawler gets a 503 to retry. */
+const UNAVAILABLE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Back in a moment | HaulPanel</title>
+<style>body{font-family:system-ui,sans-serif;max-width:520px;margin:15vh auto;padding:0 16px;color:#111;line-height:1.5}a{color:#2563eb}</style></head>
+<body><h1>Back in a moment</h1><p>This page is briefly unavailable. Please try again in a few minutes.</p>
+<p><a href="/">Open HaulPanel</a></p></body></html>`;
+
 // A failed background query (database down, over its plan's quota) must not take the whole site down with it:
 // log it and keep serving — the pages and the app that don't need the database still work.
 process.on('unhandledRejection', (e) => Logger.error(`Unhandled rejection: ${(e as Error)?.message ?? String(e)}`, (e as Error)?.stack, 'Process'));
@@ -44,7 +51,14 @@ async function bootstrap() {
       if (r.redirect) return res.redirect(r.status, r.redirect);
       if (r.maxAge) res.setHeader('Cache-Control', `public, max-age=${r.maxAge}`);
       res.status(r.status).type(r.type === 'xml' ? 'application/xml' : 'html').send(r.body);
-    }, next);
+    }, (e: Error) => {
+      // The database is down (quota, restart): a 500 tells Google the page is broken and it drops it from the index;
+      // a 503 with Retry-After says "come back later" and the page keeps its place.
+      Logger.error(`Site page ${req.path} failed: ${e?.message ?? String(e)}`, undefined, 'Site');
+      res.setHeader('Retry-After', '1800');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(503).type('html').send(UNAVAILABLE);
+    });
   });
   // One address per page for search engines: "/mc-number-lookup/" → "/mc-number-lookup"; addresses that don't exist
   // answer 404 (with the app, so a person still lands on the home page) instead of a "soft 404" 200.
