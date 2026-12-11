@@ -184,7 +184,7 @@ function Row({ p, due, today, patch, sign, remove, openCarriers }: {
       <span role="cell" className="pl-acts">
         {signed
           ? <button className="pl-btn ok" onClick={openCarriers} title={t('On your board')}><Icon name="building" size={14} />{t('Carrier')}</button>
-          : p.status !== 'lost' && <button className="pl-btn" onClick={() => sign(p)} title={t('Signed? One click makes it a carrier on your board')}><Icon name="check" size={14} />{t('Signed')}</button>}
+          : p.status !== 'lost' && <button className="pl-btn" onClick={() => sign(p)} title={t('Signed? One click makes it a carrier on your board')}><Icon name="check" size={14} />{t('Mark signed')}</button>}
         <button className="pl-x" title={t('Remove')} aria-label={t('Remove')} onClick={() => remove(p)}><Icon name="x" size={14} /></button>
       </span>
     </div>

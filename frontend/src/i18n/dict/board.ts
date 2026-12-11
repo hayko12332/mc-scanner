@@ -5,6 +5,7 @@
 export default {
   es: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Mark signed": "Marcar firmado",
     "Actions": "Acciones",
     "Add a note…": "Agregar una nota…",
     "In a week": "En una semana",
@@ -495,6 +496,7 @@ export default {
   } as Record<string, string>,
   ru: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Mark signed": "Подписал",
     "Actions": "Действия",
     "Add a note…": "Добавить заметку…",
     "In a week": "Через неделю",
