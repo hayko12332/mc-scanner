@@ -377,7 +377,7 @@ const HERO = {
 function PipelineStrip({ saved, due, onOpen }: { saved: number; due: number; onOpen: () => void }) {
   return (
     <div className={`pipe-strip ${saved ? 'has' : ''}`}>
-      <span className="pipe-strip-ico"><Icon name="funnel" size={18} /></span>
+      <span className="pipe-strip-ico"><Icon name="funnel" size={15} /></span>
       {saved ? (
         <div className="pipe-strip-text">
           <b>{t('Your sales pipeline')}: {tn(saved, '{n} carrier', '{n} carriers')}{due > 0 && <em> · {tn(due, '{n} to call today', '{n} to call today')}</em>}</b>

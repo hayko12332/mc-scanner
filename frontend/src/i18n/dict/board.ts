@@ -5,6 +5,11 @@
 export default {
   es: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Actions": "Acciones",
+    "Add a note…": "Agregar una nota…",
+    "In a week": "En una semana",
+    "Next call": "Próxima llamada",
+    "Set": "Fijar",
     "Calling these carriers? Press “Save” on the ones you call.": "¿Vas a llamar a estos transportistas? Pulsa “Guardar” en los que llames.",
     "Log calls, set call-backs and mark them signed — signed carriers go straight onto your board.": "Anota llamadas, fija cuándo volver a llamar y márcalos como firmados: los firmados pasan directo a tu tablero.",
     "Open pipeline": "Abrir embudo",
@@ -26,7 +31,7 @@ export default {
     "Remove {name} from your pipeline?": "¿Quitar a {name} de tu embudo?",
     "Call today": "Llamar hoy",
     "In progress": "En proceso",
-    "Carriers you saved from New MC leads. Log each call, set a call-back day, and mark them signed — they move to your Carriers with their contacts.": "Transportistas que guardaste desde Nuevos leads MC. Anota cada llamada, fija el día para volver a llamar y márcalos como firmados: pasan a tus Transportistas con sus contactos.",
+    "Carriers you saved from New MC leads: call, take notes, set the next call, mark signed.": "Transportistas que guardaste desde Nuevos leads MC: llama, anota, fija la próxima llamada y márcalos como firmados.",
     "Find more in New MC leads": "Buscar más en Nuevos leads MC",
     "Your pipeline is empty": "Tu embudo está vacío",
     "In New MC leads, press “Save” next to a carrier you want to call. It lands here, and you keep track of every call until they sign.": "En Nuevos leads MC, pulsa “Guardar” junto al transportista que quieras llamar. Llega aquí y das seguimiento a cada llamada hasta que firme.",
@@ -490,6 +495,11 @@ export default {
   } as Record<string, string>,
   ru: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Actions": "Действия",
+    "Add a note…": "Добавить заметку…",
+    "In a week": "Через неделю",
+    "Next call": "След. звонок",
+    "Set": "Назначить",
     "Calling these carriers? Press “Save” on the ones you call.": "Звоните этим перевозчикам? Нажимайте «Сохранить» у тех, кому звоните.",
     "Log calls, set call-backs and mark them signed — signed carriers go straight onto your board.": "Записывайте звонки, ставьте дни перезвона и отмечайте подписание — подписанные перевозчики сразу попадают на вашу доску.",
     "Open pipeline": "Открыть воронку",
@@ -511,7 +521,7 @@ export default {
     "Remove {name} from your pipeline?": "Убрать {name} из воронки?",
     "Call today": "Позвонить сегодня",
     "In progress": "В работе",
-    "Carriers you saved from New MC leads. Log each call, set a call-back day, and mark them signed — they move to your Carriers with their contacts.": "Перевозчики, которых вы сохранили из новых MC-лидов. Записывайте каждый звонок, ставьте день следующего звонка и отмечайте подписание — перевозчик перейдёт в раздел «Перевозчики» со всеми контактами.",
+    "Carriers you saved from New MC leads: call, take notes, set the next call, mark signed.": "Перевозчики, сохранённые из новых MC-лидов: звоните, записывайте, ставьте следующий звонок, отмечайте подписание.",
     "Find more in New MC leads": "Найти ещё в новых MC-лидах",
     "Your pipeline is empty": "Воронка пока пуста",
     "In New MC leads, press “Save” next to a carrier you want to call. It lands here, and you keep track of every call until they sign.": "В новых MC-лидах нажмите «Сохранить» рядом с перевозчиком, которому хотите позвонить. Он появится здесь, и вы будете вести каждый звонок до подписания.",

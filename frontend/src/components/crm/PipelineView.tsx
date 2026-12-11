@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../Icon'
 import { track } from '../../lib/analytics'
 import { crm, type Prospect, type ProspectStatus } from '../../lib/crm'
@@ -94,7 +94,7 @@ export function PipelineView({ toast, openLeads, openCarriers, changed }: {
       <header className="ig-head">
         <div>
           <h1>{t('Sales pipeline')}</h1>
-          <p>{t('Carriers you saved from New MC leads. Log each call, set a call-back day, and mark them signed — they move to your Carriers with their contacts.')}</p>
+          <p>{t('Carriers you saved from New MC leads: call, take notes, set the next call, mark signed.')}</p>
         </div>
         <button className="primary" onClick={openLeads}><Icon name="zap" size={15} />{t('Find more in New MC leads')}</button>
       </header>
@@ -123,7 +123,16 @@ export function PipelineView({ toast, openLeads, openCarriers, changed }: {
           {!shown.length ? (
             <p className="ig-muted pl-none">{shownFilter === 'due' ? t('No call-backs due today. Set a call-back day on a lead and it shows up here (and in your morning email).') : t('Nobody here yet.')}</p>
           ) : (
-            <div className="pl-list">
+            <div className="pl-table" role="table">
+              <div className="pl-tr pl-th" role="row">
+                <span role="columnheader">{t('Company')}</span>
+                <span role="columnheader">{t('Phone')}</span>
+                <span role="columnheader">{t('Email')}</span>
+                <span role="columnheader">{t('Status')}</span>
+                <span role="columnheader">{t('Next call')}</span>
+                <span role="columnheader">{t('Notes')}</span>
+                <span role="columnheader" aria-label={t('Actions')} />
+              </div>
               {shown.map((p) => <Row key={p.id} p={p} due={isDue(p)} today={today} patch={patch} sign={sign} remove={remove} openCarriers={openCarriers} />)}
             </div>
           )}
@@ -141,58 +150,78 @@ function Row({ p, due, today, patch, sign, remove, openCarriers }: {
   const [notes, setNotes] = useState(p.notes)
   useEffect(() => setNotes(p.notes), [p.notes])
   const signed = p.status === 'signed'
-  const when = p.nextOn
-    ? (p.nextOn < today ? t('Overdue · {date}', { date: niceDay(p.nextOn) }) : p.nextOn === today ? t('Today') : niceDay(p.nextOn))
-    : ''
+  const closed = signed || p.status === 'lost'
+  const meta = [`MC ${p.mc}`, p.state, p.trucks ? tn(p.trucks, '{n} truck', '{n} trucks') : ''].filter(Boolean).join(' · ')
   return (
-    <article className={`pl-row ${due ? 'due' : ''} st-${p.status}`}>
-      <div className="pl-who">
+    <div role="row" className={`pl-tr ${due ? 'due' : ''} ${closed ? 'closed' : ''}`}>
+      <span role="cell" className="pl-co" title={p.name}>
         <b>{p.name}</b>
-        <span className="pl-ids">
-          MC-{p.mc}{p.dot && ` · USDOT ${p.dot}`}{p.state && ` · ${p.state}`}
-          {p.trucks != null && p.trucks > 0 && ` · ${tn(p.trucks, '{n} truck', '{n} trucks')}`}
-        </span>
-        <span className="pl-contact">
-          {p.phone && <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} onClick={() => track('pipeline_call')}><Icon name="phone" size={13} />{formatPhone(p.phone)}</a>}
-          {p.email && <a href={`mailto:${p.email}`} onClick={() => track('pipeline_email')}><Icon name="mail" size={13} />{p.email}</a>}
-        </span>
-      </div>
-
-      <div className="pl-work">
-        <div className="pl-controls">
-          <select aria-label={t('Status')} value={p.status} onChange={(e) => {
-            const s = e.target.value as ProspectStatus
-            // "Signed" from the list does what the button does: the carrier goes on the board.
-            if (s === 'signed') sign(p)
-            else patch(p, { status: s })
-          }}>
-            {(Object.keys(STATUS_LABEL) as ProspectStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
-          {!signed && p.status !== 'lost' && (
-            <label className={`pl-next ${due ? 'due' : ''}`} title={t('Call-back day')}>
-              <Icon name="calendar" size={13} />
-              <input type="date" value={p.nextOn ?? ''} onChange={(e) => patch(p, { nextOn: e.target.value || null })} aria-label={t('Call-back day')} />
-              {when && <em>{when}</em>}
-            </label>
-          )}
-          {!signed && p.status !== 'lost' && (
-            <span className="pl-quick">
-              <button onClick={() => patch(p, { nextOn: dayStr(1) })}>{t('Tomorrow')}</button>
-              <button onClick={() => patch(p, { nextOn: dayStr(3) })}>{t('In 3 days')}</button>
-            </span>
-          )}
-        </div>
-        <textarea className="pl-notes" rows={notes ? 2 : 1} value={notes} placeholder={t('Notes — what they said, rate, lanes, trucks…')}
-          onChange={(e) => setNotes(e.target.value)} onBlur={() => { if (notes !== p.notes) patch(p, { notes }) }} />
-      </div>
-
-      <div className="pl-act">
+        <small>{meta}</small>
+      </span>
+      <span role="cell" className="pl-ph">
+        {p.phone ? <a href={`tel:${p.phone.replace(/[^\d+]/g, '')}`} onClick={() => track('pipeline_call')}>{formatPhone(p.phone)}</a> : <i>—</i>}
+      </span>
+      <span role="cell" className="pl-em" title={p.email}>
+        {p.email ? <a href={`mailto:${p.email}`} onClick={() => track('pipeline_email')}>{p.email}</a> : <i>—</i>}
+      </span>
+      <span role="cell">
+        <select className={`pl-st st-${p.status}`} aria-label={t('Status')} value={p.status} onChange={(e) => {
+          const s = e.target.value as ProspectStatus
+          // "Signed" from the list does what the button does: the carrier goes on the board.
+          if (s === 'signed') sign(p)
+          else patch(p, { status: s })
+        }}>
+          {(Object.keys(STATUS_LABEL) as ProspectStatus[]).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+        </select>
+      </span>
+      <span role="cell">{closed ? <i className="pl-dim">—</i> : <NextCall p={p} due={due} today={today} set={(d) => patch(p, { nextOn: d })} />}</span>
+      <span role="cell">
+        <input className="pl-note" value={notes} title={notes || undefined} placeholder={t('Add a note…')}
+          onChange={(e) => setNotes(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { setNotes(p.notes); (e.target as HTMLInputElement).blur() } }}
+          onBlur={() => { if (notes !== p.notes) patch(p, { notes }) }} />
+      </span>
+      <span role="cell" className="pl-acts">
         {signed
-          ? <button className="pl-onboard" onClick={openCarriers}><Icon name="check" size={14} />{t('On your board')}</button>
-          : p.status !== 'lost' && <button className="primary" onClick={() => sign(p)}><Icon name="check" size={14} />{t('Signed')}</button>}
+          ? <button className="pl-btn ok" onClick={openCarriers} title={t('On your board')}><Icon name="building" size={14} />{t('Carrier')}</button>
+          : p.status !== 'lost' && <button className="pl-btn" onClick={() => sign(p)} title={t('Signed? One click makes it a carrier on your board')}><Icon name="check" size={14} />{t('Signed')}</button>}
         <button className="pl-x" title={t('Remove')} aria-label={t('Remove')} onClick={() => remove(p)}><Icon name="x" size={14} /></button>
-      </div>
-    </article>
+      </span>
+    </div>
+  )
+}
+
+/** The call-back day: a compact chip; a click opens quick picks and a calendar. */
+function NextCall({ p, due, today, set }: { p: Prospect; due: boolean; today: string; set: (d: string | null) => void }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    addEventListener('mousedown', off)
+    return () => removeEventListener('mousedown', off)
+  }, [open])
+  const label = !p.nextOn ? t('Set')
+    : p.nextOn < today ? t('Overdue · {date}', { date: niceDay(p.nextOn) })
+    : p.nextOn === today ? t('Today')
+    : p.nextOn === dayStr(1) ? t('Tomorrow') : niceDay(p.nextOn)
+  const pick = (d: string | null) => { set(d); setOpen(false) }
+  return (
+    <span className="pl-nc" ref={box}>
+      <button className={`pl-chip ${due ? 'due' : ''} ${p.nextOn ? '' : 'empty'}`} onClick={() => setOpen(!open)} aria-expanded={open} title={t('Call-back day')}>
+        <Icon name="calendar" size={13} />{label}
+      </button>
+      {open && (
+        <span className="pl-pop" role="dialog" aria-label={t('Call-back day')}>
+          <button onClick={() => pick(dayStr(0))}>{t('Today')}</button>
+          <button onClick={() => pick(dayStr(1))}>{t('Tomorrow')}</button>
+          <button onClick={() => pick(dayStr(3))}>{t('In 3 days')}</button>
+          <button onClick={() => pick(dayStr(7))}>{t('In a week')}</button>
+          <input type="date" value={p.nextOn ?? ''} onChange={(e) => pick(e.target.value || null)} aria-label={t('Call-back day')} />
+          {p.nextOn && <button className="pl-clear" onClick={() => pick(null)}>{t('Clear')}</button>}
+        </span>
+      )}
+    </span>
   )
 }
 
