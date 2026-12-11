@@ -791,6 +791,8 @@ async function runWrite(ctx: AgentCtx, st: St, t: Thread, name: string, i: Recor
   return { data: { error: `Unknown action ${name}` } };
 }
 
+/** "9564363383" → "(956) 436-3383"; anything else stays as FMCSA wrote it. */
+const usPhone = (v: string) => { const d = v.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, ''); return d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : v; };
 const OPEN_STATUSES: ProspectStatus[] = ['new', 'called', 'interested', 'agreement'];
 const STATUS_WORD: Record<ProspectStatus, string> = { new: 'New', called: 'Called', interested: 'Interested', agreement: 'Agreement sent', signed: 'Signed', lost: 'Not interested' };
 const prospectRow = (p: Prospect) => ({ id: p.id, name: p.name, mc: p.mc, dot: p.dot, phone: p.phone, email: p.email, state: p.state, trucks: p.trucks, status: p.status, next_call: p.nextOn, notes: p.notes, on_board: p.carrierId != null });
@@ -827,7 +829,7 @@ async function newLeadsView(ctx: AgentCtx, i: Record<string, unknown>): Promise<
     && (!cargo || c.cargo.some((x) => lc(x).includes(cargo))) && (!i.with_email || !!c.email) && (c.phone || c.cellPhone || c.email));
   const limit = Math.max(1, Math.min(100, num(i.limit) ?? 30));
   const rows = list.slice(0, limit).map((c) => ({
-    mc: String(c.mc), dot: c.dot, name: c.legalName || c.dbaName, phone: c.phone || c.cellPhone, email: c.email, state: c.state, trucks: c.powerUnits,
+    mc: String(c.mc), dot: c.dot, name: c.legalName || c.dbaName, phone: usPhone(c.phone || c.cellPhone || ''), email: c.email, state: c.state, trucks: c.powerUnits,
     cargo: c.cargo.slice(0, 3), in_pipeline: saved.has(String(c.mc)),
   }));
   return {
@@ -863,11 +865,11 @@ async function pipelineWrite(ctx: AgentCtx, name: string, i: Record<string, unkn
       if (!mc) continue;
       const had = all.find((p) => p.mc === mc);
       if (had) { already.push(had.name); continue; }
-      let info: ProspectInput = { mc, dot: str(c.dot).replace(/\D/g, ''), name: str(c.name, 200), kind: 'carrier', phone: str(c.phone, 40), email: str(c.email, 120), state: str(c.state).toUpperCase().slice(0, 2), trucks: num(c.trucks) ?? null };
+      let info: ProspectInput = { mc, dot: str(c.dot).replace(/\D/g, ''), name: str(c.name, 200), kind: 'carrier', phone: usPhone(str(c.phone, 40)), email: str(c.email, 120), state: str(c.state).toUpperCase().slice(0, 2), trucks: num(c.trucks) ?? null };
       if (!info.name || (!info.phone && !info.email)) {
         // Only the MC given: FMCSA has the name and contacts.
         const f = (await ctx.lookup(mc).catch(() => []))[0] as Record<string, unknown> | undefined;
-        if (f) info = { ...info, name: info.name || str(f.name, 200), dot: info.dot || String(f.dot ?? ''), phone: info.phone || str(f.phone, 40), email: info.email || str(f.email, 120), state: info.state || str(f.state).slice(0, 2), trucks: info.trucks ?? num(f.power_units) ?? null };
+        if (f) info = { ...info, name: info.name || str(f.name, 200), dot: info.dot || String(f.dot ?? ''), phone: info.phone || usPhone(str(f.phone, 40)), email: info.email || str(f.email, 120), state: info.state || str(f.state).slice(0, 2), trucks: info.trucks ?? num(f.power_units) ?? null };
       }
       if (!info.name) { failed.push(`MC ${mc} (not found in FMCSA)`); continue; }
       const p = await pl.add(info);
@@ -1071,7 +1073,10 @@ async function loop(ctx: AgentCtx, t: Thread, emit: Emit, signal?: AbortSignal) 
         item.steps!.push(s);
         emit({ type: 'step', id: u.id, ...s });
         if (AUTO_TOOLS.has(u.name) && !err) {
-          const a: PendingAction = { id: u.id, tool: u.name, input, summary: summary(st, u.name, input), status: 'done', result: JSON.stringify(out.data), undo: (out as { undo?: Undo }).undo };
+          // A pipeline lead found by id is listed by its name.
+          const named = (out.data as { updated?: { name?: string }; signed?: { name?: string } } | undefined);
+          const who = named?.updated?.name ?? named?.signed?.name;
+          const a: PendingAction = { id: u.id, tool: u.name, input, summary: summary(st, u.name, who ? { ...input, name: who } : input), status: 'done', result: JSON.stringify(out.data), undo: (out as { undo?: Undo }).undo };
           t.actions.push(a);
           item.actions!.push(a.id);
           emit({ type: 'action', action: actionView(a) });
