@@ -134,6 +134,14 @@ export class ProspectsStore {
     return rows[0] ? toProspect(rows[0]) : null;
   }
 
+  /** Puts a lead back as it was (the assistant's Undo): status, notes, call-back day and its board carrier. */
+  async restore(ws: number, id: number, before: Pick<Prospect, 'status' | 'notes' | 'nextOn' | 'carrierId'>): Promise<void> {
+    await this.ready;
+    await this.pool.query(
+      `UPDATE crm_prospects SET status = $3, notes = $4, next_on = $5::date, carrier_id = $6, updated_at = now() WHERE workspace_id = $1 AND id = $2`,
+      [ws, id, before.status, before.notes, before.nextOn, before.carrierId]);
+  }
+
   /** Call-backs due today or overdue, per user (the board owner), for the morning email. */
   async dueFor(userIds: number[], today: string): Promise<Map<number, Prospect[]>> {
     const out = new Map<number, Prospect[]>();

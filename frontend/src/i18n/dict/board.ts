@@ -5,6 +5,13 @@
 export default {
   es: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Add by MC number": "Agregar por número MC",
+    "Adding…": "Agregando…",
+    "Find new carriers in TX with 2+ trucks and save them to my pipeline": "Busca transportistas nuevos en TX con 2+ camiones y guárdalos en mi embudo",
+    "MC {mc} is already in your pipeline": "MC {mc} ya está en tu embudo",
+    "No company with MC {mc} in FMCSA records": "No hay ninguna empresa con MC {mc} en los registros de la FMCSA",
+    "Signed carrier": "Transportista firmado",
+    "Who do I call today?": "¿A quién llamo hoy?",
     "Mark signed": "Marcar firmado",
     "Actions": "Acciones",
     "Add a note…": "Agregar una nota…",
@@ -496,6 +503,13 @@ export default {
   } as Record<string, string>,
   ru: {
     // Sales pipeline (PipelineView, Save in New MC leads)
+    "Add by MC number": "Добавить по номеру MC",
+    "Adding…": "Добавляю…",
+    "Find new carriers in TX with 2+ trucks and save them to my pipeline": "Найди новых перевозчиков в TX с 2+ траками и добавь их в мою воронку",
+    "MC {mc} is already in your pipeline": "MC {mc} уже в вашей воронке",
+    "No company with MC {mc} in FMCSA records": "В данных FMCSA нет компании с MC {mc}",
+    "Signed carrier": "Перевозчик подписан",
+    "Who do I call today?": "Кому мне позвонить сегодня?",
     "Mark signed": "Подписал",
     "Actions": "Действия",
     "Add a note…": "Добавить заметку…",

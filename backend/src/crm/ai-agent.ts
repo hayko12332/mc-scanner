@@ -9,6 +9,8 @@ import { flagLine, flagsFor } from './flags.js';
 import { auction as parseAuction, charges as parseCharges, vehicles as parseVehicles } from './crm.input.js';
 import { rankTrucks, type TruckSpot } from './inbox/match.js';
 import { PlacesService } from './places.js';
+import { PROSPECT_STATUSES, type Prospect, type ProspectInput, type ProspectPatch, type ProspectStatus } from './prospects.store.js';
+import type { Carrier } from '../fmcsa/fmcsa.types.js';
 
 // The AI is the board's main screen: it works the board with tools (loads, totals, FMCSA checks, miles), shows
 // results as cards, and does the work itself. Board changes (new load, status, money, new carrier) run right away
@@ -39,7 +41,9 @@ export interface DisplayItem { role: 'user' | 'assistant'; text?: string; file?:
 
 type Undo = { kind: 'delete_load'; id: number } | { kind: 'restore_load'; id: number; before: LoadInput } | { kind: 'archive_carrier'; id: number }
   | { kind: 'delete_file'; id: number } | { kind: 'archive_truck'; id: number } | { kind: 'archive_dispatcher'; id: number }
-  | { kind: 'restore_company'; before: CompanyInput } | { kind: 'restore_customer_email'; name: string; email: string | null };
+  | { kind: 'restore_company'; before: CompanyInput } | { kind: 'restore_customer_email'; name: string; email: string | null }
+  | { kind: 'remove_prospects'; ids: number[] }
+  | { kind: 'restore_prospect'; id: number; before: Pick<Prospect, 'status' | 'notes' | 'nextOn' | 'carrierId'>; archiveCarrier?: number };
 export interface PendingAction {
   id: string; tool: string; input: Record<string, unknown>; summary: string;
   status: 'pending' | 'done' | 'declined' | 'failed' | 'undone'; result?: string;
@@ -106,6 +110,11 @@ function runningLabel(name: string, i: Record<string, unknown>): string {
   if (name === 'send_invoice') return 'Preparing the invoice email';
   if (name === 'send_to_factoring') return 'Preparing the factoring packet';
   if (name === 'email_broker') return `Writing to ${String(i.to ?? 'the broker')}`;
+  if (name === 'pipeline') return 'Opening your sales pipeline';
+  if (name === 'new_mc_leads') return `Getting new MC leads${i.state ? ` in ${String(i.state)}` : ''}`;
+  if (name === 'add_to_pipeline') return 'Adding to your pipeline';
+  if (name === 'update_pipeline') return `Updating ${String(i.name ?? (i.mc ? `MC ${String(i.mc)}` : 'the lead'))}`;
+  if (name === 'sign_carrier') return `Signing ${String(i.name ?? (i.mc ? `MC ${String(i.mc)}` : 'the carrier'))}`;
   return name.replace(/_/g, ' ');
 }
 
@@ -133,6 +142,11 @@ function stepDone(name: string, i: Record<string, unknown>, data: unknown): { la
   if (name === 'send_invoice') return { label: 'Sent the invoice', detail: d.to ? `to ${String(d.to)}` : undefined };
   if (name === 'send_to_factoring') return { label: `Sent to ${String(d.factor ?? 'factoring')}`, detail: d.to ? String(d.to) : undefined };
   if (name === 'email_broker') return { label: `Emailed ${String(d.to ?? i.to ?? 'the broker')}` };
+  if (name === 'pipeline') return { label: 'Opened your sales pipeline', detail: `${Number(d.count ?? 0)} shown` };
+  if (name === 'new_mc_leads') return { label: 'Got new MC leads', detail: `${Number(d.count ?? 0)} found` };
+  if (name === 'add_to_pipeline') return { label: 'Added to your pipeline', detail: Array.isArray(d.added) ? `${d.added.length}` : undefined };
+  if (name === 'update_pipeline') return { label: `Updated ${String((d.updated as { name?: string } | undefined)?.name ?? 'the lead')}` };
+  if (name === 'sign_carrier') return { label: `Signed ${String((d.signed as { name?: string } | undefined)?.name ?? 'the carrier')}` };
   return { label: name.replace(/_/g, ' ') };
 }
 
@@ -167,11 +181,23 @@ export interface AgentCtx {
   archiveDispatcher?(id: number): Promise<void>;
   /** Services the owner connected through their own MCP server (Motive, Stripe, Zapier…), with fresh tokens. */
   mcp?(): Promise<McpServer[]>;
+  /** The sales pipeline: carriers saved from New MC leads, worked call by call until they sign. */
+  pipeline?: {
+    list(): Promise<Prospect[]>;
+    add(p: ProspectInput): Promise<Prospect>;
+    update(id: number, patch: ProspectPatch): Promise<Prospect | null>;
+    remove(id: number): Promise<void>;
+    restore(id: number, before: Pick<Prospect, 'status' | 'notes' | 'nextOn' | 'carrierId'>): Promise<void>;
+    /** Signed: becomes a carrier on the board (`created` false when one with that MC was there). */
+    sign(id: number): Promise<{ prospect: Prospect; carrierId: number; created: boolean; before: Prospect }>;
+  };
+  /** Carriers granted authority in the last `days` days (1–7), from FMCSA. */
+  newLeads?(days: number): Promise<Carrier[]>;
 }
 export interface McpServer { name: string; url: string; token: string; label: string }
 
 /** Board changes the assistant makes by itself (each can be undone). */
-const AUTO_TOOLS = new Set(['create_load', 'update_load', 'add_carrier', 'attach_document', 'add_truck', 'add_dispatcher', 'update_company', 'save_customer_email']);
+const AUTO_TOOLS = new Set(['create_load', 'update_load', 'add_carrier', 'attach_document', 'add_truck', 'add_dispatcher', 'update_company', 'save_customer_email', 'add_to_pipeline', 'update_pipeline', 'sign_carrier']);
 /** Actions that leave the board (emails) and wait for the user's OK. */
 const CONFIRM_TOOLS = new Set(['send_invoice', 'send_to_factoring', 'email_broker']);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -326,6 +352,43 @@ const TOOL_DEFS: Anthropic.Beta.BetaTool[] = [
     input_schema: obj({ name: S, mc: S, dot: S, phone: S, type: { type: 'string', enum: ['dispatch', 'broker', 'carrier'] }, fleet_size: { type: 'string', description: 'e.g. "5" or "10-20"' } }),
   },
   {
+    name: 'pipeline',
+    description: 'The user’s sales pipeline: carriers they saved from New MC leads to sign as dispatch clients, with status (new, called, interested, agreement, signed, lost), next call-back day, notes, phone and email. Filter: due = call-backs due today or overdue; open = everyone not signed or lost. Shown as a table card.',
+    input_schema: obj({ filter: { type: 'string', enum: ['due', 'open', 'all', ...PROSPECT_STATUSES] }, text: { type: 'string', description: 'Part of a name, MC, phone or note' } }),
+  },
+  {
+    name: 'new_mc_leads',
+    description: 'Carriers that just got their FMCSA operating authority (New MC leads) in the last 1–7 days — dispatch services call them to win new clients. Filter by state, fleet size, cargo, email. Shown as a table card; each says if it is already in the pipeline. To save them, call add_to_pipeline.',
+    input_schema: obj({
+      days: { type: 'number', description: '1–7, default 1 (newest)' }, state: { type: 'string', description: 'Two-letter state, e.g. TX' },
+      min_trucks: N, cargo: { type: 'string', description: 'Part of an FMCSA cargo type: "General Freight", "Refrigerated Food" (reefer), "Motor Vehicles" (car haulers), "Building Materials"…' },
+      with_email: { type: 'boolean' }, limit: { type: 'number', description: 'Default 30, at most 100' },
+    }),
+  },
+  {
+    name: 'add_to_pipeline',
+    description: 'Save carriers to the sales pipeline (one or many, up to 50). Only the MC is needed — the name and contacts are looked up in FMCSA when not given. Optional call-back day and note for all of them. Saving one that is already there keeps its status and notes.',
+    input_schema: obj({
+      companies: {
+        type: 'array', items: { type: 'object', additionalProperties: false, required: ['mc'], properties: { mc: S, name: S, dot: S, phone: S, email: S, state: S, trucks: N } },
+      },
+      next_call: D, note: S,
+    }, ['companies']),
+  },
+  {
+    name: 'update_pipeline',
+    description: 'Change a lead in the sales pipeline, found by id, MC or name: status, a note (put in front of the earlier notes with today’s date), the next call-back day ("" clears it). Use after the user tells how a call went ("called Ridge Line, wants 8%, call back Friday"). For signed use sign_carrier.',
+    input_schema: obj({
+      id: N, mc: S, name: S, status: { type: 'string', enum: PROSPECT_STATUSES.filter((x) => x !== 'signed') },
+      note: { type: 'string', description: 'What to add to the notes' }, next_call: { type: 'string', description: 'YYYY-MM-DD, or "" to clear' },
+    }),
+  },
+  {
+    name: 'sign_carrier',
+    description: 'The lead signed with the user: mark it signed and put it on the board as a carrier with its MC, DOT, phone, email and notes (FMCSA authority and insurance are then checked daily). Found by id, MC or name.',
+    input_schema: obj({ id: N, mc: S, name: S }),
+  },
+  {
     name: 'save_customer_email',
     description: 'Save where invoices go for a broker (dispatch services) or a customer (brokerages): the company name as written on its loads and its billing / accounting email. send_invoice uses it from then on.',
     input_schema: obj({ name: S, email: S }, ['name', 'email']),
@@ -369,6 +432,7 @@ Rules:
 - If a BOL or POD is sent, read its load / PRO / BOL / PO numbers, lane and dates, find the load (find_loads with text = a number, or lane), and attach_document it. A POD signed by the receiver means delivered: update_load status delivered unless the load is already delivered, invoiced or paid. Always say if the receiver noted a shortage, damage, overage or refusal, and if the signature is missing. If no load fits, say so and ask which load it is; never create a load from a BOL or POD.
 - Brokerage boards (the <board_summary> says the company is a freight broker): a load's "broker" field is the brokerage's customer (the shipper who pays) — call it the customer. carrier_pay is what the carrier gets; margin = gross − carrier pay. Invoices go to the customer in the brokerage's name (send_invoice); never use send_to_factoring there. Dispatchers are the brokerage's agents.
 - Setting up the board: when the board is empty or nearly so, or the user has no spreadsheets or asks for help moving in, gather the data with them as a short interview. Ask ONE question at a time, with an example answer, skipping what the <board_summary> already has, in this order: (1) their own company — ask for the MC or USDOT, look it up (lookup_company) and save name, MC, DOT and phone with update_company; (2) a dispatch service: the carriers they dispatch — an MC number per carrier is enough: look each up and add_carrier with the FMCSA name, MC, DOT, phone and email — then each carrier's trucks and drivers (unit #, driver name, phone → add_truck); a brokerage: the carriers they book most (MC numbers) and their customers with billing emails (save_customer_email); (3) dispatchers or agents and their percent (add_dispatcher) — if the user works alone, add no one and move on; (4) loads that are booked, on the road or not paid yet — easiest is to send the rate cons (photos or PDFs) one at a time; or they tell the lane, date, rate and broker/customer and you create_load; (5) billing emails of their brokers/customers (save_customer_email), so invoices go out in one click. Take answers in any form: a typed or pasted list, an email or text message, a photo of a notebook, whiteboard or paper, a screenshot of contacts or of another app — pull out everything in it. Save as you go without asking (each change can be undone); then say in one line what was added and ask the next question. Skip what they don't know. Don't add anything that is already on the board. When everything is in, say what is ready and suggest connecting their ELD on the Integrations page for live truck locations.
+- Sales pipeline (dispatch services winning new carriers): new_mc_leads finds carriers that just got authority (filter by state, trucks, cargo); add_to_pipeline saves them (an MC is enough); pipeline shows who to call today and where each lead is; update_pipeline records how a call went — status, a short note, the next call-back day (turn "Friday", "in 3 days" into a date); sign_carrier when they sign — the carrier goes on the board. When the user reports calls ("called Ridge Line, no answer; A&S wants 7%, send the agreement"), update each lead in one turn. Asked "who do I call today", use pipeline with filter due.
 - Be brief and practical, like an experienced dispatcher. Answer in the language the user writes in.`;
 
 /** Finds a carrier / truck / dispatcher id by name (exact, then partial). */
@@ -577,6 +641,12 @@ function summary(st: St, tool: string, i: Record<string, unknown>): string {
   if (tool === 'add_dispatcher') return `Add ${str(i.name)}${num(i.percent) ? `, ${num(i.percent)}%` : ''}`;
   if (tool === 'update_company') return `Company details: ${[str(i.name), str(i.mc) && `MC ${str(i.mc)}`, str(i.dot) && `DOT ${str(i.dot)}`, str(i.phone), str(i.type), str(i.fleet_size) && `${str(i.fleet_size)} trucks`].filter(Boolean).join(', ')}`;
   if (tool === 'save_customer_email') return `Invoices for ${str(i.name)} go to ${str(i.email)}`;
+  if (tool === 'add_to_pipeline') {
+    const cs = Array.isArray(i.companies) ? (i.companies as Record<string, unknown>[]) : [];
+    return `Add to the pipeline: ${cs.slice(0, 3).map((c) => str(c.name) || `MC ${str(c.mc)}`).join(', ')}${cs.length > 3 ? ` and ${cs.length - 3} more` : ''}${isDate(i.next_call) ? `, call ${String(i.next_call)}` : ''}`;
+  }
+  if (tool === 'update_pipeline') return `Pipeline: ${str(i.name) || (str(i.mc) ? `MC ${str(i.mc)}` : `#${String(i.id ?? '')}`)}${str(i.status) ? ` → ${str(i.status)}` : ''}${typeof i.next_call === 'string' ? (i.next_call ? `, call ${i.next_call}` : ', no call-back') : ''}${str(i.note) ? `, note “${str(i.note, 60)}”` : ''}`;
+  if (tool === 'sign_carrier') return `Signed: ${str(i.name) || (str(i.mc) ? `MC ${str(i.mc)}` : `#${String(i.id ?? '')}`)} → a carrier on the board`;
   return tool;
 }
 
@@ -611,6 +681,8 @@ async function runRead(ctx: AgentCtx, st: St, name: string, i: Record<string, un
     const url = await ctx.trackingLink(num(i.load_id) ?? 0);
     return { data: { url }, card: { type: 'link', label: 'Tracking link for the broker', url } };
   }
+  if (name === 'pipeline') return pipelineView(ctx, i);
+  if (name === 'new_mc_leads') return newLeadsView(ctx, i);
   return { data: { error: `Unknown tool ${name}` } };
 }
 
@@ -715,7 +787,121 @@ async function runWrite(ctx: AgentCtx, st: St, t: Thread, name: string, i: Recor
     const r = await ctx.saveCustomerEmail(n, email);
     return { data: { saved: { name: n, email }, replaced: r.before }, card: { type: 'note', text: `Invoices for ${n} will go to ${email}` }, undo: { kind: 'restore_customer_email', name: n, email: r.before } };
   }
+  if (name === 'add_to_pipeline' || name === 'update_pipeline' || name === 'sign_carrier') return pipelineWrite(ctx, name, i);
   return { data: { error: `Unknown action ${name}` } };
+}
+
+const OPEN_STATUSES: ProspectStatus[] = ['new', 'called', 'interested', 'agreement'];
+const STATUS_WORD: Record<ProspectStatus, string> = { new: 'New', called: 'Called', interested: 'Interested', agreement: 'Agreement sent', signed: 'Signed', lost: 'Not interested' };
+const prospectRow = (p: Prospect) => ({ id: p.id, name: p.name, mc: p.mc, dot: p.dot, phone: p.phone, email: p.email, state: p.state, trucks: p.trucks, status: p.status, next_call: p.nextOn, notes: p.notes, on_board: p.carrierId != null });
+
+/** The pipeline, filtered, as data and a table card. */
+async function pipelineView(ctx: AgentCtx, i: Record<string, unknown>): Promise<{ data: unknown; card?: Card }> {
+  if (!ctx.pipeline) return { data: { error: 'The sales pipeline is not available on this board' } };
+  const all = await ctx.pipeline.list();
+  const day = today();
+  const f = str(i.filter) || 'open';
+  const q = lc(i.text);
+  const due = (p: Prospect) => OPEN_STATUSES.includes(p.status) && !!p.nextOn && p.nextOn <= day;
+  const list = all
+    .filter((p) => (f === 'due' ? due(p) : f === 'open' ? OPEN_STATUSES.includes(p.status) : f === 'all' ? true : p.status === f))
+    .filter((p) => !q || [p.name, p.mc, p.phone, p.email, p.notes].some((x) => lc(x).includes(q)))
+    .sort((a, b) => (a.nextOn ?? '9999').localeCompare(b.nextOn ?? '9999'));
+  const counts = Object.fromEntries(PROSPECT_STATUSES.map((s) => [s, all.filter((p) => p.status === s).length]));
+  return {
+    data: { count: list.length, total: all.length, due_today: all.filter(due).length, by_status: counts, leads: list.slice(0, 100).map(prospectRow) },
+    card: list.length ? {
+      type: 'table', title: `Sales pipeline · ${list.length}`, columns: ['Company', 'MC', 'Phone', 'Status', 'Next call', 'Notes'],
+      rows: list.slice(0, 50).map((p) => [p.name, p.mc, p.phone || '—', STATUS_WORD[p.status], p.nextOn ? (p.nextOn < day ? `${p.nextOn} (overdue)` : p.nextOn === day ? 'Today' : p.nextOn) : '—', p.notes.slice(0, 60) || '—']),
+    } : undefined,
+  };
+}
+
+/** New MC leads of the last days, filtered, marked when already in the pipeline. */
+async function newLeadsView(ctx: AgentCtx, i: Record<string, unknown>): Promise<{ data: unknown; card?: Card }> {
+  if (!ctx.newLeads) return { data: { error: 'New MC leads are not available here' } };
+  const days = Math.max(1, Math.min(7, num(i.days) ?? 1));
+  const state = str(i.state).toUpperCase().slice(0, 2), min = num(i.min_trucks) ?? 0, cargo = lc(i.cargo);
+  const saved = new Set((await ctx.pipeline?.list().catch(() => []) ?? []).map((p) => p.mc));
+  const list = (await ctx.newLeads(days)).filter((c) => (!state || c.state === state) && (c.powerUnits ?? 0) >= min
+    && (!cargo || c.cargo.some((x) => lc(x).includes(cargo))) && (!i.with_email || !!c.email) && (c.phone || c.cellPhone || c.email));
+  const limit = Math.max(1, Math.min(100, num(i.limit) ?? 30));
+  const rows = list.slice(0, limit).map((c) => ({
+    mc: String(c.mc), dot: c.dot, name: c.legalName || c.dbaName, phone: c.phone || c.cellPhone, email: c.email, state: c.state, trucks: c.powerUnits,
+    cargo: c.cargo.slice(0, 3), in_pipeline: saved.has(String(c.mc)),
+  }));
+  return {
+    data: { count: list.length, shown: rows.length, days, leads: rows },
+    card: rows.length ? {
+      type: 'table', title: `New MC leads · ${list.length}${state ? ` in ${state}` : ''} · last ${days === 1 ? 'day' : `${days} days`}`,
+      columns: ['Company', 'MC', 'State', 'Trucks', 'Phone', 'Email', 'Pipeline'],
+      rows: rows.map((r) => [r.name, r.mc, r.state || '—', r.trucks ?? '—', r.phone || '—', r.email || '—', r.in_pipeline ? 'Saved' : '—']),
+    } : undefined,
+  };
+}
+
+/** Finds one lead by id, MC or name (exact, then partial). */
+function findProspect(all: Prospect[], i: Record<string, unknown>): Prospect | undefined {
+  const id = num(i.id), mc = str(i.mc).replace(/\D/g, ''), n = lc(i.name);
+  return (id ? all.find((p) => p.id === id) : undefined)
+    ?? (mc ? all.find((p) => p.mc === mc) : undefined)
+    ?? (n ? all.find((p) => lc(p.name) === n) ?? all.find((p) => lc(p.name).includes(n)) : undefined);
+}
+
+/** Adds to, changes or signs a lead of the pipeline; each can be undone. */
+async function pipelineWrite(ctx: AgentCtx, name: string, i: Record<string, unknown>): Promise<{ data: unknown; card?: Card; undo?: Undo }> {
+  const pl = ctx.pipeline;
+  if (!pl) return { data: { error: 'The sales pipeline is not available on this board' } };
+  const all = await pl.list();
+  if (name === 'add_to_pipeline') {
+    const cs = (Array.isArray(i.companies) ? (i.companies as Record<string, unknown>[]) : []).slice(0, 50);
+    if (!cs.length) return { data: { error: 'Give at least one MC' } };
+    const added: { id: number; name: string; mc: string }[] = [], already: string[] = [], failed: string[] = [];
+    const note = str(i.note, 1000), next = isDate(i.next_call) ? (i.next_call as string) : null;
+    for (const c of cs) {
+      const mc = str(c.mc).replace(/\D/g, '');
+      if (!mc) continue;
+      const had = all.find((p) => p.mc === mc);
+      if (had) { already.push(had.name); continue; }
+      let info: ProspectInput = { mc, dot: str(c.dot).replace(/\D/g, ''), name: str(c.name, 200), kind: 'carrier', phone: str(c.phone, 40), email: str(c.email, 120), state: str(c.state).toUpperCase().slice(0, 2), trucks: num(c.trucks) ?? null };
+      if (!info.name || (!info.phone && !info.email)) {
+        // Only the MC given: FMCSA has the name and contacts.
+        const f = (await ctx.lookup(mc).catch(() => []))[0] as Record<string, unknown> | undefined;
+        if (f) info = { ...info, name: info.name || str(f.name, 200), dot: info.dot || String(f.dot ?? ''), phone: info.phone || str(f.phone, 40), email: info.email || str(f.email, 120), state: info.state || str(f.state).slice(0, 2), trucks: info.trucks ?? num(f.power_units) ?? null };
+      }
+      if (!info.name) { failed.push(`MC ${mc} (not found in FMCSA)`); continue; }
+      const p = await pl.add(info);
+      if (note || next) await pl.update(p.id, { ...(note ? { notes: note } : {}), ...(next ? { nextOn: next } : {}) });
+      added.push({ id: p.id, name: p.name, mc: p.mc });
+    }
+    return {
+      data: { added, already_in_pipeline: already, failed },
+      card: { type: 'note', text: added.length ? `Added to your pipeline: ${added.slice(0, 5).map((a) => a.name).join(', ')}${added.length > 5 ? ` and ${added.length - 5} more` : ''}` : 'Nothing new to add' },
+      ...(added.length ? { undo: { kind: 'remove_prospects' as const, ids: added.map((a) => a.id) } } : {}),
+    };
+  }
+  const p = findProspect(all, i);
+  if (!p) return { data: { error: 'No such lead in the pipeline — check the name or MC, or add it with add_to_pipeline', pipeline: all.slice(0, 30).map((x) => ({ id: x.id, name: x.name, mc: x.mc })) } };
+  const before = { status: p.status, notes: p.notes, nextOn: p.nextOn, carrierId: p.carrierId };
+  if (name === 'sign_carrier') {
+    const r = await pl.sign(p.id);
+    return {
+      data: { signed: prospectRow(r.prospect), carrier_added: r.created },
+      card: { type: 'note', text: `${p.name} signed — ${r.created ? 'added to your carriers' : 'linked to your carrier on the board'}` },
+      undo: { kind: 'restore_prospect', id: p.id, before, ...(r.created ? { archiveCarrier: r.carrierId } : {}) },
+    };
+  }
+  const patch: ProspectPatch = {};
+  const status = str(i.status);
+  if ((PROSPECT_STATUSES as readonly string[]).includes(status) && status !== 'signed') patch.status = status as ProspectStatus;
+  // Newest first (the table shows one line), dated.
+  if (str(i.note)) patch.notes = [`${today().slice(5)}: ${str(i.note, 1000)}`, p.notes].filter(Boolean).join(' · ').slice(0, 4000);
+  if (typeof i.next_call === 'string') patch.nextOn = isDate(i.next_call) ? i.next_call : null;
+  if (!Object.keys(patch).length) return { data: { error: 'Nothing to change — give a status, a note or a next call day' } };
+  const saved = await pl.update(p.id, patch);
+  return saved
+    ? { data: { updated: prospectRow(saved) }, card: { type: 'note', text: `${saved.name}: ${[patch.status && STATUS_WORD[patch.status], patch.nextOn !== undefined && (patch.nextOn ? `call ${patch.nextOn}` : 'no call-back'), patch.notes !== undefined && 'note added'].filter(Boolean).join(' · ')}` }, undo: { kind: 'restore_prospect', id: p.id, before } }
+    : { data: { error: 'Lead not found' } };
 }
 
 /** What an email will look like, for the OK card. */
@@ -1088,6 +1274,11 @@ export async function undo(ctx: AgentCtx, t: Thread, actionId: string): Promise<
   else if (a.undo.kind === 'archive_dispatcher') await ctx.archiveDispatcher?.(a.undo.id);
   else if (a.undo.kind === 'restore_company') await ctx.setCompany?.(a.undo.before);
   else if (a.undo.kind === 'restore_customer_email') await ctx.saveCustomerEmail?.(a.undo.name, a.undo.email);
+  else if (a.undo.kind === 'remove_prospects') { for (const id of a.undo.ids) await ctx.pipeline?.remove(id); }
+  else if (a.undo.kind === 'restore_prospect') {
+    await ctx.pipeline?.restore(a.undo.id, a.undo.before);
+    if (a.undo.archiveCarrier) await ctx.archiveCarrier(a.undo.archiveCarrier);
+  }
   else await ctx.archiveCarrier(a.undo.id);
   a.status = 'undone';
   (t.notes ??= []).push(`the user undid “${a.summary}”`);

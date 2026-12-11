@@ -36,7 +36,7 @@ const greeting = (name: string) => { const h = new Date().getHours(); return h <
 /** A translated sentence with parts (bold text, links) put in its {placeholders}. */
 const rich = (text: string, parts: Record<string, ReactNode>): ReactNode[] => text.split(/\{(\w+)\}/).map((x, i) => (i % 2 ? <Fragment key={i}>{parts[x] ?? `{${x}}`}</Fragment> : x))
 const statusLabel = (id: string) => { const l = STATUSES.find((s) => s.id === id)?.label; return l ? t(l) : id }
-const TOOL: Record<string, string> = { create_load: t('Added load'), update_load: t('Updated load'), add_carrier: t('Added carrier'), send_invoice: t('Invoice email'), add_truck: t('Added truck'), add_dispatcher: t('Added dispatcher'), update_company: t('Company details'), save_customer_email: t('Billing email') }
+const TOOL: Record<string, string> = { create_load: t('Added load'), update_load: t('Updated load'), add_carrier: t('Added carrier'), send_invoice: t('Invoice email'), add_truck: t('Added truck'), add_dispatcher: t('Added dispatcher'), update_company: t('Company details'), save_customer_email: t('Billing email'), add_to_pipeline: t('Sales pipeline'), update_pipeline: t('Sales pipeline'), sign_carrier: t('Signed carrier') }
 /** Starts the setup interview: the AI asks for what the board needs, one question at a time. */
 const SETUP_ASK = t('Help me set up my board. I don’t have spreadsheets — ask me what you need, one question at a time.')
 
@@ -502,7 +502,7 @@ function Briefing({ state, firstName, owner, ask, importData, hideImport }: { st
         <div className="ah-try">
           {(b.broker
             ? [t('What was my margin by customer this month?'), t('Which customers owe me money?'), t('Check carrier MC '), t('Which loads were delivered but not invoiced?')]
-            : [t('How did each dispatcher do this month?'), t('Which brokers pay the best rate per mile?'), t('Check broker MC '), t('Which truck ran the most empty miles this month?')]).map((x) => (
+            : [t('Who do I call today?'), t('Find new carriers in TX with 2+ trucks and save them to my pipeline'), t('How did each dispatcher do this month?'), t('Which brokers pay the best rate per mile?'), t('Check broker MC ')]).map((x) => (
             <button key={x} onClick={() => ask(x)}>✦ {x.trim()}</button>
           ))}
         </div>

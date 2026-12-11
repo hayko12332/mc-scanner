@@ -8,7 +8,7 @@ import { RateLimiter } from '../analytics/rate-limiter.js';
 import { config } from '../config.js';
 import { db } from '../db.js';
 import { carrierInput, dispatcherInput, flagInput, importRows, isoDate, loadInput, prospectInput, prospectPatch, truckInput } from './crm.input.js';
-import { ProspectsStore } from './prospects.store.js';
+import { ProspectsStore, type Prospect, type ProspectInput, type ProspectPatch } from './prospects.store.js';
 import { CrmStore } from './crm.store.js';
 import type { CrmUser } from './crm.types.js';
 import { verifyGoogleIdToken } from './google-auth.js';
@@ -26,7 +26,7 @@ import { LookupService } from '../fmcsa/lookup.service.js';
 import { CarriersService } from '../fmcsa/carriers.service.js';
 import { TrailerService, type TrailerKind } from '../fmcsa/trailers.js';
 import type { AuthorityMode } from '../fmcsa/authority.mapper.js';
-import type { LeadKind, LeadsDay, ScanResult } from '../fmcsa/fmcsa.types.js';
+import type { Carrier, LeadKind, LeadsDay, ScanResult } from '../fmcsa/fmcsa.types.js';
 import { parseLookupQuery } from '../fmcsa/lookup.query.js';
 import { TelegramService } from '../telegram/telegram.service.js';
 import { CARRIER_FILE_KINDS, FILE_KINDS, type CrmFile, type FileKind } from './crm.store.js';
@@ -597,6 +597,18 @@ export class CrmController {
       deleteLoad: async (id) => { await this.loadAccess(s, id); await this.store!.deleteLoad(s.ws, id); },
       archiveCarrier: async (id) => { if (s.role !== 'owner') throw new Error('Only the owner can remove carriers'); await this.store!.archiveCarrier(s.ws, id); },
       mcp: () => this.mcp.forAi(s.ws),
+      // The sales pipeline (leads saved from New MC leads) and the new leads themselves.
+      ...(this.prospects ? {
+        pipeline: {
+          list: () => this.pipeline().list(s.ws),
+          add: (p: ProspectInput) => this.pipeline().add(s.ws, p),
+          update: (id: number, patch: ProspectPatch) => this.pipeline().update(s.ws, id, patch),
+          remove: (id: number) => this.pipeline().remove(s.ws, id),
+          restore: (id: number, before: Pick<Prospect, 'status' | 'notes' | 'nextOn' | 'carrierId'>) => this.pipeline().restore(s.ws, id, before),
+          sign: (id: number) => this.signLead(s.ws, id),
+        },
+        newLeads: (days: number) => this.recentLeads(Math.max(1, Math.min(7, days))),
+      } : {}),
       // Setting up the board with the AI (the owner only, like the pages that do the same).
       ...(s.role === 'owner' ? {
         addTruck: (t: { unit: string; driver: string; phone: string; carrierId: number | null }) => this.store!.addTruck(s.ws, t),
@@ -1016,14 +1028,31 @@ export class CrmController {
   @Post('prospects/:id/sign')
   async signProspect(@Req() req: Request, @Param('id', ParseIntPipe) id: number) {
     const { ws } = await this.auth(req);
+    return (await this.signLead(ws, id)).prospect;
+  }
+
+  /** Marks a lead signed and puts it on the board as a carrier (or links the carrier with the same MC). */
+  private async signLead(ws: number, id: number) {
     const p = found(await this.pipeline().byId(ws, id));
     let carrierId = p.carrierId ?? await this.pipeline().carrierByMc(ws, p.mc);
+    const created = carrierId == null;
     if (carrierId == null) {
       const c = await this.store!.addCarrier(ws, carrierInput({ name: p.name, mc: p.mc, dot: p.dot, phone: p.phone, email: p.email, notes: p.notes }));
       carrierId = c.id;
       this.checkCarrierSoon(ws, p.mc);
     }
-    return found(await this.pipeline().signed(ws, id, carrierId));
+    return { prospect: found(await this.pipeline().signed(ws, id, carrierId)), carrierId, created, before: p };
+  }
+
+  /** Carriers that got authority in the last `days` days (newest first), for the assistant. */
+  private async recentLeads(days: number) {
+    const out: Carrier[] = [];
+    for (let back = 0; back < days; back++) {
+      const day = new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+      const r = await this.carriers.newOn(day, 'carrier').catch(() => null);
+      if (r) out.push(...r.carriers);
+    }
+    return out;
   }
 
   // Trucks

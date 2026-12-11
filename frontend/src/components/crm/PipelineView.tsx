@@ -3,6 +3,7 @@ import { Icon } from '../Icon'
 import { track } from '../../lib/analytics'
 import { crm, type Prospect, type ProspectStatus } from '../../lib/crm'
 import { formatPhone } from '../../lib/format'
+import { api as siteApi } from '../../api'
 import { localDay as dayStr } from '../../lib/progress'
 import { LOCALE, LANG, t, tn } from '../../i18n'
 
@@ -75,6 +76,33 @@ export function PipelineView({ toast, openLeads, openCarriers, changed }: {
       changed()
     }, (e: Error) => toast(e.message))
   }
+  /** "Add by MC": FMCSA fills the name and contacts. */
+  const [mcIn, setMcIn] = useState('')
+  const [adding, setAdding] = useState(false)
+  const addByMc = async () => {
+    const mc = mcIn.replace(/\D/g, '').slice(0, 10)
+    if (!mc) return
+    if (list?.some((x) => x.mc === mc)) { toast(t('MC {mc} is already in your pipeline', { mc })); return }
+    setAdding(true)
+    try {
+      const co = await siteApi.lookup(mc, 'mc').then((r) => r.profiles[0], () => undefined)
+      if (!co) { toast(t('No company with MC {mc} in FMCSA records', { mc })); return }
+      const saved = await crm.addProspect({
+        mc, dot: co.dot ?? '', name: co.legalName || co.dbaName || `MC ${mc}`, kind: 'carrier',
+        phone: formatPhone(co.phone || co.cellPhone || ''), email: co.email ?? '', state: co.state ?? '', trucks: co.powerUnits ?? null,
+      })
+      track('pipeline_save', { kind: 'carrier', from: 'pipeline_mc' })
+      setList((l) => [saved, ...(l ?? [])])
+      setFilter('new')
+      setMcIn('')
+      toast(t('{name} saved to your sales pipeline', { name: saved.name }))
+    } catch (e) {
+      toast((e as Error).message)
+    } finally {
+      setAdding(false)
+    }
+  }
+
   const remove = (p: Prospect) => {
     if (!confirm(t('Remove {name} from your pipeline?', { name: p.name }))) return
     setList((l) => l?.filter((x) => x.id !== p.id) ?? l)
@@ -96,7 +124,13 @@ export function PipelineView({ toast, openLeads, openCarriers, changed }: {
           <h1>{t('Sales pipeline')}</h1>
           <p>{t('Carriers you saved from New MC leads: call, take notes, set the next call, mark signed.')}</p>
         </div>
-        <button className="primary" onClick={openLeads}><Icon name="zap" size={15} />{t('Find more in New MC leads')}</button>
+        <div className="pl-head-act">
+          <form className="pl-add" onSubmit={(e) => { e.preventDefault(); void addByMc() }}>
+            <input value={mcIn} onChange={(e) => setMcIn(e.target.value)} placeholder={t('Add by MC number')} inputMode="numeric" aria-label={t('Add by MC number')} />
+            <button type="submit" disabled={adding || !mcIn.trim()}><Icon name="plus" size={14} />{adding ? t('Adding…') : t('Add')}</button>
+          </form>
+          <button className="primary" onClick={openLeads}><Icon name="zap" size={15} />{t('Find more in New MC leads')}</button>
+        </div>
       </header>
 
       {!list.length ? (
