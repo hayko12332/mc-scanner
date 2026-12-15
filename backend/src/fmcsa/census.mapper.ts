@@ -34,7 +34,7 @@ export const CARGO: Record<string, string> = {
   waterwell: 'Water Well',
   cargoothr: 'Other',
 };
-const OPERATION: Record<string, string> = { A: 'Interstate', B: 'Intrastate Hazmat', C: 'Intrastate Non-Hazmat' };
+export const OPERATION: Record<string, string> = { A: 'Interstate', B: 'Intrastate Hazmat', C: 'Intrastate Non-Hazmat' };
 const SAFETY_RATING: Record<string, string> = { S: 'Satisfactory', C: 'Conditional', U: 'Unsatisfactory' };
 
 export const CENSUS_FIELDS = [

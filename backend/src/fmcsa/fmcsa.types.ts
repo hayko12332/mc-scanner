@@ -89,6 +89,11 @@ export interface LookupResult {
   /** True when there were more matches than returned. */
   truncated: boolean;
   profiles: CarrierProfile[];
+  /**
+   * FMCSA did not answer (throttled or down), so the company came from HaulPanel's own weekly copy of the census:
+   * name, USDOT, place, fleet and cargo are there, phone, email and officers are not. Never cached.
+   */
+  limited?: boolean;
 }
 
 export interface ScanResult {

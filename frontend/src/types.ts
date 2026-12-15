@@ -146,6 +146,8 @@ export interface LookupResult {
   kinds: LookupKind[]
   truncated: boolean
   profiles: CarrierProfile[]
+  /** FMCSA did not answer: the company is from HaulPanel's weekly copy, without phone, email and officers. */
+  limited?: boolean
 }
 
 export interface StateEntity {

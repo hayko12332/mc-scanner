@@ -69,7 +69,7 @@ function Contact({ value, display, onCopy }: { value: string; display: string; o
   )
 }
 
-function ProfileCard({ p, expanded, onCopy }: { p: CarrierProfile; expanded: boolean; onCopy: (text: string) => void }) {
+function ProfileCard({ p, expanded, onCopy, limited }: { p: CarrierProfile; expanded: boolean; onCopy: (text: string) => void; limited?: boolean }) {
   const [open, setOpen] = useState(expanded)
   const [safer, setSafer] = useState<SaferChecked | null>(null)
   const a = p.authority
@@ -86,7 +86,7 @@ function ProfileCard({ p, expanded, onCopy }: { p: CarrierProfile; expanded: boo
             {p.state && <span>{p.state}</span>}
             <span>{entityLabel(p.entityTypes)}</span>
             <span>USDOT <StatusPill code={p.usdotStatus} /></span>
-            <span>{t('Authority')} {a ? <Pill tone={carrierAuthority ? 'ok' : 'bad'}>{carrierAuthority ? t('ACTIVE') : t('NOT ACTIVE')}</Pill> : <Pill tone="bad">{t('NONE')}</Pill>}</span>
+            <span>{t('Authority')} {a ? <Pill tone={carrierAuthority ? 'ok' : 'bad'}>{carrierAuthority ? t('ACTIVE') : t('NOT ACTIVE')}</Pill> : limited ? <Pill tone="warn">{t('NOT CHECKED')}</Pill> : <Pill tone="bad">{t('NONE')}</Pill>}</span>
           </div>
           <div className="profile-contacts">
             <Contact value={p.phone} display={formatPhone(p.phone)} onCopy={onCopy} />
@@ -242,12 +242,15 @@ export function LookupPage({ hash, copy, navigate, embedded }: { hash: string; c
                 n: fmtNum(result.profiles.length) + (result.truncated ? '+' : ''), kind: kindsText(result.kinds), q: result.query,
               })
               : t('Nothing in the FMCSA census for {kind} “{q}”.', { kind: kindsText(result.kinds), q: result.query })}
+            {result.limited && (
+              <> <Pill tone="warn">{t('FMCSA IS BUSY')}</Pill> {t('FMCSA is not answering right now, so this comes from our weekly copy of the FMCSA census: phone, email and officers are not shown. Search again in a minute for the full record.')}</>
+            )}
             {shared && (
               <> <Pill tone="warn">{t('SHARED CONTACT')}</Pill> {t('The same {kind} is on several USDOT records — they may be related companies or a carrier that re-registered under a new number.', { kind: KIND_LABEL[result.kinds[0]] })}</>
             )}
           </p>
           {result.profiles.map((p) => (
-            <ProfileCard key={p.dot + '|' + p.mc} p={p} expanded={result.profiles.length <= EXPAND_UP_TO} onCopy={copy} />
+            <ProfileCard key={p.dot + '|' + p.mc} p={p} expanded={result.profiles.length <= EXPAND_UP_TO} onCopy={copy} limited={result.limited} />
           ))}
         </>
       )}

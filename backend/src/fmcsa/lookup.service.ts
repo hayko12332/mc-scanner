@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { CarriersService } from './carriers.service.js';
-import { CENSUS_FIELDS, censusCompany, mcDockets } from './census.mapper.js';
+import { CENSUS_FIELDS, censusCompany, mcDockets, OPERATION } from './census.mapper.js';
+import { companiesStore, type PublicCompany } from '../site/companies.store.js';
 import type { CarrierProfile, LookupKind, LookupResult } from './fmcsa.types.js';
 import { LookupCache, type SavedLookup } from './lookup.cache.js';
 import type { ParsedQuery } from './lookup.query.js';
-import { DATASETS, soqlString, SocrataClient } from './socrata.client.js';
+import { DATASETS, soqlString, SocrataClient, type Row } from './socrata.client.js';
 
 /** A phone or email can be shared by many companies; that alone is worth knowing, but cap the list. */
 const MAX_PROFILES = 25;
@@ -50,13 +51,15 @@ export class LookupService {
     let pending = this.inflight.get(key);
     if (!pending) {
       pending = this.fetch(query).then(async (r) => {
-        await this.cache.put(key, r);
+        if (!r.limited) await this.cache.put(key, r);
         return r;
       }).finally(() => this.inflight.delete(key));
       this.inflight.set(key, pending);
     }
     try {
-      return asked(await pending);
+      const r = await pending;
+      // A full answer saved earlier beats the limited one from our own copy.
+      return asked(r.limited && saved ? saved.result : r);
     } catch (e) {
       if (saved) return asked(saved.result);
       throw e;
@@ -69,12 +72,49 @@ export class LookupService {
   }
 
   private async fetch(query: ParsedQuery): Promise<LookupResult> {
-    const census = await this.socrata.query(DATASETS.census, {
-      $select: CENSUS_FIELDS.join(','),
-      $where: query.kinds.map((k) => `(${censusWhere(k, query.value)})`).join(' OR '),
-      $order: 'dot_number',
-      $limit: String(MAX_PROFILES + 1),
-    });
+    let census: Row[];
+    try {
+      census = await this.socrata.query(DATASETS.census, {
+        $select: CENSUS_FIELDS.join(','),
+        $where: query.kinds.map((k) => `(${censusWhere(k, query.value)})`).join(' OR '),
+        $order: 'dot_number',
+        $limit: String(MAX_PROFILES + 1),
+      });
+    } catch (e) {
+      // FMCSA is throttling us or down: answer an MC / USDOT search from our own copy rather than with an error.
+      const local = await this.fromOwnCopy(query).catch(() => null);
+      if (local) return local;
+      throw e;
+    }
+    return this.build(query, census);
+  }
+
+  /** The search answered from HaulPanel's weekly copy of the census (active companies with an MC); null when not there. */
+  private async fromOwnCopy(query: ParsedQuery): Promise<LookupResult | null> {
+    const n = parseInt(query.value, 10);
+    if (!Number.isFinite(n)) return null;
+    const found: PublicCompany[] = [];
+    if (query.kinds.includes('mc')) { const c = await companiesStore.byMc(n); if (c) found.push(c); }
+    if (query.kinds.includes('dot')) {
+      const mc = await companiesStore.mcOfDot(n);
+      const c = mc != null && !found.some((f) => f.mc === mc) ? await companiesStore.byMc(mc) : null;
+      if (c) found.push(c);
+    }
+    if (!found.length) return null;
+    const authority = await this.carriers.authorities(found.map((c) => c.mc), 'any').catch(() => new Map());
+    return {
+      query: query.value, kinds: query.kinds, truncated: false, limited: true,
+      profiles: found.map((c) => ({
+        mc: c.mc, mcNumbers: [c.mc], dot: String(c.dot), legalName: c.name, dbaName: c.dba, phone: '', cellPhone: '', fax: '', email: '',
+        usdotStatus: 'A', entityTypes: c.kinds.replace(/,/g, ';'), operation: OPERATION[c.operation] ?? c.operation, state: c.state,
+        powerUnits: c.powerUnits, trucks: null, drivers: c.drivers, cdlDrivers: null, addedOn: c.addedOn, officers: [],
+        physicalAddress: [c.city, c.state].filter(Boolean).join(', '), mailingAddress: '', mcs150Date: c.mcs150On, mileage: null, mileageYear: '',
+        safetyRating: '', safetyRatingDate: null, hazmat: false, cargo: c.cargo, authority: authority.get(c.mc) ?? null,
+      })),
+    };
+  }
+
+  private async build(query: ParsedQuery, census: Row[]): Promise<LookupResult> {
     const records = census.slice(0, MAX_PROFILES);
     const searchedMc = query.kinds.includes('mc') ? parseInt(query.value, 10) : null;
 
