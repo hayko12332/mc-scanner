@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { saveFile } from '../../lib/export'
 import {
-  addDays, carrierFee, codPart, extras, feeBaseOf, feeLabel, fmtMiles, fmtRpm, gross, PAY_LABEL, payOf, rpm, shortDate, shortDateEn, today, usd, weekStart,
+  addDays, carrierFee, codPart, crm, extras, feeBaseOf, feeLabel, fmtMiles, fmtRpm, gross, PAY_LABEL, payOf, rpm, shortDate, today, usd, weekStart,
   type CrmCarrier, type CrmState, type Load, type PayMethod,
 } from '../../lib/crm'
 import { track } from '../../lib/analytics'
@@ -38,13 +38,15 @@ const feeLabelEn = (c: CrmCarrier) =>
 const bold = (s: string, vars: Record<string, string>) =>
   s.split(/(\{\w+\})/).map((part, i) => { const k = /^\{(\w+)\}$/.exec(part)?.[1]; return k && k in vars ? <b key={i}>{vars[k]}</b> : part })
 
-const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
 /**
- * Weekly statements: what each carrier grossed Monday–Sunday and the dispatch fee it owes for that week
- * (percent of gross, or the flat weekly fee), printable as a PDF to send to the carrier.
+ * Carrier invoices: what each carrier grossed Monday–Sunday and the dispatch fee it owes for that week (percent of
+ * gross, or the flat weekly fee). The dispatch fee invoice PDF is built on the server — the same file "Email to
+ * carrier" sends — and a carrier without a fee gets it set right here.
  */
-export function StatementsView({ state, toast }: { state: CrmState; toast: (m: string) => void }) {
+export function StatementsView({ state, toast, reload }: { state: CrmState; toast: (m: string) => void; reload?: () => unknown }) {
+  const owner = state.me?.role !== 'dispatcher'
+  const [mail, setMail] = useState<{ carrierId: number; to: string; busy?: boolean } | null>(null)
+  const [feeEdit, setFeeEdit] = useState<{ carrierId: number; value: string } | null>(null)
   // Statements are usually made for the week that just ended.
   const [week, setWeek] = useState(() => addDays(weekStart(today()), -7))
   const end = addDays(week, 6)
@@ -68,58 +70,39 @@ export function StatementsView({ state, toast }: { state: CrmState; toast: (m: s
     return t ? (t.unit ? `#${t.unit}` : t.driver) : ''
   }
 
-  const print = (r: Row) => {
+  const openPdf = (r: Row) => {
     track('statement_pdf', { loads: r.loads.length })
-    const w = window.open('', '_blank')
-    if (!w) return toast(t('Allow pop-ups for this site to print the statement'))
-    const lumper = r.loads.reduce((s, l) => s + l.lumper, 0)
-    const trips = r.loads.some((l) => l.trip)
-    const body = r.loads.map((l) => {
-      const p = payOf(l, r.carrier), c = codPart(l)
-      const cars = l.vehicles?.length ? `<div class="muted">${l.vehicles.map((v) => esc([v.year, v.make, v.model].filter(Boolean).join(' ') || 'Vehicle')).join(', ')}</div>` : ''
-      return `<tr>
-      <td>${esc(shortDateEn(l.date))}</td>${trips ? `<td>${esc(l.trip ?? '')}</td>` : ''}<td>${esc(l.pro)}</td><td>${esc(l.broker)}</td>
-      <td>${esc(place(l.origin))} → ${esc(place(l.destination))}${cars}</td><td>${esc(truck(l))}</td>
-      <td class="n">${l.loadedMiles ? esc(fmtMiles(l.loadedMiles)) : ''}</td><td class="n">${esc(usd(l.rate))}</td>
-      <td class="n">${extras(l) ? esc(usd(extras(l))) : ''}</td><td class="n b">${esc(usd(gross(l)))}</td>
-      <td>${esc(PAY_EN[p])}${p !== 'cod' && c ? ` + COD ${esc(usd(c))}` : ''}</td></tr>`
-    }).join('')
-    const linehaulOnly = r.carrier.feeBase === 'linehaul'
-    const feeLine = r.carrier.feeType === 'flat'
-      ? `Flat weekly dispatch fee`
-      : `Dispatch fee: ${r.carrier.fee}% of ${linehaulOnly ? 'linehaul' : 'gross'} ${esc(usd(r.base))}`
-    const payLines = r.byPay.length > 1 || r.cod
-      ? r.byPay.map(([p, v]) => `<div><span>${p === 'cod' ? 'Collected COD by the driver' : `Paid through ${esc(PAY_EN[p].toLowerCase())}${p === 'factoring' && r.carrier.factoring ? ` (${esc(r.carrier.factoring)})` : ''}`}</span><span>${esc(usd(Math.round(v * 100) / 100))}</span></div>`).join('')
-      : ''
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Statement ${esc(r.carrier.name)} ${week}</title><style>
-      body{font:12.5px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;color:#0f172a;margin:32px} td .muted{font-size:11px}
-      header{display:flex;justify-content:space-between;gap:24px;margin-bottom:22px}
-      h1{font-size:20px;margin:0 0 4px} .muted{color:#64748b} .to b{font-size:14px}
-      table{width:100%;border-collapse:collapse;margin-top:6px} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e2e8f0}
-      th{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;border-bottom:2px solid #0f172a}
-      td.n,th.n{text-align:right;font-variant-numeric:tabular-nums} td.b{font-weight:700} tr{break-inside:avoid}
-      .sum{margin-left:auto;width:340px;margin-top:18px} .sum div{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #e2e8f0}
-      .sum .due{font-size:16px;font-weight:800;border-bottom:2px solid #0f172a} .note{margin-top:26px;font-size:11.5px;color:#64748b}
-    </style></head><body>
-      <header>
-        <div><h1>Dispatch statement</h1><div class="muted">${esc(shortDateEn(week))} – ${esc(shortDateEn(end))}, ${week.slice(0, 4)}</div>
-          <div class="muted">Prepared by ${esc(state.user.name)}${state.user.email && !state.user.email.endsWith('@leadhaul') ? ` · ${esc(state.user.email)}` : ''}</div></div>
-        <div class="to"><div class="muted">To</div><b>${esc(r.carrier.name)}</b>
-          <div class="muted">${[r.carrier.mc && `MC-${esc(r.carrier.mc.replace(/\D/g, ''))}`, r.carrier.dot && `USDOT ${esc(r.carrier.dot)}`].filter(Boolean).join(' · ')}</div>
-          <div class="muted">${esc(r.carrier.email)}</div></div>
-      </header>
-      <table><thead><tr><th>Date</th>${trips ? '<th>Trip</th>' : ''}<th>Load #</th><th>Broker</th><th>Lane</th><th>Truck</th><th class="n">Miles</th><th class="n">Rate</th><th class="n">Accessorials</th><th class="n">Gross</th><th>Paid by</th></tr></thead>
-      <tbody>${body}</tbody></table>
-      <div class="sum">
-        <div><span>${r.loads.length} loads · ${esc(fmtMiles(r.miles))} mi · ${esc(fmtRpm(rpm(r.gross, r.miles)))}/mi</span><b>${esc(usd(r.gross))}</b></div>
-        ${payLines}
-        <div><span>${feeLine}</span><b>${esc(usd(Math.round(r.fee * 100) / 100))}</b></div>
-        <div class="due"><span>Amount due</span><span>${esc(usd(Math.round(r.fee * 100) / 100))}</span></div>
-      </div>
-      <p class="note">Gross = linehaul rate + detention, layover, TONU, other and named charges (winch, storage…).${linehaulOnly && r.carrier.feeType !== 'flat' ? ' The dispatch fee is counted on the linehaul rate only, without accessorials.' : ''}${r.cod ? ` COD amounts were collected by the driver at pickup or delivery; the fee applies to them too.` : ''}${lumper ? ` Lumper fees (${esc(usd(lumper))}) are reimbursements and are not part of gross.` : ''}
-        ${r.carrier.factoring ? `Factoring: ${esc(r.carrier.factoring)}.` : ''}</p>
-      <script>onload=()=>setTimeout(()=>print(),300)</script></body></html>`)
-    w.document.close()
+    window.open(crm.dispatchInvoiceUrl(r.carrier.id, week), '_blank', 'noopener')
+  }
+
+  const send = async () => {
+    if (!mail || mail.busy) return
+    setMail({ ...mail, busy: true })
+    try {
+      const r = await crm.sendDispatchInvoice(mail.carrierId, week, mail.to.trim())
+      track('statement_email', {})
+      toast(t('Invoice {number} sent to {to}', { number: r.number, to: r.to }))
+      setMail(null)
+      void reload?.()
+    } catch (e) {
+      toast((e as Error).message)
+      setMail((m) => (m ? { ...m, busy: false } : m))
+    }
+  }
+
+  const saveFee = async (c: CrmCarrier) => {
+    const fee = Number(feeEdit?.value.replace(',', '.'))
+    if (!feeEdit || !(fee > 0 && fee <= 50)) return toast(t('Enter the percent, e.g. 8'))
+    const { id, ...rest } = c
+    try {
+      await crm.updateCarrier(id, { ...rest, feeType: 'percent', fee })
+      track('statement_fee_set', {})
+      setFeeEdit(null)
+      toast(t('Fee saved'))
+      await reload?.()
+    } catch (e) {
+      toast((e as Error).message)
+    }
   }
 
   const excel = (r: Row) => {
@@ -141,7 +124,7 @@ export function StatementsView({ state, toast }: { state: CrmState; toast: (m: s
           <div><small>{label}</small><b>{shortDate(week)} – {shortDate(end)}</b></div>
           <button aria-label={t('Next week')} disabled={week >= thisWeek} onClick={() => setWeek(addDays(week, 7))}>›</button>
         </div>
-        <p>{bold(t('One statement per carrier for the week: loads, gross and the dispatch fee it owes you. Set each carrier’s fee in {where}.'), { where: t('Carriers') })}</p>
+        <p>{bold(t('One dispatch fee invoice per carrier for the week: its loads, gross and the fee it owes you. Download the PDF or email it to the carrier. Each carrier’s fee is set in {where}.'), { where: t('Carriers') })}</p>
       </div>
 
       <div className="lt-kpis">
@@ -154,8 +137,8 @@ export function StatementsView({ state, toast }: { state: CrmState; toast: (m: s
       <div className="lt-scroll">
         <table className="lt-table pv-table">
           <colgroup>
-            <col /><col style={{ width: '13%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} /><col style={{ width: '11%' }} />
-            <col style={{ width: '8%' }} /><col style={{ width: '11%' }} /><col style={{ width: '12%' }} /><col style={{ width: 200 }} />
+            <col /><col style={{ width: '11%' }} /><col style={{ width: '7%' }} /><col style={{ width: '7%' }} /><col style={{ width: '9%' }} />
+            <col style={{ width: '6%' }} /><col style={{ width: '8%' }} /><col style={{ width: '8%' }} /><col style={{ width: 250 }} />
           </colgroup>
           <thead>
             <tr>
@@ -166,9 +149,20 @@ export function StatementsView({ state, toast }: { state: CrmState; toast: (m: s
           <tbody>
             {!rows.length && <tr className="lt-empty"><td colSpan={9}>{t('No loads with a carrier in this week. Use ‹ to look at earlier weeks.')}</td></tr>}
             {rows.map((r) => (
-              <tr key={r.carrier.id} className="lt-row">
+              <Fragment key={r.carrier.id}>
+              <tr className="lt-row">
                 <td className="pv-name st-name">{r.carrier.name}</td>
-                <td className={r.carrier.fee ? 'st-fee' : 'st-fee missing'}>{r.carrier.fee ? feeLabel(r.carrier) : t('No fee set')}</td>
+                <td className={r.carrier.fee ? 'st-fee' : 'st-fee missing'}>
+                  {r.carrier.fee ? feeLabel(r.carrier) : owner && feeEdit?.carrierId === r.carrier.id ? (
+                    <form className="st-feeform" onSubmit={(e) => { e.preventDefault(); void saveFee(r.carrier) }}>
+                      <input autoFocus inputMode="decimal" value={feeEdit.value} placeholder="8" aria-label={t('Percent of gross')}
+                        onChange={(e) => setFeeEdit({ carrierId: r.carrier.id, value: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && setFeeEdit(null)} />
+                      <span>%</span><button className="primary">{t('Save')}</button>
+                    </form>
+                  ) : owner ? (
+                    <button className="st-setfee" title={t('No fee set')} onClick={() => setFeeEdit({ carrierId: r.carrier.id, value: '' })}>+ {t('Set fee')}</button>
+                  ) : t('No fee set')}
+                </td>
                 <td className="num">{r.loads.length}</td>
                 <td className="num">{fmtMiles(r.miles)}</td>
                 <td className="num">{usd(r.gross)}</td>
@@ -176,10 +170,26 @@ export function StatementsView({ state, toast }: { state: CrmState; toast: (m: s
                 <td className="num strong st-due">{usd(Math.round(r.fee * 100) / 100)}</td>
                 <td className="st-muted" title={payText(r)}>{r.byPay.length > 1 || r.cod ? payText(r) : r.byPay[0]?.[0] === 'factoring' ? r.carrier.factoring || t('Factoring') : r.byPay[0] ? PAY_LABEL[r.byPay[0][0]] : '—'}</td>
                 <td className="st-act">
-                  <button className="primary" onClick={() => print(r)}><Icon name="file" size={13} />{t('Statement PDF')}</button>
+                  {owner && <>
+                    <button className="primary" disabled={!r.carrier.fee} title={r.carrier.fee ? undefined : t('Set the carrier’s fee first')}
+                      onClick={() => setMail(mail?.carrierId === r.carrier.id ? null : { carrierId: r.carrier.id, to: r.carrier.email })}><Icon name="mail" size={13} />{t('Email to carrier')}</button>
+                    <button className="ghost" disabled={!r.carrier.fee} onClick={() => openPdf(r)} title={t('Invoice PDF')}><Icon name="file" size={13} /></button>
+                  </>}
                   <button className="ghost" onClick={() => excel(r)} title={t('Download as Excel')}><Icon name="download" size={13} /></button>
                 </td>
               </tr>
+              {mail?.carrierId === r.carrier.id && (
+                <tr className="st-mailrow"><td colSpan={9}>
+                  <form className="st-mail" onSubmit={(e) => { e.preventDefault(); void send() }}>
+                    <label>{t('Carrier email')}<input type="email" required autoFocus value={mail.to} placeholder="billing@carrier.com"
+                      onChange={(e) => setMail({ ...mail, to: e.target.value })} onKeyDown={(e) => e.key === 'Escape' && setMail(null)} /></label>
+                    <button type="button" className="ghost" onClick={() => setMail(null)}>{t('Cancel')}</button>
+                    <button className="primary" disabled={mail.busy}>{mail.busy ? t('Sending…') : t('Send invoice')}</button>
+                    <small>{t('{carrier} gets the dispatch fee invoice PDF for {amount}. Replies come to your email.', { carrier: r.carrier.name, amount: usd(Math.round(r.fee * 100) / 100) })}</small>
+                  </form>
+                </td></tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
           {rows.length > 0 && (

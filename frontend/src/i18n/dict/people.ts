@@ -456,6 +456,19 @@ const sharedRu: Record<string, string> = {
 
 // ——— Carriers, dispatchers, trucks, fleet map, brokers, customers, statements, reports, carrier papers, integrations, lib/crm ———
 const peopleEs: Record<string, string> = {
+  // Carrier invoices (dispatch fee)
+  'Carrier invoices': 'Facturas a transportistas',
+  'One dispatch fee invoice per carrier for the week: its loads, gross and the fee it owes you. Download the PDF or email it to the carrier. Each carrier’s fee is set in {where}.': 'Una factura de dispatch por transportista para la semana: sus cargas, el bruto y la tarifa que te debe. Descarga el PDF o envíalo por correo al transportista. La tarifa de cada transportista se configura en {where}.',
+  'Invoice {number} sent to {to}': 'Factura {number} enviada a {to}',
+  'Enter the percent, e.g. 8': 'Escribe el porcentaje, p. ej. 8',
+  'Fee saved': 'Tarifa guardada',
+  'Percent of gross': 'Porcentaje del bruto',
+  'Set fee': 'Poner tarifa',
+  'Set the carrier’s fee first': 'Primero pon la tarifa del transportista',
+  'Email to carrier': 'Enviar al transportista',
+  'Invoice PDF': 'Factura PDF',
+  'Carrier email': 'Correo del transportista',
+  '{carrier} gets the dispatch fee invoice PDF for {amount}. Replies come to your email.': '{carrier} recibe la factura de dispatch en PDF por {amount}. Las respuestas llegan a tu correo.',
   // lib/crm labels
   customer: 'cliente', broker: 'bróker', 'Carrier / fleet': 'Transportista / flota', 'I dispatch trucks for carriers': 'Despacho camiones para transportistas',
   'I own or run trucks': 'Tengo u opero camiones', 'I broker loads': 'Soy bróker de cargas',
@@ -644,6 +657,19 @@ const peopleEs: Record<string, string> = {
 }
 
 const peopleRu: Record<string, string> = {
+  // Carrier invoices (dispatch fee)
+  'Carrier invoices': 'Инвойсы перевозчикам',
+  'One dispatch fee invoice per carrier for the week: its loads, gross and the fee it owes you. Download the PDF or email it to the carrier. Each carrier’s fee is set in {where}.': 'Один инвойс за диспетчерские услуги на перевозчика за неделю: его грузы, gross и комиссия, которую он вам должен. Скачайте PDF или отправьте перевозчику на email. Комиссия каждого перевозчика задаётся в разделе {where}.',
+  'Invoice {number} sent to {to}': 'Инвойс {number} отправлен на {to}',
+  'Enter the percent, e.g. 8': 'Введите процент, например 8',
+  'Fee saved': 'Комиссия сохранена',
+  'Percent of gross': 'Процент от gross',
+  'Set fee': 'Указать комиссию',
+  'Set the carrier’s fee first': 'Сначала укажите комиссию перевозчика',
+  'Email to carrier': 'Отправить перевозчику',
+  'Invoice PDF': 'Инвойс PDF',
+  'Carrier email': 'Email перевозчика',
+  '{carrier} gets the dispatch fee invoice PDF for {amount}. Replies come to your email.': '{carrier} получит инвойс за диспетчерские услуги в PDF на {amount}. Ответы придут на ваш email.',
   // lib/crm labels
   customer: 'клиент', broker: 'брокер', 'Carrier / fleet': 'Перевозчик / автопарк', 'I dispatch trucks for carriers': 'Диспетчирую траки для перевозчиков',
   'I own or run trucks': 'У меня свои траки', 'I broker loads': 'Я брокер грузов',

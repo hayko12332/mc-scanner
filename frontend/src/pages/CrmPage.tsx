@@ -498,7 +498,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
     // Load alerts by email shows only once the server receives mail (INBOUND_DOMAIN).
     ...(demo || !config?.loadAlerts ? [] : [['alerts', t('Load alerts'), 'mail', 0] as NavItem]),
     ['map', t('Map'), 'map', state.loads.filter((l) => l.status === 'in_transit').length],
-    broker ? ['customers', t('Customers'), 'users', customerCount] as NavItem : ['statements', t('Statements'), 'dollar', state.carriers.filter((c) => c.fee > 0).length] as NavItem,
+    broker ? ['customers', t('Customers'), 'users', customerCount] as NavItem : ['statements', t('Carrier invoices'), 'dollar', state.carriers.filter((c) => c.fee > 0).length] as NavItem,
     ...(broker ? [] : [['customers', t('Brokers'), 'users', customerCount] as NavItem]),
     ['reports', t('Reports'), 'chart', 0],
     ['carriers', t('Carriers'), 'building', state.carriers.length],
@@ -616,7 +616,7 @@ export function CrmPage({ toast, tool, setTool, toolSlot, onMe }: {
             )
             : undefined} />
       )}
-      {!tool && tab === 'statements' && <StatementsView state={state} toast={toast} />}
+      {!tool && tab === 'statements' && <StatementsView state={state} toast={toast} reload={reload} />}
       {!tool && tab === 'pipeline' && !demo && (
         <PipelineView toast={toast} openLeads={openLeads} openCarriers={() => { setTab('carriers'); scrollTo(0, 0) }} changed={() => void reload()} />
       )}

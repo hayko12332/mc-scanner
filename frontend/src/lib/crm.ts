@@ -553,6 +553,10 @@ export const crm = {
   uploadCarrierFile: (carrierId: number, file: Blob, name: string, kind: FileKind, expires = '') =>
     sendBytes<CrmFile & { insuranceExpires: string | null }>(`/carriers/${carrierId}/files?${new URLSearchParams({ kind, name, ...(expires ? { expires } : {}) })}`, file),
   carrierPacketUrl: (carrierId: number) => `/api/crm/carriers/${carrierId}/packet.pdf`,
+  /** The week's dispatch fee invoice of a carrier (what it owes this dispatch service), as the PDF the carrier gets. */
+  dispatchInvoiceUrl: (carrierId: number, week: string) => `/api/crm/carriers/${carrierId}/dispatch-invoice.pdf?${new URLSearchParams({ week })}`,
+  sendDispatchInvoice: (carrierId: number, week: string, to: string) =>
+    call<{ ok: true; number: string; to: string; amount: number }>('POST', `/carriers/${carrierId}/dispatch-invoice`, { week, to }),
   sendCarrierPacket: (carrierId: number, to: string, note?: string) => call<{ ok: true; to: string }>('POST', `/carriers/${carrierId}/packet`, { to, note }),
   sendInvoice: (loadId: number, v: InvoiceSend) => call<{ ok: true; number: string }>('POST', `/loads/${loadId}/invoice`, v),
   inbox: () => call<InboxView>('GET', '/inbox'),

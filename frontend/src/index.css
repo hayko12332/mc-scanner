@@ -1702,6 +1702,19 @@ button.linkish:hover { text-decoration: underline; }
 .st-act { display: flex; justify-content: flex-end; align-items: center; gap: 6px; height: 40px; padding-right: 12px !important; }
 .st-act button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px !important; font-size: 12.5px !important; white-space: nowrap; }
 .st-act .ghost { background: var(--surface); }
+.st-act button:disabled { opacity: .45; cursor: not-allowed; }
+.st-setfee { all: unset; cursor: pointer; color: var(--bad); background: var(--bad-soft); border-radius: 6px; padding: 3px 8px; font-weight: 600; font-size: 12px; }
+.st-setfee:hover { filter: brightness(.96); }
+.st-feeform { display: inline-flex; align-items: center; gap: 4px; }
+.st-feeform input { width: 46px; height: 26px; padding: 0 6px; font-size: 12.5px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.st-feeform span { color: var(--muted); }
+.st-feeform button { height: 26px; padding: 0 9px !important; font-size: 12px !important; }
+.lt-table tr.st-mailrow td { padding: 0 !important; background: var(--accent-soft); }
+.st-mail { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; }
+.st-mail label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; }
+.st-mail input { width: 240px; max-width: 60vw; height: 30px; padding: 0 8px; font-size: 13px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); }
+.st-mail small { flex: 1 1 220px; color: var(--muted); font-size: 12px; }
+.st-mail button { height: 30px; padding: 0 12px !important; font-size: 12.5px !important; }
 .pv-sub th { height: 20px !important; font-size: 10.5px !important; font-weight: 500 !important; text-transform: uppercase; letter-spacing: 0.05em; padding-top: 0 !important; }
 .pv-add .pv-select { flex: 1 1 140px; min-width: 0; height: 30px; padding: 0 28px 0 9px; border: 1px solid var(--border); border-radius: 7px; background-color: var(--surface); color: var(--text); font: inherit; font-size: 13px; appearance: none; -webkit-appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b95a7' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

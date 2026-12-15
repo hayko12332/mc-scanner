@@ -11,6 +11,7 @@ import { rankTrucks, type TruckSpot } from './inbox/match.js';
 import { PlacesService } from './places.js';
 import { PROSPECT_STATUSES, type Prospect, type ProspectInput, type ProspectPatch, type ProspectStatus } from './prospects.store.js';
 import type { Carrier } from '../fmcsa/fmcsa.types.js';
+import { carrierFee, feeBaseOf, mondayOf, weekLoads } from './dispatch-invoice.js';
 
 // The AI is the board's main screen: it works the board with tools (loads, totals, FMCSA checks, miles), shows
 // results as cards, and does the work itself. Board changes (new load, status, money, new carrier) run right away
@@ -42,7 +43,7 @@ export interface DisplayItem { role: 'user' | 'assistant'; text?: string; file?:
 type Undo = { kind: 'delete_load'; id: number } | { kind: 'restore_load'; id: number; before: LoadInput } | { kind: 'archive_carrier'; id: number }
   | { kind: 'delete_file'; id: number } | { kind: 'archive_truck'; id: number } | { kind: 'archive_dispatcher'; id: number }
   | { kind: 'restore_company'; before: CompanyInput } | { kind: 'restore_customer_email'; name: string; email: string | null }
-  | { kind: 'remove_prospects'; ids: number[] }
+  | { kind: 'remove_prospects'; ids: number[] } | { kind: 'restore_carrier'; id: number; before: CarrierInput }
   | { kind: 'restore_prospect'; id: number; before: Pick<Prospect, 'status' | 'notes' | 'nextOn' | 'carrierId'>; archiveCarrier?: number };
 export interface PendingAction {
   id: string; tool: string; input: Record<string, unknown>; summary: string;
@@ -110,6 +111,9 @@ function runningLabel(name: string, i: Record<string, unknown>): string {
   if (name === 'send_invoice') return 'Preparing the invoice email';
   if (name === 'send_to_factoring') return 'Preparing the factoring packet';
   if (name === 'email_broker') return `Writing to ${String(i.to ?? 'the broker')}`;
+  if (name === 'dispatch_fees') return 'Totaling what your carriers owe you';
+  if (name === 'send_dispatch_invoice') return `Preparing ${String(i.carrier ?? 'the carrier')}’s dispatch fee invoice`;
+  if (name === 'update_carrier') return `Updating ${String(i.carrier ?? 'the carrier')}`;
   if (name === 'pipeline') return 'Opening your sales pipeline';
   if (name === 'new_mc_leads') return `Getting new MC leads${i.state ? ` in ${String(i.state)}` : ''}`;
   if (name === 'add_to_pipeline') return 'Adding to your pipeline';
@@ -142,6 +146,9 @@ function stepDone(name: string, i: Record<string, unknown>, data: unknown): { la
   if (name === 'send_invoice') return { label: 'Sent the invoice', detail: d.to ? `to ${String(d.to)}` : undefined };
   if (name === 'send_to_factoring') return { label: `Sent to ${String(d.factor ?? 'factoring')}`, detail: d.to ? String(d.to) : undefined };
   if (name === 'email_broker') return { label: `Emailed ${String(d.to ?? i.to ?? 'the broker')}` };
+  if (name === 'dispatch_fees') return { label: 'Totaled dispatch fees', detail: d.total != null ? `${usdc(Number(d.total))} · week of ${String(d.week ?? '')}` : undefined };
+  if (name === 'send_dispatch_invoice') return { label: `Sent the dispatch fee invoice`, detail: d.to ? `${usdc(Number(d.amount ?? 0))} to ${String(d.to)}` : undefined };
+  if (name === 'update_carrier') return { label: `Updated ${String((d.updated as { name?: string } | undefined)?.name ?? 'the carrier')}`, detail: Array.isArray(d.changed) ? (d.changed as string[]).join(', ') : undefined };
   if (name === 'pipeline') return { label: 'Opened your sales pipeline', detail: `${Number(d.count ?? 0)} shown` };
   if (name === 'new_mc_leads') return { label: 'Got new MC leads', detail: `${Number(d.count ?? 0)} found` };
   if (name === 'add_to_pipeline') return { label: 'Added to your pipeline', detail: Array.isArray(d.added) ? `${d.added.length}` : undefined };
@@ -164,6 +171,10 @@ export interface AgentCtx {
   /** An email to a broker, written by the assistant; signed with the user's name and company, replies go to the user. */
   emailBroker(to: string, subject: string, body: string): Promise<{ to: string }>;
   addCarrier(c: CarrierInput): Promise<CrmCarrier>;
+  /** Saves a carrier's details (fee, email…); the owner only. */
+  updateCarrier?(id: number, c: CarrierInput): Promise<CrmCarrier | null>;
+  /** Emails the week's dispatch fee invoice to the carrier (its saved email unless `to` is given); the owner only. */
+  sendDispatchInvoice?(carrierId: number, week: string, to?: string): Promise<{ number: string; to: string; amount: number; loads: number; week: string }>;
   trackingLink(loadId: number): Promise<string>;
   attachFile(loadId: number, name: string, mime: string, data: Buffer, kind?: 'ratecon' | 'bol' | 'pod' | 'other'): Promise<{ id: number }>;
   /** For Undo. */
@@ -197,13 +208,15 @@ export interface AgentCtx {
 export interface McpServer { name: string; url: string; token: string; label: string }
 
 /** Board changes the assistant makes by itself (each can be undone). */
-const AUTO_TOOLS = new Set(['create_load', 'update_load', 'add_carrier', 'attach_document', 'add_truck', 'add_dispatcher', 'update_company', 'save_customer_email', 'add_to_pipeline', 'update_pipeline', 'sign_carrier']);
+const AUTO_TOOLS = new Set(['create_load', 'update_load', 'add_carrier', 'update_carrier', 'attach_document', 'add_truck', 'add_dispatcher', 'update_company', 'save_customer_email', 'add_to_pipeline', 'update_pipeline', 'sign_carrier']);
 /** Actions that leave the board (emails) and wait for the user's OK. */
-const CONFIRM_TOOLS = new Set(['send_invoice', 'send_to_factoring', 'email_broker']);
+const CONFIRM_TOOLS = new Set(['send_invoice', 'send_to_factoring', 'email_broker', 'send_dispatch_invoice']);
 const today = () => new Date().toISOString().slice(0, 10);
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const gross = (l: Load) => loadGross(l);
 const usd = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
+/** Dollars and cents, for what someone owes. */
+const usdc = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const lc = (s: unknown) => String(s ?? '').trim().toLowerCase();
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v.replace(/[$,\s]/g, ''))) ? Number(v.replace(/[$,\s]/g, '')) : undefined);
@@ -337,6 +350,28 @@ const TOOL_DEFS: Anthropic.Beta.BetaTool[] = [
     input_schema: obj({ name: S, mc: S, dot: S, phone: S, email: S, fee_percent: N, fee_weekly: N, factoring: S }, ['name']),
   },
   {
+    name: 'update_carrier',
+    description: 'Change a carrier already on the board: its dispatch fee (what the carrier pays this dispatch service: fee_percent of the gross — or of the linehaul only with fee_base "linehaul" — or a flat fee_weekly), email, phone, factoring company and its email. Give only what changes. Runs right away; the user can undo it.',
+    input_schema: obj({
+      carrier: { type: 'string', description: 'Carrier name or MC as on the board' }, fee_percent: N, fee_weekly: N,
+      fee_base: { type: 'string', enum: ['gross', 'linehaul'] }, email: S, phone: S, factoring: S, factoring_email: S,
+    }, ['carrier']),
+  },
+  {
+    name: 'dispatch_fees',
+    description: 'What each carrier owes this dispatch service for one week (Monday–Sunday): loads, gross, its fee and the fee due, and which carriers have no fee set. Same numbers as the Statements page. Use for "how much do my carriers owe me", "my commissions this week", before sending dispatch fee invoices.',
+    input_schema: obj({ week: { type: 'string', description: 'Any day of the week, YYYY-MM-DD (default: last week, the one that just ended)' } }),
+  },
+  {
+    name: 'send_dispatch_invoice',
+    description: 'Email a carrier its weekly DISPATCH FEE INVOICE: a PDF from this dispatch service billing the carrier its fee (percent of gross or flat weekly) for the week’s loads, with the loads listed. This is how a dispatch service charges its carriers — "invoice my carrier", "charge my commission", "my fee invoice". Not for brokers (that is send_invoice). Needs the carrier’s fee set (update_carrier) and its email (saved on the carrier, or `to`). One call per carrier. The user confirms it first.',
+    input_schema: obj({
+      carrier: { type: 'string', description: 'Carrier name or MC as on the board' },
+      week: { type: 'string', description: 'Any day of the week to bill, YYYY-MM-DD (default: last week)' },
+      to: { type: 'string', description: 'Carrier email, only if not saved on the carrier' },
+    }, ['carrier']),
+  },
+  {
     name: 'add_truck',
     description: 'Add a truck and its driver to the board (dispatch services: the trucks of the carriers they dispatch). Give the unit number and/or the driver; carrier is the carrier’s name as on the board (add the carrier first if it is new).',
     input_schema: obj({ unit: { type: 'string', description: 'Truck / unit number' }, driver: S, driver_phone: S, carrier: S }),
@@ -430,6 +465,7 @@ Rules:
 - Several loads on one truck run (e.g. 3–4 cars from different brokers) share a trip name: when the user says they go together, give them the same trip (update_load trip).
 - create_load / update_load / get_load return "warnings": the board's own notes on that broker or lane (DO NOT BOOK, warnings) and the factoring company's credit answer. Always tell the user about them first, in bold.
 - If a BOL or POD is sent, read its load / PRO / BOL / PO numbers, lane and dates, find the load (find_loads with text = a number, or lane), and attach_document it. A POD signed by the receiver means delivered: update_load status delivered unless the load is already delivered, invoiced or paid. Always say if the receiver noted a shortage, damage, overage or refusal, and if the signature is missing. If no load fits, say so and ask which load it is; never create a load from a BOL or POD.
+- Two kinds of invoices on a dispatch board. (1) The load invoice to the BROKER for the freight (send_invoice, or send_to_factoring when the carrier factors): it bills the load's rate in the carrier's name. (2) The dispatch service's own DISPATCH FEE INVOICE to each CARRIER it dispatches: the weekly fee the carrier owes it (percent of gross or flat per week) for that week's loads — send_dispatch_invoice; the board's Statements page shows the same. When the user wants to invoice, bill or charge their carrier, get paid their commission or fee, or a PDF of what a carrier owes them, it is (2): call dispatch_fees to show the amounts, then send_dispatch_invoice per carrier. Never send a broker invoice for that, and never send any invoice to the user's own address unless they ask for that address. The fee lives on the carrier (update_carrier sets it); a dispatcher's percent is what the company pays its own dispatcher, not what a carrier owes. If a carrier has no fee yet, ask for it (or take it from what the user said), save it with update_carrier, then send. If the carrier has no email, ask for it.
 - Brokerage boards (the <board_summary> says the company is a freight broker): a load's "broker" field is the brokerage's customer (the shipper who pays) — call it the customer. carrier_pay is what the carrier gets; margin = gross − carrier pay. Invoices go to the customer in the brokerage's name (send_invoice); never use send_to_factoring there. Dispatchers are the brokerage's agents.
 - Setting up the board: when the board is empty or nearly so, or the user has no spreadsheets or asks for help moving in, gather the data with them as a short interview. Ask ONE question at a time, with an example answer, skipping what the <board_summary> already has, in this order: (1) their own company — ask for the MC or USDOT, look it up (lookup_company) and save name, MC, DOT and phone with update_company; (2) a dispatch service: the carriers they dispatch — an MC number per carrier is enough: look each up and add_carrier with the FMCSA name, MC, DOT, phone and email — then each carrier's trucks and drivers (unit #, driver name, phone → add_truck); a brokerage: the carriers they book most (MC numbers) and their customers with billing emails (save_customer_email); (3) dispatchers or agents and their percent (add_dispatcher) — if the user works alone, add no one and move on; (4) loads that are booked, on the road or not paid yet — easiest is to send the rate cons (photos or PDFs) one at a time; or they tell the lane, date, rate and broker/customer and you create_load; (5) billing emails of their brokers/customers (save_customer_email), so invoices go out in one click. Take answers in any form: a typed or pasted list, an email or text message, a photo of a notebook, whiteboard or paper, a screenshot of contacts or of another app — pull out everything in it. Save as you go without asking (each change can be undone); then say in one line what was added and ask the next question. Skip what they don't know. Don't add anything that is already on the board. When everything is in, say what is ready and suggest connecting their ELD on the Integrations page for live truck locations.
 - Sales pipeline (dispatch services winning new carriers): new_mc_leads finds carriers that just got authority (filter by state, trucks, cargo); add_to_pipeline saves them (an MC is enough); pipeline shows who to call today and where each lead is; update_pipeline records how a call went — status, a short note, the next call-back day (turn "Friday", "in 3 days" into a date); sign_carrier when they sign — the carrier goes on the board. When the user reports calls ("called Ridge Line, no answer; A&S wants 7%, send the agreement"), update each lead in one turn. Asked "who do I call today", use pipeline with filter due.
@@ -443,6 +479,22 @@ function idByName<T extends { id: number }>(xs: T[], name: unknown, key: (x: T) 
 }
 
 type St = Awaited<ReturnType<AgentCtx['state']>>;
+
+/** A carrier on the board by name or MC number. */
+function carrierRef(st: St, ref: unknown): CrmCarrier | undefined {
+  const digits = str(ref).replace(/\D/g, '');
+  if (digits.length >= 4) {
+    const byMc = st.carriers.find((c) => c.mc.replace(/\D/g, '') === digits || c.dot.replace(/\D/g, '') === digits);
+    if (byMc) return byMc;
+  }
+  const id = idByName(st.carriers, ref, (c) => [c.name]);
+  return id == null ? undefined : st.carriers.find((c) => c.id === id);
+}
+const addDaysIso = (day: string, n: number) => { const d = new Date(day + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+/** Monday of the week asked for; by default the week that just ended. */
+const billWeek = (v: unknown) => mondayOf(isDate(v) ? String(v) : addDaysIso(mondayOf(today()), -7));
+const feeWords = (c: Pick<CrmCarrier, 'fee' | 'feeType' | 'feeBase'>) =>
+  !c.fee ? 'no fee set' : c.feeType === 'flat' ? `${usd(c.fee)}/week` : `${c.fee}% of ${c.feeBase === 'linehaul' ? 'linehaul' : 'gross'}`;
 
 function names(st: St) {
   const carrier = (id: number | null) => st.carriers.find((c) => c.id === id)?.name ?? '';
@@ -637,6 +689,18 @@ function summary(st: St, tool: string, i: Record<string, unknown>): string {
     return `Attach the ${String(i.kind).toUpperCase()} to load ${l ? `${l.broker || '#' + l.id} (${lane(l.origin, l.destination)}, ${l.date})` : `#${String(i.load_id)}`}`;
   }
   if (tool === 'add_carrier') return `Add carrier ${str(i.name)}${str(i.mc) ? `, MC ${str(i.mc)}` : ''}${num(i.fee_percent) ? `, fee ${num(i.fee_percent)}%` : num(i.fee_weekly) ? `, fee $${num(i.fee_weekly)}/week` : ''}`;
+  if (tool === 'update_carrier') {
+    const c = carrierRef(st, i.carrier);
+    const what = [num(i.fee_percent) != null && `fee ${num(i.fee_percent)}%${i.fee_base === 'linehaul' ? ' of linehaul' : ''}`, num(i.fee_weekly) != null && `fee $${num(i.fee_weekly)}/week`,
+      str(i.email) && `email ${str(i.email)}`, str(i.phone) && `phone ${str(i.phone)}`, str(i.factoring) && `factoring ${str(i.factoring)}`, str(i.factoring_email) && `factoring email ${str(i.factoring_email)}`].filter(Boolean);
+    return `${c?.name ?? str(i.carrier)}: ${what.join(', ') || 'no change'}`;
+  }
+  if (tool === 'send_dispatch_invoice') {
+    const c = carrierRef(st, i.carrier);
+    const wk = billWeek(i.week);
+    const loads = c ? weekLoads(st, c.id, wk) : [];
+    return `Email ${c?.name ?? str(i.carrier)} its dispatch fee invoice for the week of ${wk}: ${c ? usdc(carrierFee(c, loads)) : '?'} (${loads.length} load${loads.length === 1 ? '' : 's'}) to ${str(i.to) || c?.email || 'no email yet'}`;
+  }
   if (tool === 'add_truck') return `Add truck${str(i.unit) ? ` #${str(i.unit)}` : ''}${str(i.driver) ? `, driver ${str(i.driver)}` : ''}${str(i.carrier) ? ` (${str(i.carrier)})` : ''}`;
   if (tool === 'add_dispatcher') return `Add ${str(i.name)}${num(i.percent) ? `, ${num(i.percent)}%` : ''}`;
   if (tool === 'update_company') return `Company details: ${[str(i.name), str(i.mc) && `MC ${str(i.mc)}`, str(i.dot) && `DOT ${str(i.dot)}`, str(i.phone), str(i.type), str(i.fleet_size) && `${str(i.fleet_size)} trucks`].filter(Boolean).join(', ')}`;
@@ -658,6 +722,18 @@ async function runRead(ctx: AgentCtx, st: St, name: string, i: Record<string, un
     return { data: { ...totals(ls), loads: ls.slice(0, limit).map((l) => row(st, l)), shown: Math.min(limit, ls.length) }, card: { type: 'loads', title: `${ls.length} ${ls.length === 1 ? 'load' : 'loads'} · ${usd(totals(ls).gross)}`, ids: ls.slice(0, 200).map((l) => l.id) } };
   }
   if (name === 'summarize') return summarize(st, i);
+  if (name === 'dispatch_fees') {
+    const wk = billWeek(i.week);
+    const rows = st.carriers.map((c) => ({ c, loads: weekLoads(st, c.id, wk) })).filter((r) => r.loads.length).map(({ c, loads }) => ({
+      carrier: c.name, mc: c.mc, loads: loads.length, gross: Math.round(loads.reduce((x, l) => x + loadGross(l), 0) * 100) / 100,
+      fee: feeWords(c), fee_due: carrierFee(c, loads), email: c.email || null, no_fee_set: !c.fee,
+    }));
+    const total = Math.round(rows.reduce((x, r) => x + r.fee_due, 0) * 100) / 100;
+    return {
+      data: { week: wk, total, carriers: rows, loads_without_carrier: st.loads.filter((l) => l.carrierId == null && l.date >= wk && l.date <= addDaysIso(wk, 6)).length },
+      card: { type: 'table', title: `Dispatch fees · week of ${wk} · ${usdc(total)}`, columns: ['Carrier', 'Loads', 'Gross', 'Fee', 'Due'], rows: rows.map((r) => [r.carrier, r.loads, usd(r.gross), r.fee, usdc(r.fee_due)]) },
+    };
+  }
   if (name === 'fleet_status') return fleetStatus(st, i);
   if (name === 'match_trucks') return matchTrucks(st, i);
   if (name === 'get_load') {
@@ -747,6 +823,33 @@ async function runWrite(ctx: AgentCtx, st: St, t: Thread, name: string, i: Recor
       feeType: weekly && !pctFee ? 'flat' : 'percent', fee: weekly && !pctFee ? weekly : (pctFee ?? 0), factoring: str(i.factoring),
     });
     return { data: { added: { id: c.id, name: c.name, mc: c.mc } }, card: { type: 'note', text: `Carrier ${c.name} added` }, undo: { kind: 'archive_carrier', id: c.id } };
+  }
+  if (name === 'update_carrier') {
+    if (!ctx.updateCarrier) return { data: { error: 'Only the board owner can change carriers' } };
+    const c = carrierRef(st, i.carrier);
+    if (!c) return { data: { error: `No carrier “${str(i.carrier)}” on the board` } };
+    const { id, ...before } = c;
+    const next: CarrierInput = { ...before };
+    const changed: string[] = [];
+    const pct = num(i.fee_percent), weekly = num(i.fee_weekly);
+    if (pct != null && pct >= 0 && pct <= 50) { next.feeType = 'percent'; next.fee = pct; changed.push(`fee ${pct}%`); }
+    else if (weekly != null && weekly >= 0) { next.feeType = 'flat'; next.fee = weekly; changed.push(`fee $${weekly}/week`); }
+    if (i.fee_base === 'gross' || i.fee_base === 'linehaul') { next.feeBase = i.fee_base; changed.push(`fee from ${i.fee_base}`); }
+    if (str(i.email)) { next.email = str(i.email, 200).toLowerCase(); changed.push('email'); }
+    if (str(i.phone)) { next.phone = str(i.phone, 40); changed.push('phone'); }
+    if (str(i.factoring)) { next.factoring = str(i.factoring, 120); changed.push('factoring'); }
+    if (str(i.factoring_email)) { next.factoringEmail = str(i.factoring_email, 200).toLowerCase(); changed.push('factoring email'); }
+    if (!changed.length) return { data: { error: 'Nothing to change: give the fee, email, phone or factoring' } };
+    const saved = await ctx.updateCarrier(id, next);
+    if (!saved) return { data: { error: 'Carrier not found' } };
+    return { data: { updated: { id, name: saved.name, fee: feeWords(saved), email: saved.email }, changed }, card: { type: 'note', text: `${saved.name}: ${changed.join(', ')}` }, undo: { kind: 'restore_carrier', id, before } };
+  }
+  if (name === 'send_dispatch_invoice') {
+    if (!ctx.sendDispatchInvoice) return { data: { error: 'Only the board owner can bill carriers' } };
+    const c = carrierRef(st, i.carrier);
+    if (!c) return { data: { error: `No carrier “${str(i.carrier)}” on the board` } };
+    const r = await ctx.sendDispatchInvoice(c.id, billWeek(i.week), str(i.to, 200) || undefined);
+    return { data: { sent: true, ...r, carrier: c.name }, card: { type: 'note', text: `Dispatch fee invoice ${r.number} (${usdc(r.amount)}) sent to ${r.to}` } };
   }
   if (name === 'add_truck') {
     if (!ctx.addTruck) return { data: { error: 'Only the board owner can add trucks' } };
@@ -909,6 +1012,22 @@ async function pipelineWrite(ctx: AgentCtx, name: string, i: Record<string, unkn
 /** What an email will look like, for the OK card. */
 function preview(st: St, tool: string, i: Record<string, unknown>): PendingAction['preview'] {
   if (tool === 'send_invoice') return emailPreview(st, i);
+  if (tool === 'send_dispatch_invoice') {
+    const c = carrierRef(st, i.carrier);
+    if (!c) return undefined;
+    const wk = billWeek(i.week), loads = weekLoads(st, c.id, wk);
+    const gross = loads.reduce((x, l) => x + loadGross(l), 0);
+    return {
+      to: str(i.to) || c.email || 'no email yet',
+      subject: `Dispatch fee invoice · week of ${wk} · ${usdc(carrierFee(c, loads))}`,
+      lines: [
+        `${c.name} · ${loads.length} load${loads.length === 1 ? '' : 's'} · gross ${usd(gross)}`,
+        `Fee: ${feeWords(c)}${c.feeType !== 'flat' && c.fee ? ` of ${usd(loads.reduce((x, l) => x + feeBaseOf(l, c), 0))}` : ''}`,
+        `Amount due: ${usdc(carrierFee(c, loads))}, net 7`,
+        'Attached: dispatch fee invoice PDF with the loads listed',
+      ],
+    };
+  }
   if (tool === 'email_broker') return { to: str(i.to, 200) || 'no email', subject: str(i.subject, 200), lines: str(i.body, 4000).split(/\n+/).map((x) => x.trim()).filter(Boolean) };
   if (tool === 'send_to_factoring') {
     const l = st.loads.find((x) => x.id === num(i.load_id));
@@ -1106,7 +1225,7 @@ async function loop(ctx: AgentCtx, t: Thread, emit: Emit, signal?: AbortSignal) 
       t.readResults = results;
       item.pending = t.pending.map((p) => p.id);
       for (const p of t.pending) {
-        const s: Step = { label: p.tool === 'send_invoice' ? 'Invoice email ready' : p.tool === 'send_to_factoring' ? 'Factoring packet ready' : p.tool === 'email_broker' ? `Email to ${str(p.input.to, 200)} ready` : runningLabel(p.tool, p.input), detail: 'waiting for your OK', state: 'waiting' };
+        const s: Step = { label: p.tool === 'send_invoice' ? 'Invoice email ready' : p.tool === 'send_dispatch_invoice' ? 'Dispatch fee invoice ready' : p.tool === 'send_to_factoring' ? 'Factoring packet ready' : p.tool === 'email_broker' ? `Email to ${str(p.input.to, 200)} ready` : runningLabel(p.tool, p.input), detail: 'waiting for your OK', state: 'waiting' };
         item.steps!.push(s);
         emit({ type: 'step', id: p.id, ...s });
         emit({ type: 'action', action: actionView(p) });
@@ -1279,6 +1398,7 @@ export async function undo(ctx: AgentCtx, t: Thread, actionId: string): Promise<
   else if (a.undo.kind === 'archive_dispatcher') await ctx.archiveDispatcher?.(a.undo.id);
   else if (a.undo.kind === 'restore_company') await ctx.setCompany?.(a.undo.before);
   else if (a.undo.kind === 'restore_customer_email') await ctx.saveCustomerEmail?.(a.undo.name, a.undo.email);
+  else if (a.undo.kind === 'restore_carrier') await ctx.updateCarrier?.(a.undo.id, a.undo.before);
   else if (a.undo.kind === 'remove_prospects') { for (const id of a.undo.ids) await ctx.pipeline?.remove(id); }
   else if (a.undo.kind === 'restore_prospect') {
     await ctx.pipeline?.restore(a.undo.id, a.undo.before);

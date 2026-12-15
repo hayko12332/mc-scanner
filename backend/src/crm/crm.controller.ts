@@ -9,7 +9,7 @@ import { config } from '../config.js';
 import { db } from '../db.js';
 import { carrierInput, dispatcherInput, flagInput, importRows, isoDate, loadInput, prospectInput, prospectPatch, truckInput } from './crm.input.js';
 import { ProspectsStore, type Prospect, type ProspectInput, type ProspectPatch } from './prospects.store.js';
-import { CrmStore } from './crm.store.js';
+import { CrmStore, type CarrierInput } from './crm.store.js';
 import type { CrmUser } from './crm.types.js';
 import { verifyGoogleIdToken } from './google-auth.js';
 import { codeMail, mailReady, sendMail } from '../mail/mailer.js';
@@ -31,6 +31,7 @@ import { parseLookupQuery } from '../fmcsa/lookup.query.js';
 import { TelegramService } from '../telegram/telegram.service.js';
 import { CARRIER_FILE_KINDS, FILE_KINDS, type CrmFile, type FileKind } from './crm.store.js';
 import { buildInvoicePdf, buildDocsPdf } from './invoice.js';
+import { buildDispatchInvoicePdf, dispatchInvoiceParts, sendDispatchInvoice } from './dispatch-invoice.js';
 import { autoFactorOnPod, invoiceParts, sendLoadInvoice, sendToFactoring, type InvoicePart } from './invoice-send.js';
 import { EldSyncService } from './integrations/eld-sync.service.js';
 import { QboService } from './integrations/qbo.service.js';
@@ -620,6 +621,8 @@ export class CrmController {
           return { before, after };
         },
         saveCustomerEmail: async (name: string, email: string | null) => ({ before: await this.store!.saveBrokerEmail(s.ws, name, email) }),
+        updateCarrier: (id: number, carrier: CarrierInput) => this.store!.updateCarrier(s.ws, id, carrier),
+        sendDispatchInvoice: (carrierId: number, week: string, to?: string) => this.emailDispatchInvoice(s, carrierId, week, to ?? ''),
         archiveTruck: (id: number) => this.store!.archiveTruck(s.ws, id),
         archiveDispatcher: (id: number) => this.store!.archiveDispatcher(s.ws, id),
       } : {}),
@@ -1239,6 +1242,49 @@ export class CrmController {
     res.setHeader('Content-Disposition', `inline; filename="Carrier-packet-${carrier.name.replace(/[^\w-]+/g, '-').slice(0, 60)}.pdf"`);
     res.setHeader('Cache-Control', 'no-store');
     res.send(Buffer.from(pdf));
+  }
+
+  // Dispatch fee invoices: what a carrier owes the dispatch service for a week of loads (the Statements page).
+
+  /** The week's dispatch fee invoice of a carrier as a PDF (?week=any day of the week). */
+  @Get('carriers/:id/dispatch-invoice.pdf')
+  async dispatchInvoicePdf(@Req() req: Request, @Res() res: Response, @Param('id', ParseIntPipe) id: number, @Query('week') week = '', @Query('download') download = '') {
+    const scope = this.billing(await this.auth(req));
+    const day = isoDate(week);
+    if (!day) throw new BadRequestException('Pick the week to bill');
+    const { data } = await dispatchInvoiceParts(this.store!, scope.ws, scope.user, id, day);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="Dispatch-fee-invoice-${data.number}.pdf"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(Buffer.from(await buildDispatchInvoicePdf(data)));
+  }
+
+  /** Emails the week's dispatch fee invoice to the carrier (replies go to the dispatcher); a new email is saved on the carrier. */
+  @Post('carriers/:id/dispatch-invoice')
+  @HttpCode(200)
+  async sendDispatchInvoice(@Req() req: Request, @Param('id', ParseIntPipe) id: number, @Body() b: Record<string, unknown>) {
+    const scope = this.billing(await this.auth(req));
+    return { ok: true, ...(await this.emailDispatchInvoice(scope, id, String(b.week ?? ''), String(b.to ?? ''), text(b.note, 1000))) };
+  }
+
+  /** Only the board owner bills carriers. */
+  private billing(scope: Scope): Scope {
+    if (scope.role !== 'owner') throw new ForbiddenException('Only the board owner can bill carriers');
+    return scope;
+  }
+
+  private async emailDispatchInvoice(scope: Scope, carrierId: number, weekRaw: string, toRaw: string, note = '') {
+    const week = isoDate(weekRaw);
+    if (!week) throw new BadRequestException('Pick the week to bill');
+    const st = await this.store!.state(scope.ws, scope.user);
+    const carrier = st.carriers.find((c) => c.id === carrierId);
+    if (!carrier) throw new NotFoundException('Carrier not found');
+    const to = normEmail(toRaw || carrier.email);
+    if (!validEmail(to)) throw new BadRequestException(`Enter ${carrier.name}’s email`);
+    if (!this.mailHourly.take(`invoice:${scope.ws}`)) throw new HttpException('Too many emails this hour, try again later', 429);
+    const r = await sendDispatchInvoice(this.store!, scope.ws, scope.user, carrierId, week, to, note);
+    if (!carrier.email) { const { id: cid, ...rest } = carrier; await this.store!.updateCarrier(scope.ws, cid, { ...rest, email: to }).catch(() => undefined); }
+    return r;
   }
 
   /** Emails the carrier's setup packet to a broker (replies go to the dispatcher). */
