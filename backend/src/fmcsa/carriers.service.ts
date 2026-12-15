@@ -287,7 +287,7 @@ export class CarriersService implements OnModuleInit, OnModuleDestroy {
     });
 
     const wanted = new Set(mcs);
-    const candidates = census.flatMap((rec) => censusToCarriers(rec, wanted));
+    const candidates = census.flatMap((rec) => censusToCarriers(rec, wanted)).filter((c) => !isSuppressed(c.mc, c.dot));
     const authority = candidates.length ? await this.authorities(candidates.map((c) => c.mc), mode, kind) : new Map();
     const carriers = candidates.flatMap((c) => {
       const a = authority.get(c.mc);

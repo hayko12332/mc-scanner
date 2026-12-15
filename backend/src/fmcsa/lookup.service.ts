@@ -6,6 +6,7 @@ import type { CarrierProfile, LookupKind, LookupResult } from './fmcsa.types.js'
 import { LookupCache, type SavedLookup } from './lookup.cache.js';
 import type { ParsedQuery } from './lookup.query.js';
 import { DATASETS, soqlString, SocrataClient, type Row } from './socrata.client.js';
+import { withoutContacts } from './suppression.js';
 
 /** A phone or email can be shared by many companies; that alone is worth knowing, but cap the list. */
 const MAX_PROFILES = 25;
@@ -44,7 +45,8 @@ export class LookupService {
    */
   async lookup(raw: string, query: ParsedQuery, { maxAgeMs = LOOKUP_FRESH_MS }: { maxAgeMs?: number } = {}): Promise<LookupResult> {
     const key = `${query.kinds.join('+')}|${query.value}`;
-    const asked = (r: LookupResult): LookupResult => ({ ...r, query: raw.trim() });
+    // Companies that opted out keep their authority check but lose their contact details, saved copies included.
+    const asked = (r: LookupResult): LookupResult => ({ ...r, query: raw.trim(), profiles: r.profiles.map(withoutContacts) });
     const saved = await this.cache.get(key);
     if (saved && this.isFresh(saved, maxAgeMs)) return asked(saved.result);
 
