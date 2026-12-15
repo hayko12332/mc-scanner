@@ -52,6 +52,8 @@ export interface CompanyCopy {
   ownRun(nm: string): string;
   ownNote(mc: number): string;
   dispatchLike(broker: boolean): string;
+  /** The line under the company name for people who came to dispatch or broker: {0}, {1} are the links. */
+  tmsStrip(broker: boolean): { q: string; text: string; links: [string, string][] };
   faqTitle(nm: string): string;
   beforeTitle(nm: string): string;
   othersIn(broker: boolean, p: Place): string;
@@ -161,6 +163,9 @@ const EN: CompanyCopy = {
   ownRun: (nm) => `Run ${nm} in HaulPanel — a free TMS with an AI assistant.`,
   ownNote: (mc) => `MC ${mc} fills in from FMCSA · no credit card`,
   dispatchLike: (broker) => `Dispatch or broker loads with ${broker ? 'brokers like this one' : 'carriers like this one'}?`,
+  tmsStrip: (broker) => broker
+    ? { q: 'Freight broker?', text: '{0}: customers, carrier pay and margin on every load, with an AI assistant.', links: [['/freight-broker-tms', 'A free freight broker TMS']] }
+    : { q: 'Truck dispatcher?', text: '{0} with an AI assistant — and a way to {1}.', links: [['/truck-dispatch-software', 'Free truck dispatch software'], ['/dispatcher-crm', 'find new carriers to dispatch']] },
   faqTitle: (nm) => `${nm} — frequently asked questions`,
   beforeTitle: (nm) => `Before you work with ${nm}`,
   othersIn: (broker, p) => `Other ${broker ? 'companies' : 'carriers'} in ${p.where}`,
@@ -308,6 +313,9 @@ const ES: CompanyCopy = {
   ownRun: (nm) => `Administra ${nm} en HaulPanel — un TMS gratuito con asistente de IA.`,
   ownNote: (mc) => `El MC ${mc} se completa desde la FMCSA · sin tarjeta de crédito`,
   dispatchLike: (broker) => `¿Despachas o gestionas cargas con ${broker ? 'brókers como este' : 'transportistas como este'}?`,
+  tmsStrip: (broker) => broker
+    ? { q: '¿Bróker de carga?', text: '{0}: clientes, pago al transportista y margen en cada carga, con asistente de IA.', links: [['/freight-broker-tms', 'Un TMS gratis para brókers de carga']] }
+    : { q: '¿Despachador de camiones?', text: '{0} con asistente de IA — y una forma de {1}.', links: [['/truck-dispatch-software', 'Software de despacho de camiones gratis'], ['/dispatcher-crm', 'encontrar nuevos transportistas para despachar']] },
   faqTitle: (nm) => `${nm} — preguntas frecuentes`,
   beforeTitle: (nm) => `Antes de trabajar con ${nm}`,
   othersIn: (broker, p) => `${broker ? 'Otras empresas' : 'Otros transportistas'} en ${p.where}`,
@@ -465,6 +473,9 @@ const RU: CompanyCopy = {
   ownRun: (nm) => `Ведите ${nm} в HaulPanel — бесплатной TMS с ИИ-ассистентом.`,
   ownNote: (mc) => `MC ${mc} заполнится из FMCSA · без карты`,
   dispatchLike: (broker) => `Работаете с ${broker ? 'такими брокерами' : 'такими перевозчиками'} как диспетчер или брокер?`,
+  tmsStrip: (broker) => broker
+    ? { q: 'Вы брокер?', text: '{0}: клиенты, оплата перевозчику и маржа по каждому грузу, с ИИ-ассистентом.', links: [['/freight-broker-tms', 'Бесплатная TMS для брокеров']] }
+    : { q: 'Вы диспетчер?', text: '{0} с ИИ-ассистентом — и способ {1}.', links: [['/truck-dispatch-software', 'Бесплатная программа для диспетчеров'], ['/dispatcher-crm', 'найти новых перевозчиков']] },
   faqTitle: (nm) => `${nm} — вопросы и ответы`,
   beforeTitle: (nm) => `Перед работой с ${nm}`,
   othersIn: (broker, p) => `Другие ${broker ? 'компании' : 'перевозчики'} ${ruInP(p)}`,

@@ -13,6 +13,8 @@ export interface Feature {
   h1: string;
   lead: string;
   image: string;
+  /** Width and height of the image when it isn't 1600×941. */
+  imageSize?: [number, number];
   imageAlt: string;
   cards: { icon: string; h: string; p: string; points?: string[] }[];
   steps: [string, string][];
@@ -113,6 +115,93 @@ export const FEATURES: Record<string, Feature> = {
       ['Is it only for brokers?', 'No — dispatch companies and freight brokers both use it.'],
     ],
   },
+  '/dispatch-fee-invoice': {
+    title: 'Dispatch Fee Invoice for Truck Dispatchers — Bill Carriers Weekly | HaulPanel',
+    description: 'Bill every carrier its dispatch fee each week: a dispatch fee invoice PDF with the week’s loads, gross and your percent or flat fee, emailed to the carrier in one click. Free during beta.',
+    kicker: 'For truck dispatch services',
+    h1: 'Bill your carriers their dispatch fee in one click',
+    lead: 'HaulPanel adds up each carrier’s week — the loads, the gross and your fee — and makes the dispatch fee invoice for you. Email it to the carrier or download the PDF.',
+    image: '/auth-board.jpg',
+    imageAlt: 'HaulPanel dispatch board with each carrier’s loads, gross and dispatch fee for the week',
+    cards: [
+      { icon: '%', h: 'Your fee, your way', p: 'A percent of the gross, a percent of the linehaul only, or a flat amount per week — set for each carrier.' },
+      { icon: '▦', h: 'The whole week on one page', p: 'Every load of the week with its date, load number, broker, lane and gross, then the fee line and the amount due.' },
+      { icon: '✉', h: 'Emailed to the carrier', p: 'One click sends the PDF to the carrier from your company name. Their reply comes to your own email.' },
+      { icon: '✦', h: 'Or ask the AI', p: '“Send Blue Ridge Freight my 5% invoice for last week” — the assistant shows you the email and sends it after your OK.' },
+      { icon: '!', h: 'Nothing slips', p: 'Carriers without a fee are flagged, and you can set the fee right there before you bill them.' },
+      { icon: '⇪', h: 'Built from your loads', p: 'The invoice comes from the loads already on your board, and AI puts loads there from rate cons — nothing to retype.' },
+    ],
+    steps: [
+      ['Set each carrier’s fee', 'A percent of gross, a percent of linehaul, or a flat weekly amount.'],
+      ['Dispatch as usual', 'Loads go on the board from rate cons, spreadsheets or by hand.'],
+      ['Send the invoices', 'Open Carrier invoices, pick the week and email each carrier its invoice.'],
+    ],
+    faq: [
+      ['What is a dispatch fee invoice?', 'The invoice a truck dispatch service sends to a carrier it dispatches for: usually a percent of the gross the carrier earned on the loads booked that week, or a flat weekly fee.'],
+      ['How do dispatchers usually charge carriers?', 'Most dispatch services take a percent of the gross, often somewhere between 3% and 10%, and some charge a flat weekly fee instead. HaulPanel works with either, and with a percent of the linehaul only.'],
+      ['Is this the same as the invoice to the broker?', 'No. The broker invoice bills the freight in the carrier’s name; the dispatch fee invoice bills the carrier for your service. HaulPanel makes both and never mixes them up.'],
+      ['Can I see the invoice before it goes out?', 'Yes. Download the PDF first, or let the AI assistant prepare the email — nothing is sent until you press Send or say OK.'],
+      ['Is it free?', 'Yes — HaulPanel is free during beta, with no credit card.'],
+    ],
+  },
+  '/free-tms': {
+    title: 'Free TMS for Truck Dispatchers and Small Brokerages, with AI | HaulPanel',
+    description: 'A free TMS for truck dispatch services and small freight brokerages: loads, rate cons, BOL/POD, invoices with documents, factoring packets, carrier fees and an AI assistant. Free during beta, no credit card.',
+    kicker: 'Free during beta · No credit card',
+    h1: 'A free TMS that does the paperwork for you',
+    lead: 'Loads, documents, invoices and carrier pay on one board — with an AI assistant that reads rate cons and PODs, files them to the right load and prepares your invoices. No credit card and no setup fee.',
+    image: '/haulpanel-demo.jpg',
+    imageSize: [1280, 720],
+    imageAlt: 'HaulPanel free TMS: a new load filled in from a rate confirmation by the AI assistant',
+    cards: [
+      { icon: '▦', h: 'The whole job on one board', p: 'Every load from booking to payment: broker, load number, lane, loaded and empty miles, truck and driver, rate per mile and status.' },
+      { icon: '✦', h: 'AI that saves hours', p: 'Drop a rate con and the load is on the board. Drop a stack of BOLs and PODs and each one is filed to its load.' },
+      { icon: '✉', h: 'Get paid faster', p: 'Invoices with the rate con, BOL and POD in one PDF, polite reminders while unpaid, or the packet straight to the factoring company.' },
+      { icon: '$', h: 'Carrier and dispatcher pay', p: 'Weekly dispatch fee invoices to carriers and each dispatcher’s pay by their percent — or margin and carrier pay in broker mode.' },
+      { icon: '⇪', h: 'Move in from spreadsheets', p: 'Drop your Excel or Google Sheets load log or another TMS export; AI maps the columns and you check before anything is saved.' },
+      { icon: '⌕', h: 'Carrier and broker checks', p: 'Look up any MC or USDOT: authority, insurance on file and companies sharing the same phone or email — from FMCSA data.' },
+    ],
+    steps: [
+      ['Create a free account', 'With your email or Google. Add your MC and the company details fill in from FMCSA.'],
+      ['Bring your loads in', 'Rate cons, spreadsheets or screenshots — the AI puts them on the board.'],
+      ['Run your week', 'Book, track, invoice and pay out from one panel.'],
+    ],
+    faq: [
+      ['Is HaulPanel really free?', 'Yes — it is free during beta, with no credit card. If paid plans come later, you will be told before anything is billed.'],
+      ['Who is it for?', 'Truck dispatch services that book loads for their carriers, small carriers that dispatch their own trucks, and small freight brokerages (broker mode with customers, carrier pay and margin).'],
+      ['What do I need to start?', 'An email address or a Google account. Everything else can be added later, and the AI assistant can walk you through setting up the board.'],
+      ['How is it different from other free TMSs?', 'The AI assistant does the paperwork: it reads rate cons, BOLs and PODs, fills the loads in and prepares invoices — you check and approve instead of typing.'],
+    ],
+  },
+  '/dispatcher-crm': {
+    title: 'Truck Dispatcher CRM — Find New Carriers, Track Calls, Sign Them | HaulPanel',
+    description: 'A CRM for truck dispatchers: carriers with new MC authority every day with phone and email, a sales pipeline for calls and call-backs, and each carrier you sign goes onto your dispatch board. Free during beta.',
+    kicker: 'For dispatchers looking for carriers',
+    h1: 'Find carriers to dispatch, call them, sign them',
+    lead: 'Every day FMCSA grants authority to new carriers who need loads. HaulPanel lists them with phone and email, keeps every call in a simple pipeline, and puts each carrier you sign on your dispatch board.',
+    image: '/new-mc-leads.jpg',
+    imageSize: [1600, 900],
+    imageAlt: 'HaulPanel New MC leads: carriers that just got operating authority, with phone, email and fleet size',
+    cards: [
+      { icon: '★', h: 'New MC carriers every day', p: 'Carriers that just got operating authority, with phone, email, fleet size and state. Filter them and export to Excel or Google Sheets.' },
+      { icon: '☰', h: 'A pipeline, not a spreadsheet', p: 'Save a carrier in one click, then track it: called, interested, agreement, signed — with a one-line note and the day to call back.' },
+      { icon: '⏰', h: 'Call-backs in your morning email', p: 'The carriers to call today come first in your morning email, and the sidebar shows how many are due.' },
+      { icon: '✓', h: 'Signed — on your board', p: 'Mark a carrier signed and it becomes a carrier on your dispatch board, ready for loads, rate cons and invoices.' },
+      { icon: '✦', h: 'Or ask the AI', p: '“Find new carriers in Texas with 2+ trucks and save them to my pipeline” or “Who do I call today?”' },
+      { icon: '⌕', h: 'Check before you sign', p: 'Authority, insurance on file and other companies sharing the same phone or email, from FMCSA data.' },
+    ],
+    steps: [
+      ['Open New MC leads', 'Pick the state, fleet size and cargo you dispatch for.'],
+      ['Save and call', 'Each saved carrier keeps its status, notes and call-back day.'],
+      ['Sign and dispatch', 'Signed carriers move onto your board, ready for their first load.'],
+    ],
+    faq: [
+      ['Where do the carriers come from?', 'From FMCSA’s public data: carriers that recently got operating authority, with the phone and email they registered with FMCSA.'],
+      ['How is this better than a spreadsheet?', 'Each carrier keeps its status, notes and call-back date; the calls due today are listed every morning; and a signed carrier moves onto your board with its MC, phone and email — no copying.'],
+      ['Can a company remove its details?', 'Yes. Any company can ask us to remove its details by writing to support@haulpanel.com.'],
+      ['Is it free?', 'Yes — HaulPanel is free during beta, with no credit card.'],
+    ],
+  },
 };
 
 const FT = makeT({ es: UI_ES, ru: UI_RU });
@@ -124,11 +213,12 @@ export function featurePage(path: string, lang: Lang = 'en'): string | null {
   const t = (s: string) => esc(FT(lang, s));
   const c = (s: string) => esc(T(lang, s));
   const others = FEATURE_LINKS.filter(([p]) => p !== path);
+  const size = f.imageSize ?? FEATURES[path].imageSize ?? (f.image === '/haulpanel-demo.jpg' ? [1280, 720] : [1600, 941]);
   const body = `<div class="wrap"><div class="hero">
 <div><span class="kicker">✦ ${esc(f.kicker)}</span><h1>${esc(f.h1)}</h1><p class="lead">${esc(f.lead)}</p>
 <div class="actions"><a class="btn primary big" href="/#/crm?signup">${c('Start free')}</a><a class="btn big" href="/#/crm?demo=1">${c('Open the demo board')}</a></div>
 <p class="note">${c('Free during beta · No credit card · Set up in minutes')}</p></div>
-<div class="shot"><img src="${esc(f.image)}" alt="${esc(f.imageAlt)}" width="${f.image === '/haulpanel-demo.jpg' ? 1280 : 1600}" height="${f.image === '/haulpanel-demo.jpg' ? 720 : 941}" loading="eager"></div>
+<div class="shot"><img src="${esc(f.image)}" alt="${esc(f.imageAlt)}" width="${size[0]}" height="${size[1]}" loading="eager"></div>
 </div></div>
 <div class="band"><div class="wrap"><h2>${t('What you get')}</h2><div class="grid3" style="margin-top:20px">
 ${f.cards.map((x) => `<div class="card"><div class="ico" aria-hidden="true">${esc(x.icon)}</div><h3>${esc(x.h)}</h3><p class="muted">${esc(x.p)}</p></div>`).join('')}
@@ -143,7 +233,7 @@ ${f.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></
 <div class="actions"><a class="btn primary big" href="/#/crm?signup">${c('Create a free account')}</a><a class="btn big" href="/#/crm?demo=1">${c('Open the demo board')}</a></div>
 <p class="note">${t('Also:')} ${others.map(([p, l]) => `<a href="${p}">${c(l)}</a>`).join(' · ')} · <a href="/mc-number-lookup">${c('MC number lookup')}</a></p></div></section>`;
   return page({
-    lang, path, title: f.title, description: f.description, body, image: SITE + f.image, imageSize: f.image === '/haulpanel-demo.jpg' ? [1280, 720] : [1600, 941],
+    lang, path, title: f.title, description: f.description, body, image: SITE + f.image, imageSize: size,
     jsonLd: [
       { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'HaulPanel', url: SITE + path, applicationCategory: 'BusinessApplication', operatingSystem: 'Web browser',
         description: f.description, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD', description: FT(lang, 'Free during beta') }, screenshot: SITE + f.image },

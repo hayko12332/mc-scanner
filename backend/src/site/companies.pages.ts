@@ -33,6 +33,10 @@ function co(c: PublicCompany): Co {
   return { c, nm: name(c), where: place(c), city: titleCase(c.city), broker: isBrokerOnly(c), both: k.includes('Broker') && k.includes('Carrier'), age: years(c.addedOn) };
 }
 
+/** One line under the company name that sends dispatchers and brokers to the TMS pages (plain links Google follows too). */
+const tmsStrip = (s: { q: string; text: string; links: [string, string][] }) =>
+  `<p class="tms-strip"><b>${esc(s.q)}</b> ${esc(s.text).replace(/\{(\d)\}/g, (_, i: string) => { const [href, label] = s.links[Number(i)]; return `<a href="${href}" data-t="tms">${esc(label)}</a>`; })}</p>`;
+
 /** /mc/<number> */
 export async function companyPage(mc: number, lang: Lang = 'en'): Promise<{ status: number; html: string }> {
   const c = await companiesStore.byMc(mc);
@@ -56,6 +60,7 @@ export async function companyPage(mc: number, lang: Lang = 'en'): Promise<{ stat
 <h1>${esc(nm)}</h1>
 <p class="lead">${c.dba ? k.dba(esc(titleCaseName(c.dba))) : ''}${esc(summary)}</p>
 <p><span class="pill">${esc(u.active)}</span> <a class="own-link" href="${ownHref(c)}" data-t="mine">${esc(u.mine)}</a></p>
+${tmsStrip(k.tmsStrip(broker))}
 <div class="box watch">
 <b>${esc(k.safeTo(x))}</b>
 <p class="muted">${esc(k.watchText(x))}</p>
@@ -141,7 +146,8 @@ const appBox = (lang: Lang, p: Place) => {
   const k = COMPANY_COPY[lang];
   return `<div class="box watch"><b>${esc(k.appBoxTitle(p))}</b>
 <p class="muted">${esc(k.ui.appText)}</p>
-<div class="actions"><a class="btn primary big" href="/#/crm?signup" data-t="signup">${esc(k.ui.startFree)}</a><a class="btn big" href="/new-mc-leads" data-t="leads">${k.ui.newCarriers}</a></div></div>`;
+<div class="actions"><a class="btn primary big" href="/#/crm?signup" data-t="signup">${esc(k.ui.startFree)}</a><a class="btn big" href="/new-mc-leads" data-t="leads">${k.ui.newCarriers}</a></div></div>
+${tmsStrip(k.tmsStrip(false))}`;
 };
 
 /** /carriers/<state> */

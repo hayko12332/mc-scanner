@@ -32,7 +32,8 @@ export const stateName = (st: string, lang: Lang = 'en') => stateIn(lang, st, ST
 /** The site frame's words, and phrases many pages share (buttons, "Questions", "Free during beta"…). */
 export const T = makeT({
   es: {
-    Dispatchers: 'Despachadores', Brokers: 'Brókers', 'MC lookup': 'Buscar MC', 'New MC leads': 'Nuevos leads MC', 'Free tools': 'Herramientas gratis',
+    Dispatchers: 'Despachadores', Brokers: 'Brókers', 'Dispatch software': 'Software de despacho', 'Broker TMS': 'TMS para brókers',
+    'Dispatch fee invoices': 'Facturas a transportistas', 'Free TMS': 'TMS gratis', 'Dispatcher CRM': 'CRM para despachadores', 'MC lookup': 'Buscar MC', 'New MC leads': 'Nuevos leads MC', 'Free tools': 'Herramientas gratis',
     Pricing: 'Precios', 'Log in': 'Iniciar sesión', 'Start free': 'Empieza gratis', Product: 'Producto', 'Truck dispatch software': 'Software de despacho de camiones',
     'Freight broker TMS': 'TMS para brókers de carga', 'Rate confirmation AI': 'IA para confirmaciones de tarifa', 'BOL & POD software': 'Software de BOL y POD',
     'HaulPanel TMS': 'HaulPanel TMS', Tools: 'Herramientas', 'MC number lookup': 'Búsqueda de número MC', 'MC scanner': 'Escáner de MC',
@@ -45,7 +46,8 @@ export const T = makeT({
     'Free during beta · No credit card · Set up in minutes': 'Gratis durante la beta · Sin tarjeta de crédito · Listo en minutos', 'Free during beta · no credit card': 'Gratis durante la beta · sin tarjeta de crédito',
   },
   ru: {
-    Dispatchers: 'Диспетчерам', Brokers: 'Брокерам', 'MC lookup': 'Проверка MC', 'New MC leads': 'Новые MC-лиды', 'Free tools': 'Бесплатные инструменты',
+    Dispatchers: 'Диспетчерам', Brokers: 'Брокерам', 'Dispatch software': 'Софт для диспетчеров', 'Broker TMS': 'TMS для брокеров',
+    'Dispatch fee invoices': 'Инвойсы перевозчикам', 'Free TMS': 'Бесплатная TMS', 'Dispatcher CRM': 'CRM для диспетчеров', 'MC lookup': 'Проверка MC', 'New MC leads': 'Новые MC-лиды', 'Free tools': 'Бесплатные инструменты',
     Pricing: 'Цены', 'Log in': 'Войти', 'Start free': 'Начать бесплатно', Product: 'Продукт', 'Truck dispatch software': 'Программа для диспетчеров траков',
     'Freight broker TMS': 'TMS для фрейт-брокеров', 'Rate confirmation AI': 'ИИ для рейт-конфирмейшенов', 'BOL & POD software': 'Программа для BOL и POD',
     'HaulPanel TMS': 'HaulPanel TMS', Tools: 'Инструменты', 'MC number lookup': 'Проверка MC-номера', 'MC scanner': 'MC-сканер',
@@ -65,6 +67,9 @@ export const FEATURE_LINKS: [string, string][] = [
   ['/freight-broker-tms', 'Freight broker TMS'],
   ['/rate-confirmation-ai', 'Rate confirmation AI'],
   ['/bol-pod-software', 'BOL & POD software'],
+  ['/dispatch-fee-invoice', 'Dispatch fee invoices'],
+  ['/dispatcher-crm', 'Dispatcher CRM'],
+  ['/free-tms', 'Free TMS'],
 ];
 
 const CSS = `
@@ -121,6 +126,7 @@ summary{cursor:pointer;font-weight:700}details p{margin:10px 0 0;color:var(--mut
 .foot .cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:24px}.foot b{color:var(--text);display:block;margin-bottom:8px}
 .foot a{display:block;color:var(--muted);padding:2px 0}
 @media (max-width:900px){.hero,.cols{grid-template-columns:1fr}.grid3,.steps{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}.nav{display:none}h1{font-size:32px}.cityl{columns:2}.foot .cols4{grid-template-columns:1fr 1fr}.facts{grid-template-columns:1fr}.facts div:nth-child(odd){border-right:0}}
+.tms-strip{margin:4px 0 18px;padding:11px 14px;border:1px solid #c7d7fe;background:var(--accent-soft);border-radius:12px;font-size:15px;line-height:1.5}.tms-strip a{font-weight:700}
 .own-link{font-size:14.5px;font-weight:600;margin-left:8px;white-space:nowrap}.own{border-color:#c7d7fe}.ticks{margin:10px 0 16px;padding-left:18px;color:var(--muted);font-size:14.5px}.ticks li{margin:5px 0}
 .watch{margin:18px 0 8px;background:var(--accent-soft);border-color:#c7d7fe}.watch>b{font-size:17px}.watch p{margin:6px 0 0}.watch .actions{margin-top:14px}
 @media (max-width:480px){.cta .btn:not(.primary){display:none}.cityl{columns:1}.watch .btn{width:100%;justify-content:center}}
@@ -212,7 +218,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : `<meta name="robots" co
 </head><body>${GTM_BODY}
 <header class="top"><div class="wrap">
 <a class="brand" href="${L('/')}"><img src="/logo.svg" alt="" width="28" height="28">HaulPanel</a>
-<nav class="nav"><a href="${L('/truck-dispatch-software')}">${t('Dispatchers')}</a><a href="${L('/freight-broker-tms')}">${t('Brokers')}</a><a href="${L('/mc-number-lookup')}">${t('MC lookup')}</a><a href="${L('/new-mc-leads')}">${t('New MC leads')}</a><a href="${L('/free-trucking-tools')}">${t('Free tools')}</a>${pricingLive() ? `<a href="${L('/pricing')}">${t('Pricing')}</a>` : ''}</nav>
+<nav class="nav"><a href="${L('/truck-dispatch-software')}">${t('Dispatch software')}</a><a href="${L('/freight-broker-tms')}">${t('Broker TMS')}</a><a href="${L('/mc-number-lookup')}">${t('MC lookup')}</a><a href="${L('/new-mc-leads')}">${t('New MC leads')}</a><a href="${L('/free-trucking-tools')}">${t('Free tools')}</a>${pricingLive() ? `<a href="${L('/pricing')}">${t('Pricing')}</a>` : ''}</nav>
 <div class="cta">${switcher('langs')}<a class="btn" href="${L('/#/crm?login')}">${t('Log in')}</a><a class="btn primary" href="${L('/#/crm?signup')}" data-t="signup">${t('Start free')}</a></div>
 </div></header>
 <main>${localizeLinks(lang, o.body)}</main>
