@@ -12,12 +12,32 @@ describe('SourceMonitor', () => {
     return { m, sent, tick: (ms: number) => (now += ms) };
   }
 
-  it('alerts on the first failure, stays quiet for a while, then reminds', () => {
+  const MIN = 60_000;
+
+  it('says nothing about a short blip', () => {
     const { m, sent, tick } = monitor();
+    m.failed('census (az4n-8mr2)', 'HTTP 429');
+    tick(MIN);
+    m.ok('census (az4n-8mr2)');
+    tick(MIN);
+    m.failed('census (az4n-8mr2)', 'HTTP 429');
+    tick(MIN);
+    m.ok('census (az4n-8mr2)');
+    expect(sent).toEqual([]);
+    expect(m.status()).toEqual({});
+  });
+
+  it('alerts once it keeps failing past the grace period, then reminds every few hours', () => {
+    const { m, sent, tick } = monitor();
+    m.failed('legacyCarrier (6eyk-hxee)', 'HTTP 404');
+    tick(10 * MIN);
+    m.failed('legacyCarrier (6eyk-hxee)', 'HTTP 404');
+    expect(sent).toHaveLength(0);
+    tick(6 * MIN);
     m.failed('legacyCarrier (6eyk-hxee)', 'HTTP 404');
     m.failed('legacyCarrier (6eyk-hxee)', 'HTTP 404');
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toContain('legacyCarrier (6eyk-hxee)');
+    expect(sent[0]).toContain('not answering: legacyCarrier (6eyk-hxee)');
     expect(sent[0]).toContain('HTTP 404');
     tick(6 * 3_600_000);
     m.failed('legacyCarrier (6eyk-hxee)', 'HTTP 404');
@@ -26,16 +46,46 @@ describe('SourceMonitor', () => {
     expect(m.status()).toEqual({ 'legacyCarrier (6eyk-hxee)': 'HTTP 404' });
   });
 
-  it('announces recovery once, and nothing for sources that never failed', () => {
-    const { m, sent } = monitor();
-    m.ok('census');
-    expect(sent).toEqual([]);
+  it('calls throttling what it is', () => {
+    const { m, sent, tick } = monitor();
+    m.failed('census (az4n-8mr2)', 'HTTP 429');
+    tick(20 * MIN);
+    m.failed('census (az4n-8mr2)', 'HTTP 429');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain('limiting our requests');
+    expect(sent[0]).not.toContain('removed');
+  });
+
+  it('flapping after an alert is one outage: no new alert, "back" only once it is steady', () => {
+    const { m, sent, tick } = monitor();
     m.failed('census', 'HTTP 503');
+    tick(16 * MIN);
+    m.failed('census', 'HTTP 503');
+    expect(sent).toHaveLength(1);
+    for (let i = 0; i < 5; i++) {
+      tick(MIN);
+      m.ok('census');
+      tick(MIN);
+      m.failed('census', 'HTTP 503');
+    }
+    expect(sent).toHaveLength(1);
+    tick(MIN);
+    m.ok('census');
+    tick(29 * MIN);
+    m.ok('census');
+    expect(sent).toHaveLength(1);
+    tick(2 * MIN);
     m.ok('census');
     m.ok('census');
     expect(sent).toHaveLength(2);
     expect(sent[1]).toContain('is back: census');
     expect(m.status()).toEqual({});
+  });
+
+  it('nothing for sources that never failed', () => {
+    const { m, sent } = monitor();
+    m.ok('census');
+    expect(sent).toEqual([]);
   });
 });
 
