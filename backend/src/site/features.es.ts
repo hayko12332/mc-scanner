@@ -6,8 +6,8 @@ import type { Feature } from './features.js';
 
 export const FEATURES_ES: Record<string, Feature> | null = {
   '/truck-dispatch-software': {
-    title: 'Software de despacho de camiones gratis con asistente de IA | HaulPanel',
-    description: 'Software de despacho de camiones para empresas de despacho: cargas, camiones y conductores, tarifa por milla, estados de cuenta de transportistas, facturas y factoring — con un asistente de IA que hace el papeleo. Gratis durante la beta.',
+    title: 'Software de despacho de camiones gratis con IA | HaulPanel',
+    description: 'Software de despacho de camiones con asistente de IA: cargas, camiones, tarifa por milla, facturas, factoring y comisiones a transportistas. Gratis en beta.',
     kicker: 'Para empresas de despacho de camiones',
     h1: 'Software de despacho de camiones que hace el papeleo por ti',
     lead: 'Cada carga, de la reserva al pago, en un solo tablero — y un asistente de IA que convierte las rate cons en cargas, archiva los BOL y POD y prepara las facturas para que tú las apruebes.',
@@ -31,8 +31,8 @@ export const FEATURES_ES: Record<string, Feature> | null = {
     ],
   },
   '/freight-broker-tms': {
-    title: 'TMS para brókers de carga — clientes, pago al transportista y margen, con IA | HaulPanel',
-    description: 'Un TMS sencillo para brókers de carga: clientes, pago al transportista y margen en cada carga, rate confirmations enviadas a los transportistas, facturas a clientes, verificación de transportistas y manejo de BOL/POD. Gratis durante la beta.',
+    title: 'TMS para brókers de carga: margen, rate cons, IA | HaulPanel',
+    description: 'TMS gratis y sencillo para brókers de carga: margen en cada carga, rate cons por email a transportistas, facturas a clientes, verificación y BOL/POD con IA.',
     kicker: 'Para brókers de carga',
     h1: 'Un TMS para brókers de carga que mantiene el margen a la vista',
     lead: 'Tarifa del cliente, pago al transportista y margen en cada carga. Rate confirmations a transportistas en un clic, facturas a clientes a nombre de tu empresa y un asistente de IA que se encarga de los documentos.',
@@ -55,8 +55,8 @@ export const FEATURES_ES: Record<string, Feature> | null = {
     ],
   },
   '/rate-confirmation-ai': {
-    title: 'Lector de rate confirmations con IA — convierte rate cons en cargas | HaulPanel',
-    description: 'Sube el PDF o una foto de una rate confirmation (confirmación de tarifa) y la IA lee el bróker, el número de carga, la recogida y la entrega, las fechas y la tarifa, y crea una carga nueva en segundos. Parte de HaulPanel, gratis durante la beta.',
+    title: 'Lector de rate confirmations con IA, gratis | HaulPanel',
+    description: 'Sube el PDF o una foto de una rate confirmation: la IA lee el bróker, el número de carga, paradas, fechas y tarifa y crea la carga en segundos. Gratis en beta.',
     kicker: 'Lector de rate confirmations con IA',
     h1: 'Sube una rate con. La carga ya está en tu tablero.',
     lead: 'La IA de HaulPanel lee rate confirmations — en PDF o fotos del teléfono — y completa el bróker, el MC, el número de carga, la recogida y la entrega, las fechas, la tarifa y las notas. Tú lo revisas y guardas.',
@@ -76,8 +76,8 @@ export const FEATURES_ES: Record<string, Feature> | null = {
     ],
   },
   '/bol-pod-software': {
-    title: 'Software de BOL y POD — la IA archiva cada documento en su carga | HaulPanel',
-    description: 'Sube una pila de BOL y POD: la IA lee números de carga, rutas y fechas, encuentra la carga correcta, revisa la firma del receptor, anota faltantes y daños, y marca como entregadas las cargas con POD firmado.',
+    title: 'Software de BOL y POD: la IA los archiva | HaulPanel',
+    description: 'Sube una pila de BOL y POD: la IA empareja cada uno con su carga, revisa la firma del receptor, anota faltantes y marca entregadas las cargas con POD firmado.',
     kicker: 'Procesamiento de BOL y POD',
     h1: 'Sube los BOL y POD. La IA archiva cada uno en su carga.',
     lead: 'Se acabó renombrar fotos y buscar la carga correcta. HaulPanel lee cada bill of lading (BOL) y cada proof of delivery (POD), lo empareja con su carga y marca como entregadas las que tienen POD firmado — listas para facturar.',

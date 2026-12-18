@@ -410,10 +410,8 @@ export const UI_RU: Dict['ru'] = {
   'More free tools': 'Другие бесплатные инструменты',
 
   // /trucking-services
-  'Trucking Services for Carriers & Dispatchers — Factoring, Load Boards, ELD, Fuel Cards':
-    'Сервисы для перевозчиков и диспетчеров — факторинг, лоадборды, ELD, топливные карты',
-  'Services for owner-operators, small fleets and dispatchers: freight factoring, load boards, ELD, fuel cards, insurance, LLC formation and bookkeeping — honest overviews from each company’s own site.':
-    'Сервисы для овнер-операторов, небольших флитов и диспетчеров: факторинг, лоадборды, ELD, топливные карты, страхование, регистрация LLC и бухгалтерия — честные обзоры по данным с сайта каждой компании.',
+  'Trucking Services: Factoring, Load Boards, ELD, Fuel Cards': 'Сервисы для траков: факторинг, load boards, ELD, топливо',
+  'Factoring, load boards, ELD, fuel cards, insurance and bookkeeping for owner-operators, small fleets and dispatchers — honest overviews of each service.': 'Факторинг, load boards, ELD, топливные карты, страховка и бухгалтерия для овнер-операторов, небольших автопарков и диспетчеров — честные обзоры.',
   '{services} services · {categories} categories': 'Сервисов: {services} · категорий: {categories}',
   'Updated {date}': 'Обновлено: {date}',
   'Trucking services, checked for you': 'Сервисы для траковых компаний, проверенные за вас',
@@ -433,9 +431,8 @@ export const UI_RU: Dict['ru'] = {
   'calculators, templates and guides': 'калькуляторы, шаблоны и руководства',
 
   // /free-trucking-tools
-  'Free Trucking Tools — Calculators, Templates & Guides for Dispatchers': 'Бесплатные инструменты для траков — калькуляторы, шаблоны и руководства для диспетчеров',
-  'Free tools for truck dispatchers, carriers and brokers: rate per mile, fuel cost and detention calculators, invoice, rate confirmation, dispatch agreement and carrier packet templates, and practical guides.':
-    'Бесплатные инструменты для диспетчеров траков, перевозчиков и брокеров: калькуляторы ставки за милю, топлива и детеншна, шаблоны инвойса, рейт-кона, договора диспетчера и carrier packet, а также практические руководства.',
+  'Free Trucking Tools & Calculators for Dispatchers': 'Бесплатные инструменты и калькуляторы для диспетчеров',
+  'Free tools for truck dispatchers: rate per mile, fuel and detention calculators, invoice, rate con, dispatch agreement and carrier packet templates.': 'Бесплатные инструменты для диспетчеров: калькуляторы ставки за милю, топлива и detention, шаблоны инвойса, rate con, договора и carrier packet.',
   'Calculators, document templates and guides for truck dispatchers, owner-operators and freight brokers. Free, no sign-up — everything you type stays in your browser.':
     'Калькуляторы, шаблоны документов и руководства для диспетчеров траков, овнер-операторов и фрейт-брокеров. Бесплатно и без регистрации — всё, что вы вводите, остаётся в вашем браузере.',
   'Calculators and templates': 'Калькуляторы и шаблоны',

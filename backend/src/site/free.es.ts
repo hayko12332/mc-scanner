@@ -410,10 +410,8 @@ export const UI_ES: Dict['es'] = {
   'More free tools': 'Más herramientas gratis',
 
   // /trucking-services
-  'Trucking Services for Carriers & Dispatchers — Factoring, Load Boards, ELD, Fuel Cards':
-    'Servicios para transportistas y despachadores — factoring, tableros de cargas, ELD, tarjetas de combustible',
-  'Services for owner-operators, small fleets and dispatchers: freight factoring, load boards, ELD, fuel cards, insurance, LLC formation and bookkeeping — honest overviews from each company’s own site.':
-    'Servicios para propietarios-operadores, flotas pequeñas y despachadores: factoring de fletes, tableros de cargas, ELD, tarjetas de combustible, seguros, formación de LLC y contabilidad, con reseñas honestas basadas en el sitio de cada empresa.',
+  'Trucking Services: Factoring, Load Boards, ELD, Fuel Cards': 'Servicios de transporte: factoring, load boards, ELD, combustible',
+  'Factoring, load boards, ELD, fuel cards, insurance and bookkeeping for owner-operators, small fleets and dispatchers — honest overviews of each service.': 'Factoring, load boards, ELD, tarjetas de combustible, seguros y contabilidad para dueños-operadores, flotas pequeñas y despachadores: reseñas honestas.',
   '{services} services · {categories} categories': '{services} servicios · {categories} categorías',
   'Updated {date}': 'Actualizado: {date}',
   'Trucking services, checked for you': 'Servicios para transportistas, revisados para ti',
@@ -433,10 +431,8 @@ export const UI_ES: Dict['es'] = {
   'calculators, templates and guides': 'calculadoras, plantillas y guías',
 
   // /free-trucking-tools
-  'Free Trucking Tools — Calculators, Templates & Guides for Dispatchers':
-    'Herramientas gratis para transporte de carga — calculadoras, plantillas y guías para despachadores',
-  'Free tools for truck dispatchers, carriers and brokers: rate per mile, fuel cost and detention calculators, invoice, rate confirmation, dispatch agreement and carrier packet templates, and practical guides.':
-    'Herramientas gratis para despachadores de camiones, transportistas y brókers: calculadoras de tarifa por milla, costo de combustible y detention; plantillas de factura, rate confirmation, contrato de despacho y carrier packet; y guías prácticas.',
+  'Free Trucking Tools & Calculators for Dispatchers': 'Herramientas y calculadoras gratis para despachadores',
+  'Free tools for truck dispatchers: rate per mile, fuel and detention calculators, invoice, rate con, dispatch agreement and carrier packet templates.': 'Herramientas gratis para despachadores: calculadoras de tarifa por milla, combustible y detention, plantillas de factura, rate con, contrato y carrier packet.',
   'Calculators, document templates and guides for truck dispatchers, owner-operators and freight brokers. Free, no sign-up — everything you type stays in your browser.':
     'Calculadoras, plantillas de documentos y guías para despachadores de camiones, propietarios-operadores y brókers de carga. Gratis y sin registro: todo lo que escribes se queda en tu navegador.',
   'Calculators and templates': 'Calculadoras y plantillas',

@@ -492,8 +492,8 @@ ${cats.map((c) => `<section class="sec" id="${c.id}"><h2>${esc(c.name)}</h2><p c
 <div class="foot-note"><p class="note">${t(DISCLOSURE)}</p><p class="note">${t('Also free:')} <a href="/free-trucking-tools">${t('calculators, templates and guides')}</a> · <a href="/mc-number-lookup">${esc(T(lang, 'MC number lookup'))}</a> · <a href="/new-mc-leads">${esc(T(lang, 'New MC leads'))}</a></p></div>
 </div>`;
   return page({
-    lang, path: '/trucking-services', title: FT(lang, 'Trucking Services for Carriers & Dispatchers — Factoring, Load Boards, ELD, Fuel Cards'),
-    description: FT(lang, 'Services for owner-operators, small fleets and dispatchers: freight factoring, load boards, ELD, fuel cards, insurance, LLC formation and bookkeeping — honest overviews from each company’s own site.'),
+    lang, path: '/trucking-services', title: FT(lang, 'Trucking Services: Factoring, Load Boards, ELD, Fuel Cards'),
+    description: FT(lang, 'Factoring, load boards, ELD, fuel cards, insurance and bookkeeping for owner-operators, small fleets and dispatchers — honest overviews of each service.'),
     body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'ItemList', name: T(lang, 'Trucking services'), itemListElement: PARTNERS.map((p, i) => ({ '@type': 'ListItem', position: i + 1, name: p.name, url: SITE + (PROFILES[p.id] ? profilePath(p.id) : '/trucking-services') })) }],
   });
 }
@@ -546,8 +546,8 @@ function hubPage(lang: Lang): string {
 <div class="box upsell"><div><h3>${t('All of this in one TMS')}</h3><p class="muted" style="margin:0">${t('HaulPanel: loads, rate cons read by AI, invoices with documents, carrier statements and FMCSA checks — free during beta.')}</p></div><a class="btn primary" href="/#/crm?signup">${esc(T(lang, 'Start free'))}</a></div>
 </div>`;
   return page({
-    lang, path: '/free-trucking-tools', title: FT(lang, 'Free Trucking Tools — Calculators, Templates & Guides for Dispatchers'),
-    description: FT(lang, 'Free tools for truck dispatchers, carriers and brokers: rate per mile, fuel cost and detention calculators, invoice, rate confirmation, dispatch agreement and carrier packet templates, and practical guides.'),
+    lang, path: '/free-trucking-tools', title: FT(lang, 'Free Trucking Tools & Calculators for Dispatchers'),
+    description: FT(lang, 'Free tools for truck dispatchers: rate per mile, fuel and detention calculators, invoice, rate con, dispatch agreement and carrier packet templates.'),
     body, jsonLd: [{ '@context': 'https://schema.org', '@type': 'CollectionPage', name: T(lang, 'Free trucking tools'), url: `${SITE}/free-trucking-tools`, hasPart: Object.keys(all).map((p) => ({ '@type': 'WebPage', url: SITE + p, name: all[p].name })) }],
   });
 }

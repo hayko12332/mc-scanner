@@ -23,8 +23,8 @@ export interface Feature {
 
 export const FEATURES: Record<string, Feature> = {
   '/truck-dispatch-software': {
-    title: 'Free Truck Dispatch Software with an AI Assistant | HaulPanel',
-    description: 'Truck dispatch software for dispatch companies: loads, trucks and drivers, rate per mile, carrier statements, invoices and factoring — with an AI assistant that does the paperwork. Free during beta.',
+    title: 'Free Truck Dispatch Software with AI Assistant | HaulPanel',
+    description: 'Free truck dispatch software with an AI assistant: loads, trucks, rate per mile, invoices, factoring and dispatch fee invoices to carriers. Free in beta.',
     kicker: 'For truck dispatch companies',
     h1: 'Truck dispatch software that does the paperwork for you',
     lead: 'Every load from booking to payment on one board — and an AI assistant that turns rate cons into loads, files BOLs and PODs, and prepares invoices for you to approve.',
@@ -48,8 +48,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/freight-broker-tms': {
-    title: 'Freight Broker TMS — Customers, Carrier Pay & Margin, with AI | HaulPanel',
-    description: 'A simple TMS for freight brokers: customers, carrier pay and margin on every load, rate confirmations emailed to carriers, invoices to customers, carrier checks and BOL/POD handling. Free during beta.',
+    title: 'Free Freight Broker TMS — Margin, Rate Cons, AI | HaulPanel',
+    description: 'A simple free TMS for freight brokers: margin on every load, rate cons emailed to carriers, invoices to customers, carrier checks and BOL/POD with AI.',
     kicker: 'For freight brokers',
     h1: 'A freight broker TMS that keeps the margin in view',
     lead: 'Customer rate, carrier pay and margin on every load. Rate confirmations to carriers in one click, invoices to customers in your name, and an AI assistant that handles the documents.',
@@ -72,8 +72,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/rate-confirmation-ai': {
-    title: 'Rate Confirmation Reader — AI Turns Rate Cons into Loads | HaulPanel',
-    description: 'Drop a rate confirmation PDF or photo and AI reads the broker, load number, pickup and delivery, dates and rate into a new load in seconds. Part of HaulPanel, free during beta.',
+    title: 'Rate Confirmation AI — Rate Cons into Loads | HaulPanel',
+    description: 'Drop a rate confirmation PDF or photo: AI reads the broker, load number, stops, dates and rate into a new load in seconds. Free during beta.',
     kicker: 'AI rate confirmation reader',
     h1: 'Drop a rate con. The load is on your board.',
     lead: 'HaulPanel’s AI reads rate confirmations — PDFs or phone photos — and fills in the broker, MC, load number, pickup and delivery, dates, rate and notes. You check it and save.',
@@ -93,8 +93,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/bol-pod-software': {
-    title: 'BOL & POD Software — AI Files Every Document to Its Load | HaulPanel',
-    description: 'Drop a stack of BOLs and PODs: AI reads load numbers, lanes and dates, finds the right load, checks the receiver’s signature, notes shortages and damage, and marks signed PODs delivered.',
+    title: 'BOL & POD Software — AI Files Each Document | HaulPanel',
+    description: 'Drop a stack of BOLs and PODs: AI matches each to its load, checks the receiver’s signature, notes shortages and marks signed PODs delivered.',
     kicker: 'BOL & POD processing',
     h1: 'Drop the BOLs and PODs. AI files each one to its load.',
     lead: 'No more renaming photos and hunting for the right load. HaulPanel reads every bill of lading and proof of delivery, matches it to the load and marks signed PODs delivered — ready to invoice.',
@@ -116,8 +116,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/dispatch-fee-invoice': {
-    title: 'Dispatch Fee Invoice for Truck Dispatchers — Bill Carriers Weekly | HaulPanel',
-    description: 'Bill every carrier its dispatch fee each week: a dispatch fee invoice PDF with the week’s loads, gross and your percent or flat fee, emailed to the carrier in one click. Free during beta.',
+    title: 'Dispatch Fee Invoice — Bill Your Carriers Weekly | HaulPanel',
+    description: 'Bill each carrier its dispatch fee weekly: a PDF with the week’s loads, gross and your percent or flat fee, emailed in one click. Free during beta.',
     kicker: 'For truck dispatch services',
     h1: 'Bill your carriers their dispatch fee in one click',
     lead: 'HaulPanel adds up each carrier’s week — the loads, the gross and your fee — and makes the dispatch fee invoice for you. Email it to the carrier or download the PDF.',
@@ -145,8 +145,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/free-tms': {
-    title: 'Free TMS for Truck Dispatchers and Small Brokerages, with AI | HaulPanel',
-    description: 'A free TMS for truck dispatch services and small freight brokerages: loads, rate cons, BOL/POD, invoices with documents, factoring packets, carrier fees and an AI assistant. Free during beta, no credit card.',
+    title: 'Free TMS for Truck Dispatchers & Small Brokers | HaulPanel',
+    description: 'Free TMS for truck dispatchers and small brokerages: loads, rate cons, BOL/POD, invoices, factoring and an AI assistant. No credit card needed.',
     kicker: 'Free during beta · No credit card',
     h1: 'A free TMS that does the paperwork for you',
     lead: 'Loads, documents, invoices and carrier pay on one board — with an AI assistant that reads rate cons and PODs, files them to the right load and prepares your invoices. No credit card and no setup fee.',
@@ -174,8 +174,8 @@ export const FEATURES: Record<string, Feature> = {
     ],
   },
   '/dispatcher-crm': {
-    title: 'Truck Dispatcher CRM — Find New Carriers, Track Calls, Sign Them | HaulPanel',
-    description: 'A CRM for truck dispatchers: carriers with new MC authority every day with phone and email, a sales pipeline for calls and call-backs, and each carrier you sign goes onto your dispatch board. Free during beta.',
+    title: 'Truck Dispatcher CRM — Find & Sign New Carriers | HaulPanel',
+    description: 'CRM for truck dispatchers: new MC carriers daily with phone and email, a pipeline for calls and call-backs, signed carriers on your board. Free.',
     kicker: 'For dispatchers looking for carriers',
     h1: 'Find carriers to dispatch, call them, sign them',
     lead: 'Every day FMCSA grants authority to new carriers who need loads. HaulPanel lists them with phone and email, keeps every call in a simple pipeline, and puts each carrier you sign on your dispatch board.',
